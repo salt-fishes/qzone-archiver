@@ -6,8 +6,8 @@
 export const PRODUCT = {
   name: '空间档案',
   repo: 'qzone-archiver',
-  version: '5.4.0',
-  versionDate: '2026-10',
+  version: '5.6.0',
+  versionDate: '2026-12',
   platform: 'Windows 10+ x64',
   releasesUrl: 'https://github.com/salt-fishes/qzone-archiver/releases',
   repoUrl: 'https://github.com/salt-fishes/qzone-archiver',
