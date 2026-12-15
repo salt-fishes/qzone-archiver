@@ -1,9 +1,10 @@
 /**
  * 登录态 store（P4.1 真 Pinia 化：defineStore setup 写法）
- * IPC 契约不变：window.api.auth.getStatus() / showLogin() / logout()
+ * IPC 契约：window.api.auth.getStatus() / showLogin() / openEngine / logout()
  * 引擎登录后经主进程广播 auth:status-changed，统一在此订阅并更新
+ * v5.6：loginVisible 驱动应用内嵌登录弹窗（LoginModal）
  */
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 import { defineStore } from 'pinia';
 
 export type AuthState = {
@@ -11,14 +12,16 @@ export type AuthState = {
   qqNumber?: string;
   nickname?: string;
   avatar?: string;
-  /** v4.7 反馈 ④：本次是"刚扫码登录成功"（主进程置位，用于倒计时后跳转） */
+  /** v4.7 反馈 ④：本次是"刚扫码登录成功"（主进程置位，用于延迟后跳转） */
   loginJustSucceeded?: boolean;
-  /** 主进程将在多少秒后最小化引擎窗口 */
-  minimizeInSec?: number;
+  /** v5.6：登录成功后延迟多少秒跳转新建任务（主进程与 LoginSuccessNotifier 共用） */
+  loginRedirectSec?: number;
 };
 
 export const useAuthStore = defineStore('auth', () => {
   const auth = reactive<AuthState>({ loggedIn: false });
+  /** v5.6：应用内嵌登录弹窗可见性（LoginModal 挂载在 App.vue） */
+  const loginVisible = ref(false);
 
   async function refresh() {
     try {
@@ -29,14 +32,21 @@ export const useAuthStore = defineStore('auth', () => {
         if (v !== undefined) (clean as Record<string, unknown>)[k] = v;
       }
       Object.assign(auth, clean);
+      if (auth.loggedIn) loginVisible.value = false;
     } catch (e) {
       console.warn('获取登录态失败', e);
     }
   }
 
   async function login() {
-    // §E：扫码前注意事项已改为主进程弹在 QQ 空间窗口上的合并模态（不再经主窗口 toast）
-    await window.api.auth.showLogin();
+    // v5.6：打开主窗口内的登录弹窗（其中嵌 QQ 官方登录页），不再弹独立引擎窗
+    if (auth.loggedIn) return;
+    loginVisible.value = true;
+  }
+
+  /** 关闭登录弹窗（LoginModal 会同步通知主进程销毁内嵌视图） */
+  function closeLogin() {
+    loginVisible.value = false;
   }
 
   /** v5.5 M0：打开 QQ 空间页面（引擎窗置前，不弹扫码前提示）——用户菜单入口 */
@@ -70,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
         if (v !== undefined) (clean as Record<string, unknown>)[k] = v;
       }
       Object.assign(auth, clean);
+      if (auth.loggedIn) loginVisible.value = false;
     });
   }
 
@@ -93,5 +104,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { auth, refresh, login, openEngine, logout, initAuth, ensureProfile, clearLoginJustSucceeded };
+  return {
+    auth, loginVisible, refresh, login, closeLogin, openEngine, logout, initAuth, ensureProfile,
+    clearLoginJustSucceeded,
+  };
 });

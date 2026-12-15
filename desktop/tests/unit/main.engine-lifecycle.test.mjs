@@ -101,8 +101,21 @@ vi.mock('electron', () => ({
     fromPartition: vi.fn(() => ({
       clearStorageData: async () => {},
       clearCache: async () => {},
-      cookies: { get: async () => [], remove: async () => {} },
+      cookies: { get: async () => [], remove: async () => {}, on: () => {}, removeListener: () => {} },
     })),
+  },
+  // v5.6：auth.js → login-view.js 静态引用 WebContentsView（本套件不打开登录视图）
+  WebContentsView: class {
+    constructor() {
+      this.webContents = {
+        on: () => {},
+        setWindowOpenHandler: () => {},
+        loadURL: async () => {},
+        close: () => {},
+      };
+    }
+    setBounds() {}
+    setBackgroundColor() {}
   },
   ipcMain: {
     handle: (ch, fn) => ipcHandlers.set(ch, fn),

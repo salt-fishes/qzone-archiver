@@ -11,6 +11,7 @@ import AppSidebar from './components/layout/AppSidebar.vue';
 import AppHeader from './components/layout/AppHeader.vue';
 import WelcomeModal from './components/onboarding/WelcomeModal.vue';
 import TourOverlay from './components/onboarding/TourOverlay.vue';
+import LoginModal from './components/system/LoginModal.vue';
 import LoginSuccessNotifier from './components/system/LoginSuccessNotifier.vue';
 import { lightThemeOverrides, darkThemeOverrides } from './theme';
 import { useAuthStore } from './stores/auth';
@@ -125,6 +126,8 @@ onBeforeUnmount(() => {
           @tour="showTour = true"
         />
         <TourOverlay v-model:show="showTour" />
+        <!-- v5.6 应用内嵌 QQ 登录弹窗（主进程 WebContentsView 覆盖其中 .login-stage 区域） -->
+        <LoginModal />
         <!-- 扫码登录成功提示 + 倒计时后跳转（必须在 NMessageProvider 内部） -->
         <LoginSuccessNotifier />
       </NDialogProvider>

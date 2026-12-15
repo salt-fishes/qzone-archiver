@@ -16,12 +16,17 @@ import path from 'node:path';
 
 let tmpGlobal;
 
-const { engineBridgeMock, sendToUiMock } = vi.hoisted(() => ({
+const { engineBridgeMock, sendToUiMock, cookieMock } = vi.hoisted(() => ({
   engineBridgeMock: {
     getCookie: vi.fn(),
     getLoginStatus: vi.fn(),
   },
   sendToUiMock: vi.fn(),
+  cookieMock: {
+    handlers: new Set(),
+    get: vi.fn(async () => []),
+    remove: vi.fn(async () => {}),
+  },
 }));
 
 vi.mock('electron', () => ({
@@ -52,6 +57,35 @@ vi.mock('electron', () => ({
     hide() {}
   },
   shell: { openExternal: async () => {} },
+  // v5.6：watchAuthStatus 订阅 persist:qzone session 的 cookie 变化事件
+  session: {
+    fromPartition: vi.fn(() => ({
+      cookies: {
+        on: (event, fn) => {
+          if (event === 'changed') cookieMock.handlers.add(fn);
+        },
+        removeListener: (event, fn) => {
+          if (event === 'changed') cookieMock.handlers.delete(fn);
+        },
+        get: cookieMock.get,
+        remove: cookieMock.remove,
+      },
+      clearStorageData: async () => {},
+      clearCache: async () => {},
+    })),
+  },
+  WebContentsView: class {
+    constructor() {
+      this.webContents = {
+        on: () => {},
+        setWindowOpenHandler: () => {},
+        close: () => {},
+        loadURL: () => Promise.resolve(),
+      };
+    }
+    setBounds() {}
+    setBackgroundColor() {}
+  },
 }));
 
 vi.mock('../../src/main/services/engine-bridge.js', () => ({
@@ -138,6 +172,23 @@ describe('§A② 状态签名推送（watchAuthStatus）', () => {
     const pushes = sendToUiMock.mock.calls.filter(([, p]) => p?.nickname === '穗稔');
     expect(pushes.length).toBeGreaterThanOrEqual(1); // ② 补齐后再推
   }, 5000);
+
+  it('v5.6：p_skey Cookie 变化立即触发登录态检查（不等 5s 轮询）', async () => {
+    engineBridgeMock.getCookie.mockResolvedValue('');
+    watchAuthStatus(1_000_000_000); // 轮询周期极大：只靠 Cookie 事件触发
+    await new Promise((r) => setTimeout(r, 20));
+    sendToUiMock.mockClear();
+
+    engineBridgeMock.getCookie.mockImplementation(async (name) => (name === 'p_skey' ? 'psk' : '12345'));
+    expect(cookieMock.handlers.size).toBeGreaterThan(0);
+    for (const fn of cookieMock.handlers) {
+      fn({}, { name: 'p_skey', value: 'psk' }, 'explicit', false);
+    }
+    await new Promise((r) => setTimeout(r, 40));
+    const justLogin = sendToUiMock.mock.calls.filter(([, p]) => p?.loginJustSucceeded);
+    expect(justLogin.length).toBe(1);
+    expect(justLogin[0][1].loginRedirectSec).toBe(1);
+  });
 });
 
 describe('§A③ 登录成功昵称补齐重试', () => {

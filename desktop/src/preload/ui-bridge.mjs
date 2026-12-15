@@ -22,7 +22,10 @@ const api = {
   },
   auth: {
     getStatus: () => invoke(Channels.auth.getStatus),
-    showLogin: () => invoke(Channels.auth.showLogin),
+    // v5.6：应用内嵌登录视图（bounds = 渲染层内容容器矩形）
+    showLogin: (bounds) => invoke(Channels.auth.showLogin, bounds),
+    setLoginBounds: (bounds) => invoke(Channels.auth.setLoginBounds, bounds),
+    hideLogin: () => invoke(Channels.auth.hideLogin),
     getOverview: () => invoke(Channels.auth.getOverview),
     logout: () => invoke(Channels.auth.logout),
     // v5.5 M0：打开 QQ 空间页面（引擎窗置前，不弹扫码前提示）

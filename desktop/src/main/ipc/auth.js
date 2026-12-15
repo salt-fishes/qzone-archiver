@@ -1,5 +1,5 @@
 /**
- * auth IPC：登录状态检测 / 显示登录窗口 / 注销 / 自动监听
+ * auth IPC：登录状态检测 / 内嵌登录视图 / 注销 / 自动监听
  * 登录态由引擎窗口 session（persist:qzone）持久化
  *
  * v4.9 §A 昵称三层兜底：
@@ -7,40 +7,26 @@
  *  ② watchAuthStatus 按「状态签名」（loggedIn|qqNumber|nickname|avatar）比较——
  *     昵称补齐后签名变化会再推一次（旧实现只看 loggedIn 布尔值，昵称永远补不上）
  *  ③ 登录成功且昵称仍为空时短间隔重试拉取（1.5s × 8），拿到即推送一次
+ *
+ * v5.6：登录页内嵌在主窗口（login-view.js 的 WebContentsView），不再弹出可见引擎窗；
+ * 扫码成功（p_skey 落入 session）立即销毁登录视图并创建隐藏引擎窗完成注入。
  */
-import { ipcMain, dialog, session } from 'electron';
+import { ipcMain, session } from 'electron';
 import { engineBridge, sendToUi } from '../services/engine-bridge.js';
 import { showEngineWindow, windows, createEngineWindow, isEngineDismissed } from '../windows.js';
+import { loginViewManager } from '../services/login-view.js';
 import { configStore } from '../services/config-store.js';
 import { logger } from '../services/logger.js';
 import { taskMachine } from '../services/task-machine.js';
 import { Channels, PushChannels } from '../../shared/ipc-contract.mjs';
 
-/** 登录成功后延迟隐藏引擎窗口的秒数（对齐 UI 提示文案，v4.7 反馈 ④；v5.5 M0 最小化改隐藏） */
-const LOGIN_MINIMIZE_DELAY_SEC = 3;
-/** §A③：昵称补齐重试参数（扫码后引擎窗跳回 qzone 并完成注入才有昵称，1.5s × 8 ≈ 12s） */
+/** 登录成功后跳转新建任务的延迟秒数（与 LoginSuccessNotifier.vue 一致，由 main.login-notice.test.mjs 守卫） */
+const LOGIN_REDIRECT_DELAY_SEC = 1;
+/** 登录成功后主窗口提示文案 */
+const LOGIN_SUCCESS_NOTICE = '登录成功，可以开始备份了';
+/** §A③：昵称补齐重试参数（登录成功但隐藏引擎窗尚未注入完成时，1.5s × 8 ≈ 12s） */
 const NICK_RETRY_INTERVAL_MS = 1500;
 const NICK_RETRY_MAX = 8;
-
-/**
- * §E：扫码前合并提示（用户拍板）——原本是两条被引擎窗盖住的 toast：
- *  ① 会自动隐藏到后台 ② 请勿切换页面/手动刷新。合并为一个原生模态、
- * 挂在 QQ 空间窗口正上方（居中、置前、必须点掉），用户确认后再扫码。
- * 文案单一来源在本文件，由 main.login-notice.test.mjs 守护两条信息齐备。
- * v5.5 M0：最小化 → 隐藏（最小化窗口会被 Chromium 定时器节流，备份静默挂死的根因）。
- */
-const BEFORE_LOGIN_NOTICE = {
-  title: '扫码前请注意',
-  message:
-    '即将打开 QQ 空间窗口扫码登录：\n\n' +
-    '1. 登录成功后 QQ 空间窗口会自动隐藏到后台并进入备份流程；\n' +
-    '2. 请勿在该窗口切换页面或手动刷新 —— 引擎脚本注入在空间页面上，' +
-    '页面一旦变更多半需要重新注入，可能导致备份失败。',
-  buttons: ['我知道了'],
-};
-
-/** §E：登录成功并隐藏引擎窗后，主窗口再弹出提示（此时不再被引擎窗遮挡） */
-const LOGIN_MINIMIZED_NOTICE = '登录成功，QQ 空间窗口已隐藏到后台，可以开始备份了';
 
 /** 去掉值为 undefined 的键（IPC 结构化克隆会保留 undefined 属性，防旧值被空值覆盖） */
 function stripUndefined(obj) {
@@ -122,6 +108,7 @@ let authTimer = null;
 let lastSignature = '';
 let nickRetryTimer = null;
 let nickRetryCount = 0;
+let cookieListener = null;
 
 /** §A②：状态签名——任一字段（含昵称/头像）变化都视为一次新状态 */
 function statusSignature(s) {
@@ -137,7 +124,7 @@ function stopNicknameRetry() {
 
 /**
  * §A③：登录成功但昵称仍为空 → 短间隔重试拉取，拿到即推送一次（不等下一轮 5s 轮询）。
- * 引擎窗跳回 qzone 并完成注入后 getLoginStatus 才可用，这段时间昵称只能靠缓存/重试补齐。
+ * 隐藏引擎窗加载 qzone 并完成注入后 getLoginStatus 才可用，这段时间昵称只能靠缓存/重试补齐。
  */
 function scheduleNicknameRetry() {
   stopNicknameRetry();
@@ -169,6 +156,49 @@ function scheduleNicknameRetry() {
 }
 
 /**
+ * 检查一次登录态并按签名推送；轮询定时器与 p_skey Cookie 变化事件共用。
+ * @returns {Promise<object|null>} 当前状态（异常时 null）
+ */
+async function checkAuthStatusOnce() {
+  try {
+    const status = await getAuthStatus();
+    // §B/R2 按需创建（v5.5 M0 修复：移到签名早退之前）——冷启动已登录（持久化 session）
+    // 时签名首轮即建立，旧实现先 early-return，引擎窗永远不会被拉起。
+    // 用户手动关窗（isEngineDismissed）时不自动重开，尊重操作。
+    if (
+      status.loggedIn &&
+      !isEngineDismissed() &&
+      (!windows.engine || windows.engine.isDestroyed())
+    ) {
+      logger.info('[auth] 检测到登录态且引擎窗不存在，按需创建引擎窗口');
+      createEngineWindow();
+    }
+    const sig = statusSignature(status);
+    if (sig === lastSignature) return status; // §A②：签名不变不重复推
+    const wasLoggedIn = lastSignature.startsWith('1|');
+    const loggedIn = !!status.loggedIn;
+    lastSignature = sig;
+    sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
+    if (loggedIn && !wasLoggedIn) {
+      // v5.6：登录成功立即关闭内嵌登录视图；不再有可见引擎窗的 3 秒隐藏倒计时
+      loginViewManager.hide();
+      sendToUi(PushChannels.authStatusChanged, {
+        ...stripUndefined(status),
+        loginJustSucceeded: true,
+        loginRedirectSec: LOGIN_REDIRECT_DELAY_SEC,
+      });
+      sendToUi(PushChannels.authLoginNotice, { message: LOGIN_SUCCESS_NOTICE });
+      // §A③：昵称仍为空 → 启动补齐重试
+      if (!status.nickname) scheduleNicknameRetry();
+    }
+    return status;
+  } catch {
+    // 引擎窗口未就绪等瞬时错误忽略，下轮重试
+    return null;
+  }
+}
+
+/**
  * 启动登录态自动监听：扫码登录 / 退出后无需手动刷新，
  * 状态变化时推送 auth:status-changed 到主 UI。
  */
@@ -177,49 +207,21 @@ export function watchAuthStatus(intervalMs = 5000) {
   getAuthStatus()
     .then((s) => (lastSignature = statusSignature(s)))
     .catch(() => (lastSignature = '0|'));
-  authTimer = setInterval(async () => {
-    try {
-      const status = await getAuthStatus();
-      // §B/R2 按需创建（v5.5 M0 修复：移到签名早退之前）——冷启动已登录（持久化 session）
-      // 时签名首轮即建立，旧实现先 early-return，引擎窗永远不会被拉起。
-      // 用户手动关窗（isEngineDismissed）时不自动重开，尊重操作。
-      if (
-        status.loggedIn &&
-        !isEngineDismissed() &&
-        (!windows.engine || windows.engine.isDestroyed())
-      ) {
-        logger.info('[auth] 检测到登录态且引擎窗不存在，按需创建引擎窗口');
-        createEngineWindow();
-      }
-      const sig = statusSignature(status);
-      if (sig === lastSignature) return; // §A②：签名不变不重复推
-      const wasLoggedIn = lastSignature.startsWith('1|');
-      const loggedIn = !!status.loggedIn;
-      lastSignature = sig;
-      sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
-      if (loggedIn && !wasLoggedIn) {
-        // v4.7 反馈 ④：扫码成功后先给 UI 一个明确的倒计时提示，
-        // 再自动隐藏引擎窗口（v5.5 M0：最小化 → 隐藏，避免后台节流掐死采集定时器）。
-        sendToUi(PushChannels.authStatusChanged, {
-          ...stripUndefined(status),
-          loginJustSucceeded: true,
-          minimizeInSec: LOGIN_MINIMIZE_DELAY_SEC,
-        });
-        setTimeout(() => {
-          if (windows.engine && !windows.engine.isDestroyed()) {
-            windows.engine.hide();
-            logger.info('[auth] 登录成功，已自动隐藏 QQ 空间窗口（后台节流已关闭，采集不受影响）');
-          }
-          // §E：提示改在引擎窗隐藏之后弹（此前 3 秒 toast 被引擎窗整个盖住）
-          sendToUi(PushChannels.authLoginNotice, { message: LOGIN_MINIMIZED_NOTICE });
-        }, LOGIN_MINIMIZE_DELAY_SEC * 1000);
-        // §A③：昵称仍为空 → 启动补齐重试
-        if (!status.nickname) scheduleNicknameRetry();
-      }
-    } catch {
-      // 引擎窗口未就绪等瞬时错误忽略，下轮重试
-    }
+  authTimer = setInterval(() => {
+    checkAuthStatusOnce();
   }, intervalMs);
+  // v5.6：内嵌登录页扫码成功、p_skey 落入 session 的瞬间立即检查（不再等 5s 轮询）
+  try {
+    const sess = session.fromPartition('persist:qzone');
+    cookieListener = (_event, cookie, _cause, removed) => {
+      if (cookie?.name !== 'p_skey' || removed || !cookie?.value) return;
+      checkAuthStatusOnce();
+    };
+    sess.cookies.on('changed', cookieListener);
+  } catch (e) {
+    cookieListener = null;
+    logger.warn(`[auth] 监听登录 Cookie 变化失败：${e?.message || e}`);
+  }
 }
 
 /** 停止监听并复位基准（应用退出/单测复位用） */
@@ -229,32 +231,44 @@ export function stopWatchAuthStatus() {
     authTimer = null;
   }
   stopNicknameRetry();
+  if (cookieListener) {
+    try {
+      session.fromPartition('persist:qzone').cookies.removeListener('changed', cookieListener);
+    } catch {
+      /* ignore */
+    }
+    cookieListener = null;
+  }
   lastSignature = '';
+}
+
+/** 仅允许主 UI 窗口调用登录视图相关 IPC */
+function isMainWindowSender(event) {
+  const main = windows.main;
+  return !!(main && !main.isDestroyed?.() && event?.sender === main.webContents);
 }
 
 export function registerAuthIpc() {
   ipcMain.handle(Channels.auth.getStatus, () => getAuthStatus());
 
-  ipcMain.handle(Channels.auth.showLogin, async () => {
-    // §E：先把引擎窗置前，再在其上弹「扫码前请注意」合并模态（点掉才开始扫码）
-    const engine = showEngineWindow();
-    try {
-      await dialog.showMessageBox(engine, {
-        type: 'warning',
-        title: BEFORE_LOGIN_NOTICE.title,
-        message: BEFORE_LOGIN_NOTICE.message,
-        buttons: BEFORE_LOGIN_NOTICE.buttons,
-        noLink: true,
-      });
-    } catch (e) {
-      // 弹窗失败不阻塞登录（旧 toast 文案已废弃，不再回退）
-      logger.warn(`[auth] 扫码前提示显示失败：${e?.message || e}`);
-    }
-    return null;
+  // v5.6：应用内嵌登录视图（payload = 渲染层登录弹窗内容容器的矩形）
+  ipcMain.handle(Channels.auth.showLogin, (event, bounds) => {
+    if (!isMainWindowSender(event)) return { ok: false, error: 'FORBIDDEN' };
+    return loginViewManager.show(bounds);
   });
 
-  // v5.5 M0：打开 QQ 空间页面（用户菜单「打开 QQ 空间页面」）——引擎窗置前即返回，
-  // 不弹扫码前提示（那是「扫码登录」入口的语义）；备份中窗口隐藏，用户借此查看页面。
+  ipcMain.handle(Channels.auth.setLoginBounds, (event, bounds) => {
+    if (!isMainWindowSender(event)) return { ok: false };
+    return loginViewManager.setBounds(bounds);
+  });
+
+  ipcMain.handle(Channels.auth.hideLogin, (event) => {
+    if (!isMainWindowSender(event)) return { ok: false };
+    return loginViewManager.hide();
+  });
+
+  // v5.5 M0：打开 QQ 空间页面（用户菜单「打开 QQ 空间页面」）——引擎窗置前即返回；
+  // 备份中窗口隐藏，用户借此查看页面。
   ipcMain.handle(Channels.auth.openEngine, async () => {
     showEngineWindow();
     logger.info('[auth] 用户请求打开 QQ 空间页面（引擎窗置前）');
@@ -274,6 +288,7 @@ export function registerAuthIpc() {
       return { error: '当前有备份任务进行中，请先取消备份再退出登录' };
     }
     stopNicknameRetry();
+    loginViewManager.hide();
     // cookie 清理不依赖引擎窗存在（session 持久化于 partition，窗已关也能清干净）
     const sess =
       windows.engine && !windows.engine.isDestroyed()

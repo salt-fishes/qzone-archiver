@@ -143,7 +143,10 @@ declare global {
       };
       auth: {
         getStatus(): Promise<{ loggedIn: boolean; qqNumber?: string; nickname?: string; avatar?: string; fromCache?: boolean }>;
-        showLogin(): Promise<void>;
+        /** v5.6：应用内嵌登录视图（bounds 为登录弹窗内容容器矩形） */
+        showLogin(bounds: { x: number; y: number; width: number; height: number }): Promise<{ ok: boolean; error?: string }>;
+        setLoginBounds(bounds: { x: number; y: number; width: number; height: number }): Promise<{ ok: boolean }>;
+        hideLogin(): Promise<{ ok: boolean }>;
         /** v5.5 M0：打开 QQ 空间页面（引擎窗置前，不弹扫码前提示） */
         openEngine(): Promise<void>;
         getOverview(): Promise<any>;

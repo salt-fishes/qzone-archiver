@@ -23,7 +23,12 @@ export const Channels = {
   },
   auth: {
     getStatus: 'auth:get-status',
+    /** v5.6：打开应用内嵌登录视图（payload 为内容容器矩形 {x,y,width,height}） */
     showLogin: 'auth:show-login',
+    /** v5.6 只增：登录弹窗尺寸/位置变化时同步内嵌视图矩形 */
+    setLoginBounds: 'auth:set-login-bounds',
+    /** v5.6 只增：关闭内嵌登录视图（用户取消/关闭弹窗） */
+    hideLogin: 'auth:hide-login',
     getOverview: 'auth:get-overview',
     logout: 'auth:logout',
     /** v5.5 M0 只增：打开 QQ 空间页面（引擎窗置前，不弹扫码前提示） */
@@ -120,8 +125,10 @@ export const Channels = {
 /** main → UI 推送通道（sendToUi；ui-bridge 白名单的唯一来源） */
 export const PushChannels = {
   authStatusChanged: 'auth:status-changed',
-  /** v4.9 §E 只增：引擎窗最小化后的登录成功提示（主窗 toast 此时不再被引擎窗遮挡） */
+  /** v4.9 §E 只增：登录成功提示（主窗 toast，与登录状态变化分开） */
   authLoginNotice: 'auth:login-notice',
+  /** v5.6 只增：内嵌登录视图状态 loading|ready|error|closed */
+  authLoginState: 'auth:login-state',
 
   backupProgress: 'backup:progress',
   backupLog: 'backup:log',
