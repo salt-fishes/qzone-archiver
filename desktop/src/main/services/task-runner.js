@@ -157,6 +157,41 @@ export function createTaskRunner(deps = {}) {
     currentRunId = null;
   }
 
+  /** 恢复被当前任务暂停的旧任务下载（失败只记日志，不阻断终态） */
+  async function resumeOtherDownloads(taskId, failLabel = '恢复旧任务下载失败') {
+    try {
+      await downloads.resumeOthers?.(taskId);
+    } catch (e) {
+      log.warn(`[task-runner] ${failLabel}：${e?.message || e}`);
+    }
+  }
+
+  /**
+   * 终态统一收尾：清理运行时上下文 → 写 summary/journal →（可选）恢复旧任务下载。
+   * cleanupFirst=false 供启动失败路径保持原有顺序（先落 summary/journal 再清理）。
+   */
+  async function finishTerminal(
+    taskId,
+    {
+      state,
+      runId,
+      summaryData = {},
+      journalData = {},
+      cancelDownloads = false,
+      cleanupFirst = true,
+      resumeOthers = false,
+      resumeLog = '恢复旧任务下载失败',
+    }
+  ) {
+    const cleanup = () =>
+      cleanupTerminal(taskId, cancelDownloads ? { cancelDownloads: true } : {});
+    if (cleanupFirst) await cleanup();
+    summary(taskId, { state, runId, ...summaryData });
+    journal(taskId, { type: 'finished', runId, data: { state, ...journalData } });
+    if (!cleanupFirst) await cleanup();
+    if (resumeOthers) await resumeOtherDownloads(taskId, resumeLog);
+  }
+
   /**
    * 启动任务。
    * @param {{taskId?:string, targetDir?:string, modules?:string[], config?:object, targetUin?:string, runId?:string, resumeFrom?:object}} [ctx]
@@ -227,9 +262,13 @@ export function createTaskRunner(deps = {}) {
         phase: lastCheckpoint?.phase || null,
         error: message,
       });
-      summary(taskId, { state: 'failed', runId, error: message, elapsedSec: 0 });
-      journal(taskId, { type: 'finished', runId, data: { state: 'failed', error: message } });
-      await cleanupTerminal(taskId);
+      await finishTerminal(taskId, {
+        state: 'failed',
+        runId,
+        summaryData: { error: message, elapsedSec: 0 },
+        journalData: { error: message },
+        cleanupFirst: false,
+      });
       throw e;
     }
   }
@@ -336,15 +375,14 @@ export function createTaskRunner(deps = {}) {
     } catch (e) {
       log.warn(`[task-runner] 引擎取消命令未送达（继续本地清理）：${e?.message || e}`);
     }
-    await cleanupTerminal(id, { cancelDownloads: true });
-    summary(id, { state: 'cancelled', runId });
-    journal(id, { type: 'finished', runId, data: { state: 'cancelled' } });
     // 当前任务取消后，恢复被新任务暂停的旧任务下载（此前会永久停在 pausedTaskIds）
-    try {
-      await downloads.resumeOthers?.(id);
-    } catch (e) {
-      log.warn(`[task-runner] 取消后恢复旧任务下载失败：${e?.message || e}`);
-    }
+    await finishTerminal(id, {
+      state: 'cancelled',
+      runId,
+      cancelDownloads: true,
+      resumeOthers: true,
+      resumeLog: '取消后恢复旧任务下载失败',
+    });
     cancelling = false;
     cancellingAt = null;
     return { ok: true };
@@ -500,11 +538,7 @@ export function createTaskRunner(deps = {}) {
 
     push(PushChannels.backupFinalizing, { active: false });
     await cleanupTerminal(taskId);
-    try {
-      downloads.resumeOthers?.(taskId);
-    } catch (e) {
-      log.warn(`[task-runner] 恢复旧任务下载失败：${e?.message || e}`);
-    }
+    await resumeOtherDownloads(taskId);
     return verdict;
   }
 
@@ -557,30 +591,26 @@ export function createTaskRunner(deps = {}) {
     if (data.state === 'cancelled') {
       cancelling = false;
       cancellingAt = null;
-      await cleanupTerminal(taskId, { cancelDownloads: true });
-      summary(taskId, { state: 'cancelled', runId });
-      journal(taskId, { type: 'finished', runId, data: { state: 'cancelled' } });
-      try {
-        await downloads.resumeOthers?.(taskId);
-      } catch (e) {
-        log.warn(`[task-runner] 引擎取消后恢复旧任务下载失败：${e?.message || e}`);
-      }
+      await finishTerminal(taskId, {
+        state: 'cancelled',
+        runId,
+        cancelDownloads: true,
+        resumeOthers: true,
+        resumeLog: '引擎取消后恢复旧任务下载失败',
+      });
     } else if (data.state === 'failed') {
       cancelling = false;
       cancellingAt = null;
-      await cleanupTerminal(taskId);
-      summary(taskId, {
+      await finishTerminal(taskId, {
         state: 'failed',
         runId,
-        error: data.error || '引擎报告任务失败',
-        elapsedSec: verdict.snapshot?.startedAt
-          ? Math.round((Date.now() - verdict.snapshot.startedAt) / 1000)
-          : null,
-      });
-      journal(taskId, {
-        type: 'finished',
-        runId,
-        data: { state: 'failed', error: data.error || null },
+        summaryData: {
+          error: data.error || '引擎报告任务失败',
+          elapsedSec: verdict.snapshot?.startedAt
+            ? Math.round((Date.now() - verdict.snapshot.startedAt) / 1000)
+            : null,
+        },
+        journalData: { error: data.error || null },
       });
     }
     return verdict;

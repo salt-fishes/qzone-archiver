@@ -248,6 +248,49 @@ function downloadLog(level, msg) {
   else logger.log(level, `[download-manager] ${msg}`);
 }
 
+/** 下载项事件公共字段（状态/失败/进度事件共用，避免各处手写漏字段） */
+function itemPayload(record, extra = {}) {
+  return {
+    taskId: record.id,
+    ownerTaskId: record.taskId || null,
+    module: record.module,
+    media: record.media,
+    url: record.url,
+    name: record.name,
+    ...extra,
+  };
+}
+
+/** 统一下载项状态事件（download:state-changed） */
+function emitItemState(record, state, extra = {}) {
+  sendToUi(PushChannels.downloadStateChanged, itemPayload(record, { state, ...extra }));
+}
+
+/** 统一下载进度事件（download:progress） */
+function emitProgress(record, done, total) {
+  sendToUi(PushChannels.downloadProgress, {
+    taskId: record.id,
+    ownerTaskId: record.taskId || null,
+    done,
+    total,
+    currentUrl: record.url,
+    media: record.media,
+    module: record.module,
+  });
+}
+
+/** 中断在途请求并唤醒退避 sleep（暂停/取消共用） */
+function interruptRecord(record, { pauseInterrupted = false } = {}) {
+  if (pauseInterrupted) record.pauseInterrupted = true;
+  record.cancelRequested = true;
+  try {
+    record.abortController?.abort();
+  } catch (_) {
+    /* ignore */
+  }
+  if (typeof record._wakeSleep === 'function') record._wakeSleep();
+}
+
 function toHttps(url) {
   return String(url || '').replace(/^http:\/\//i, 'https://');
 }
@@ -328,15 +371,7 @@ export const downloadManager = {
       else running += 1;
       dispatched += 1;
       persistSoon(); // v5.5 M0：派发高频路径合并写盘
-      sendToUi(PushChannels.downloadStateChanged, {
-        taskId: candidate.id,
-        ownerTaskId: candidate.taskId || null,
-        state: 'running',
-        module: candidate.module,
-        media: candidate.media,
-        url: candidate.url,
-        name: candidate.name,
-      });
+      emitItemState(candidate, 'running');
       pushSummary();
       this._run(candidate)
         .catch((e) => {
@@ -345,15 +380,7 @@ export const downloadManager = {
             candidate.pauseInterrupted = false;
             candidate.cancelRequested = false;
             candidate.state = 'pending';
-            sendToUi(PushChannels.downloadStateChanged, {
-              taskId: candidate.id,
-              ownerTaskId: candidate.taskId || null,
-              state: 'pending',
-              module: candidate.module,
-              media: candidate.media,
-              url: candidate.url,
-              name: candidate.name,
-            });
+            emitItemState(candidate, 'pending');
           } else {
             candidate.state = 'failed';
             candidate.error = e.message;
@@ -362,15 +389,10 @@ export const downloadManager = {
               'error',
               `媒体下载最终放弃（已重试 ${MAX_RETRY} 次）：${candidate.url}（${e.message}）→ ${resolveTarget(candidate)}`
             );
-            sendToUi(PushChannels.downloadItemFailed, {
-              taskId: candidate.id,
-              ownerTaskId: candidate.taskId || null,
-              url: candidate.url,
-              name: candidate.name,
-              error: e.message,
-              module: candidate.module,
-              media: candidate.media,
-            });
+            sendToUi(
+              PushChannels.downloadItemFailed,
+              itemPayload(candidate, { error: e.message })
+            );
           }
           persist();
         })
@@ -500,15 +522,7 @@ export const downloadManager = {
     queue.push(record);
     if (record.taskId) drainedTasks.delete(record.taskId);
     persistSoon(); // v5.5 M0：入队高频路径合并写盘（派发/进度仍即时可见，落盘合并 500ms）
-    sendToUi(PushChannels.downloadStateChanged, {
-      taskId: record.id,
-      ownerTaskId: record.taskId || null,
-      state: 'pending',
-      module: record.module,
-      media: record.media,
-      url: record.url,
-      name: record.name,
-    });
+    emitItemState(record, 'pending');
     pushSummary();
     this.pump();
     return record.id;
@@ -538,16 +552,7 @@ export const downloadManager = {
           'warn',
           `媒体下载重试 ${attempt}/${MAX_RETRY}：${record.url}（${e && e.message}），${delay}ms 后重试`
         );
-        sendToUi(PushChannels.downloadStateChanged, {
-          taskId: record.id,
-          ownerTaskId: record.taskId || null,
-          state: 'pending',
-          module: record.module,
-          media: record.media,
-          url: record.url,
-          name: record.name,
-          retry: attempt,
-        });
+        emitItemState(record, 'pending', { retry: attempt });
         // v5.5 M0：退避 sleep 可被 pause()/cancel() 立即唤醒（record._wakeSleep）
         await interruptibleSleep(record, delay);
         if (record.cancelRequested || record.pauseInterrupted) throw e;
@@ -571,16 +576,7 @@ export const downloadManager = {
       record.doneAt = Date.now();
       record.skipped = true;
       persist();
-      sendToUi(PushChannels.downloadStateChanged, {
-        taskId: record.id,
-        ownerTaskId: record.taskId || null,
-        state: 'done',
-        module: record.module,
-        media: record.media,
-        url: record.url,
-        name: record.name,
-        skipped: true,
-      });
+      emitItemState(record, 'done', { skipped: true });
       return;
     }
 
@@ -657,7 +653,7 @@ export const downloadManager = {
         lastReport = now;
         lastPercent = percent;
         record.receivedBytes = received;
-        sendToUi(PushChannels.downloadProgress, { taskId: record.id, ownerTaskId: record.taskId || null, done: received, total, currentUrl: record.url, media: record.media, module: record.module });
+        emitProgress(record, received, total);
       }
     });
 
@@ -681,16 +677,8 @@ export const downloadManager = {
     record.receivedBytes = received;
     record.retries = record.retries || 0;
     persist();
-    sendToUi(PushChannels.downloadProgress, { taskId: record.id, ownerTaskId: record.taskId || null, done: total, total, currentUrl: record.url, media: record.media, module: record.module });
-    sendToUi(PushChannels.downloadStateChanged, {
-      taskId: record.id,
-      ownerTaskId: record.taskId || null,
-      state: 'done',
-      module: record.module,
-      media: record.media,
-      url: record.url,
-      name: record.name,
-    });
+    emitProgress(record, total, total);
+    emitItemState(record, 'done');
   },
 
   getState() {
@@ -892,11 +880,8 @@ export const downloadManager = {
     for (const q of queue) {
       if (q.legacy) continue;
       if (q.state === 'running' && taskKeyOf(q) === key) {
-        q.pauseInterrupted = true;
-        q.cancelRequested = true;
         // v5.5 M0：立即中断在途请求 + 唤醒退避 sleep（秒级生效，不再等下一个 data 事件）
-        try { q.abortController?.abort(); } catch (_) { /* ignore */ }
-        if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        interruptRecord(q, { pauseInterrupted: true });
         affected += 1;
       }
     }
@@ -927,10 +912,7 @@ export const downloadManager = {
     for (const q of queue) {
       if (q.legacy) continue;
       if (q.state === 'running') {
-        q.pauseInterrupted = true;
-        q.cancelRequested = true;
-        try { q.abortController?.abort(); } catch (_) { /* ignore */ }
-        if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        interruptRecord(q, { pauseInterrupted: true });
         affected += 1;
       }
     }
@@ -951,10 +933,7 @@ export const downloadManager = {
     for (const key of keys) pausedTaskIds.add(key);
     for (const q of queue) {
       if (q.state === 'running' && q.taskId && q.taskId !== current) {
-        q.pauseInterrupted = true;
-        q.cancelRequested = true;
-        try { q.abortController?.abort(); } catch (_) { /* ignore */ }
-        if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        interruptRecord(q, { pauseInterrupted: true });
       }
     }
     logger.info(`[download-manager] 已暂停 ${keys.size} 个旧任务下载队列（当前任务 ${current || '—'}）`);
@@ -997,20 +976,9 @@ export const downloadManager = {
         q.state = 'failed';
         q.error = '已取消';
         changed += 1;
-        sendToUi(PushChannels.downloadStateChanged, {
-          taskId: q.id,
-          ownerTaskId: q.taskId || null,
-          state: 'failed',
-          module: q.module,
-          media: q.media,
-          url: q.url,
-          name: q.name,
-          error: '已取消',
-        });
+        emitItemState(q, 'failed', { error: '已取消' });
       } else if (q.state === 'running') {
-        q.cancelRequested = true;
-        try { q.abortController?.abort(); } catch (_) { /* ignore */ }
-        if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        interruptRecord(q);
       }
     }
     pausedTaskIds.delete(key);
@@ -1046,9 +1014,7 @@ export const downloadManager = {
     // 运行中任务标记 cancelRequested，abort 在途请求并销毁流（v5.5 M0：立即生效）
     for (const q of queue) {
       if (q.state === 'running') {
-        q.cancelRequested = true;
-        try { q.abortController?.abort(); } catch (_) { /* ignore */ }
-        if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        interruptRecord(q);
       }
     }
     sendToUi(PushChannels.downloadStateChanged, { state: 'cancelled' });
@@ -1082,18 +1048,8 @@ export const downloadManager = {
       q.pauseInterrupted = false;
       q.receivedBytes = 0;
       if (q.taskId) drainedTasks.delete(q.taskId);
-      sendToUi(PushChannels.downloadStateChanged, {
-        taskId: q.id,
-        ownerTaskId: q.taskId || null,
-        state: 'pending',
-        module: q.module,
-        media: q.media,
-        url: q.url,
-        name: q.name,
-        retry: 0,
-        // 清空渲染层残留的失败原因（合并更新不会自动删除旧字段）
-        error: null,
-      });
+      // 清空渲染层残留的失败原因（合并更新不会自动删除旧字段）
+      emitItemState(q, 'pending', { retry: 0, error: null });
     }
     persist();
     pushSummary();
