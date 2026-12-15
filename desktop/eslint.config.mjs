@@ -11,6 +11,8 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules/**',
+      // 构建临时目录（Windows 安全软件拦截系统 %TEMP% 时，build/packaging 的 TEMP/TMP 指向这里）
+      '.tmp/**',
       'src/renderer/dist/**',
       'src/engine/**',
       // vendored Electron 官方类型声明（MIT，见 types/README.md）
