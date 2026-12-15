@@ -49,8 +49,3 @@ export function avatarOf(uin?: string | number | null): string | null {
   }
   return null; // 首次调用触发加载，异步完成后由响应式 cache 触发重渲染
 }
-
-/** 主动预取（例如进入档案页时批量加载） */
-export function prefetchAvatars(uins: (string | number | undefined)[]) {
-  for (const u of uins) avatarOf(u);
-}

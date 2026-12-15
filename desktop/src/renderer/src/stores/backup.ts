@@ -306,9 +306,6 @@ export const useBackupStore = defineStore('backup', () => {
 
   const downloads = ref<Record<string, DownloadItem>>({});
   const downloadFilter = ref('all');
-  const downloadModule = ref('all');
-  /** v5.5 M1：下载中心按备份任务筛选（'all' = 全部） */
-  const downloadTask = ref('all');
   /** v4.7：队列汇总（排队/下载中/完成/失败 + 总数），用于「下载中 x / 共 y」 */
   const downloadSummary = ref<DownloadSummary | null>(null);
   /** v6：任务级下载分组（下载中心卡片） */
@@ -358,20 +355,17 @@ export const useBackupStore = defineStore('backup', () => {
   const filteredDownloads = computed(() => {
     const list = mediaDownloads.value;
     const byState = downloadFilter.value === 'all' ? list : list.filter((d) => d.state === downloadFilter.value);
-    const byModule = downloadModule.value === 'all' ? byState : byState.filter((d) => d.module === downloadModule.value);
-    const byTask =
-      downloadTask.value === 'all' ? byModule : byModule.filter((d) => d.ownerTaskId === downloadTask.value);
     // 倒序：最新任务在前（不原地 reverse，避免污染 computed 依赖数组）
-    return [...byTask].reverse();
+    return [...byState].reverse();
   });
   const dlCount = computed(() => mediaDownloads.value.length);
   const dlFilterCount = computed(() => filteredDownloads.value.length);
+  /** 仍在排队/下载中的条目（列表清理与角标计数共用） */
+  const isActiveDownload = (d: DownloadItem) => d.state === 'pending' || d.state === 'running';
   /** v4.7：后台仍在下载时提示「下载中 x / 共 y」 */
   const downloadingCount = computed(() => {
     // v5.5 M1 补：以本地事件队列为准，避免主进程 summary 推送滞后导致角标/卡片长期显示旧数字
-    const local = Object.values(downloads.value).filter(
-      (d) => d.state === 'pending' || d.state === 'running'
-    ).length;
+    const local = Object.values(downloads.value).filter(isActiveDownload).length;
     if (Object.keys(downloads.value).length) return local;
     return downloadSummary.value
       ? downloadSummary.value.pending + downloadSummary.value.running
@@ -448,16 +442,18 @@ export const useBackupStore = defineStore('backup', () => {
     flushDownloadPatches();
   }
 
-  function stateLabel(s: string) {
-    return { pending: '排队', running: '下载中', done: '完成', failed: '失败' }[s] || s;
+  /** 按谓词重建下载明细表（先冲刷节流补丁，避免旧补丁回写已删除条目） */
+  function retainDownloads(keep: (d: DownloadItem) => boolean) {
+    flushDownloadsNow();
+    const next: Record<string, DownloadItem> = {};
+    for (const [key, d] of Object.entries(downloads.value)) {
+      if (keep(d)) next[key] = d;
+    }
+    downloads.value = next;
   }
 
-  function formatBytes(n?: number) {
-    if (!n) return '';
-    if (n < 1024) return `${n} B`;
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-    if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-    return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  function stateLabel(s: string) {
+    return { pending: '排队', running: '下载中', done: '完成', failed: '失败' }[s] || s;
   }
 
   /** v6：拉取任务级下载分组（下载中心初始化/操作后刷新） */
@@ -494,12 +490,7 @@ export const useBackupStore = defineStore('backup', () => {
       .clearDone()
       .catch((e: any) => console.warn('清除下载队列失败', e));
     // 白名单重建：仅保留排队/下载中，其余（完成/失败/异常/幽灵条目）全部清除
-    flushDownloadsNow();
-    const next: Record<string, DownloadItem> = {};
-    for (const [key, d] of Object.entries(downloads.value)) {
-      if (d.state === 'pending' || d.state === 'running') next[key] = d;
-    }
-    downloads.value = next;
+    retainDownloads(isActiveDownload);
     pushLog('info', '已清除完成/失败的下载记录');
   }
 
@@ -531,30 +522,54 @@ export const useBackupStore = defineStore('backup', () => {
     };
   }
 
+  /**
+   * 统一组装任务快照派生字段（applySnapshot 与 backup:state-changed 共用）。
+   * - prev=null：按完整快照处理（兼容旧主进程快照只有 state，没有 phase/flags）
+   * - prev=当前快照：按增量事件合并（保留已有 target/label/progress，终态清 cancelling）
+   */
+  function composeSnapshot(
+    s: Partial<TaskSnapshot> & { state?: string },
+    prev: TaskSnapshot | null
+  ): TaskSnapshot {
+    const legacyState = s.state;
+    const phase = (s.phase || phaseFromState(legacyState)) as TaskPhase;
+    const flags: TaskFlags = prev
+      ? {
+          ...(prev.flags || {}),
+          ...(s.flags || {}),
+          // 进入终态/暂停态时清掉停留的取消标志
+          cancelling: ['completed', 'cancelled', 'failed'].includes(phase)
+            ? false
+            : s.flags?.cancelling ?? prev.flags?.cancelling ?? false,
+        }
+      : {
+          ...(s.flags || {}),
+          stalled: s.flags?.stalled ?? legacyState === 'stalled',
+          pausing: s.flags?.pausing ?? legacyState === 'pausing',
+          resuming: s.flags?.resuming ?? legacyState === 'resuming',
+        };
+    const nextPausedReason = phase === 'paused' ? s.pausedReason || 'user' : null;
+    return {
+      ...(prev || s),
+      ...(prev ? { taskId: s.taskId ?? prev.taskId ?? null } : {}),
+      phase,
+      flags,
+      pausedReason: nextPausedReason,
+      // 老主进程快照可能没有能力位：按阶段/标志兜底，避免恢复按钮凭空消失
+      ...deriveCapabilities(phase, flags, nextPausedReason, s as TaskSnapshot),
+      ...(prev ? { modules: Array.isArray(s.modules) ? s.modules : prev.modules || [] } : {}),
+    } as TaskSnapshot;
+  }
+
   /** 应用主进程快照：状态/标志/结果全部以它为准，旧字段只做过渡 */
   function applySnapshot(s: TaskSnapshot | null | undefined) {
     if (!s) return;
-    // 兼容旧主进程快照（只有 state，没有 phase/flags）
-    const legacyState = (s as unknown as { state?: string }).state;
-    const phase = (s.phase || phaseFromState(legacyState)) as TaskPhase;
-    const flags: TaskFlags = {
-      ...(s.flags || {}),
-      stalled: s.flags?.stalled ?? legacyState === 'stalled',
-      pausing: s.flags?.pausing ?? legacyState === 'pausing',
-      resuming: s.flags?.resuming ?? legacyState === 'resuming',
-    };
-    snapshot.value = {
-      ...s,
-      phase,
-      flags,
-      pausedReason: phase === 'paused' ? s.pausedReason || 'user' : null,
-      // 老主进程快照可能没有能力位：按阶段/标志兜底，避免恢复按钮凭空消失
-      ...deriveCapabilities(phase, flags, phase === 'paused' ? s.pausedReason || 'user' : null, s),
-    };
+    const next = composeSnapshot(s, null);
+    snapshot.value = next;
     if (s.taskId) currentTaskId.value = s.taskId;
-    if (phase) taskState.value = phase as TaskState;
-    pausedReason.value = phase === 'paused' ? s.pausedReason || 'user' : null;
-    stalled.value = !!flags.stalled;
+    if (next.phase) taskState.value = next.phase as TaskState;
+    pausedReason.value = next.pausedReason ?? null;
+    stalled.value = !!next.flags?.stalled;
     if (Array.isArray(s.modules) && s.modules.length) activeModules.value = [...s.modules];
   }
 
@@ -720,34 +735,13 @@ export const useBackupStore = defineStore('backup', () => {
         if (p.state) taskState.value = p.state;
         // v6：同步产品级快照（phase/flags 由主进程直接给；旧事件兜底映射）
         if (p.state && p.state !== 'engine-ready') {
-          const phase = (p.phase || phaseFromState(p.state)) as TaskPhase;
-          const nextFlags: TaskFlags = {
-            ...(snapshot.value?.flags || {}),
-            ...(p.flags || {}),
-            // 进入终态/暂停态时清掉停留的取消标志
-            cancelling: ['completed', 'cancelled', 'failed'].includes(phase)
-              ? false
-              : p.flags?.cancelling ?? snapshot.value?.flags?.cancelling ?? false,
-          };
-          const nextPausedReason = phase === 'paused' ? p.pausedReason || 'user' : null;
-          snapshot.value = {
-            ...(snapshot.value || {
-              taskId: null,
-              phase: 'idle',
-              flags: {},
-              target: {},
-              label: '',
-            }),
-            taskId: p.taskId ?? snapshot.value?.taskId ?? null,
-            phase,
-            flags: nextFlags,
-            pausedReason: nextPausedReason,
-            // v6 修复：状态事件此前丢弃 can*，暂停后「恢复」按钮不再渲染
-            ...deriveCapabilities(phase, nextFlags, nextPausedReason, p as TaskSnapshot),
-            modules: Array.isArray(p.modules)
-              ? p.modules
-              : snapshot.value?.modules || [],
-          };
+          snapshot.value = composeSnapshot(p, snapshot.value || {
+            taskId: null,
+            phase: 'idle',
+            flags: {},
+            target: {},
+            label: '',
+          } as TaskSnapshot);
         }
         // v5.5 M0：paused 原因随状态机快照透传；离开 paused 即清
         pausedReason.value = p.state === 'paused' ? p.pausedReason || 'user' : null;
@@ -944,12 +938,7 @@ export const useBackupStore = defineStore('backup', () => {
         if (!p.taskId) {
           if (p.state === 'task-cancelled') {
             // v6：只清该备份任务的下载项（旧的全局 cancelled 会误清其他任务）
-            flushDownloadsNow();
-            const next: Record<string, DownloadItem> = {};
-            for (const [k, d] of Object.entries(downloads.value)) {
-              if (d.ownerTaskId !== p.ownerTaskId) next[k] = d;
-            }
-            downloads.value = next;
+            retainDownloads((d) => d.ownerTaskId !== p.ownerTaskId);
             if (p.ownerTaskId && p.ownerTaskId === currentTaskId.value) {
               ignoreAfterCancel = true;
             }
@@ -962,12 +951,7 @@ export const useBackupStore = defineStore('backup', () => {
             if (Array.isArray(p.groups)) downloadGroups.value = p.groups;
           } else if (p.state === 'cleared') {
             // 仅清除完成/失败（与主进程 clearDone 语义一致，保留排队/下载中）
-            flushDownloadsNow();
-            const next: Record<string, DownloadItem> = {};
-            for (const [k, d] of Object.entries(downloads.value)) {
-              if (d.state === 'pending' || d.state === 'running') next[k] = d;
-            }
-            downloads.value = next;
+            retainDownloads(isActiveDownload);
           } else if (p.state === 'cancelled') {
             downloads.value = {};
             downloadSummary.value = null;
@@ -1058,11 +1042,11 @@ export const useBackupStore = defineStore('backup', () => {
     stalled, stalledInfo,
     lastResult, resetResult, doneModules, finalizing, finalizingActive, activeModules, moduleList,
     currentTaskId,
-    downloadFilter, downloadModule, downloadTask, mediaDownloads, filteredDownloads,
+    downloadFilter, mediaDownloads, filteredDownloads,
     dlCount, dlFilterCount, DL_STATES, downloadSummary, downloadGroups, downloadingCount,
     // 函数
-    retryEngine, pushLog, exportLogs, downloadName, downloadLabel, applyDownloadState, stateLabel,
-    formatBytes, clearDoneDownloads, loadDownloadState,
+    retryEngine, pushLog, exportLogs, downloadLabel, applyDownloadState, stateLabel,
+    clearDoneDownloads, loadDownloadState,
     pauseDownloadTask, resumeDownloadTask, retryFailedDownloads,
     startBackup, pause, resume, cancel,
     loadTaskState, resumeTask, abandonTask,

@@ -89,11 +89,6 @@ export function toLocalTime(s: string) {
   const clean = String(s || '').replace('T', ' ').slice(0, 16);
   return clean ? clean.replace(' ', 'T') : '';
 }
-/** datetime-local 值 "yyyy-MM-ddTHH:mm" → 引擎格式 "yyyy-MM-dd HH:mm:ss" */
-export function toDbTime(s: string) {
-  const clean = String(s || '').replace('T', ' ').trim();
-  return clean.length === 16 ? `${clean}:00` : clean;
-}
 
 /* ============ Store ============ */
 
