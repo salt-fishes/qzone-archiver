@@ -3,7 +3,14 @@ productName: QZoneArchiver
 copyright: Copyright © 2026 qzone-archiver
 
 # 全机统一：使用全局 Electron（唯一一份二进制），不再下载项目本地版本
+# 项目不安装本地 electron 依赖，electron-builder 需要显式版本号（与全局 45.4.1 对齐）
+electronVersion: 45.4.1
 electronDist: C:/Users/15572/AppData/Roaming/npm/node_modules/electron/dist
+
+# 只打包中英文语言包（默认约 50 个 locale 共 ~46MB，应用只用简体中文 + 英文回退）
+electronLanguages:
+  - zh-CN
+  - en-US
 
 # v5.0：显式声明发布渠道（本项目发版为手动上传 Release，脚本统一 --publish never）。
 # 缺失时 electron-builder 在 updateInfo 阶段拿到 null 配置直接崩

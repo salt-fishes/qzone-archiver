@@ -725,12 +725,6 @@ const ExportFiles = [{
     original: 'export/vendor/font-awesome/css/font-awesome.min.css',
     target: 'Common/vendor/font-awesome/css/font-awesome.min.css'
 }, {
-    original: 'export/vendor/font-awesome/fonts/FontAwesome.otf',
-    target: 'Common/vendor/font-awesome/fonts/FontAwesome.otf'
-}, {
-    original: 'export/vendor/font-awesome/fonts/fontawesome-webfont.ttf',
-    target: 'Common/vendor/font-awesome/fonts/fontawesome-webfont.ttf'
-}, {
     original: 'export/vendor/font-awesome/fonts/fontawesome-webfont.woff',
     target: 'Common/vendor/font-awesome/fonts/fontawesome-webfont.woff'
 }, {
@@ -740,7 +734,7 @@ const ExportFiles = [{
     original: 'export/vendor/jquery-mousewheel/jquery.mousewheel.min.js',
     target: 'Common/vendor/jquery-mousewheel/jquery.mousewheel.min.js'
 }, {
-    original: 'export/vendor/jquery/jquery.min.js',
+    original: 'vendor/jquery/jquery.min.js',
     target: 'Common/vendor/jquery/jquery.min.js'
 }, {
     original: 'export/vendor/jquery_lazyload/lazyload.min.js',
@@ -794,7 +788,7 @@ const ExportFiles = [{
     original: 'export/vendor/lightgallery/plugins/zoom/lg-zoom.min.js',
     target: 'Common/vendor/lightgallery/plugins/zoom/lg-zoom.min.js'
 }, {
-    original: 'export/vendor/lodash/lodash.min.js',
+    original: 'vendor/lodash/lodash.min.js',
     target: 'Common/vendor/lodash/lodash.min.js'
 }, {
     original: 'export/vendor/moment/locale/zh-cn.min.js',

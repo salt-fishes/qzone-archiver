@@ -16,6 +16,8 @@ import path from 'node:path';
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ENGINE = path.join(desktopDir, 'src/engine');
+/** 迁移基线（*.p2-bak）只作测试夹具放 tests/fixtures，不进安装包（v5.6 瘦身） */
+const FIXTURES = path.join(desktopDir, 'tests/fixtures');
 
 /** P2-1 拆分产物注入顺序（api 层，与 engine-bridge.js 保持一致） */
 const API_FILES = [
@@ -70,7 +72,8 @@ function evalFiles(files, extra = {}) {
   sandbox.window = sandbox; // 浏览器语义：window 即全局对象（repos 以 window.QZoneRepo 挂载）
   vm.createContext(sandbox);
   for (const rel of files) {
-    vm.runInContext(readFileSync(path.join(ENGINE, rel), 'utf8'), sandbox, { filename: rel });
+    const file = rel.endsWith('.p2-bak') ? path.join(FIXTURES, path.basename(rel)) : path.join(ENGINE, rel);
+    vm.runInContext(readFileSync(file, 'utf8'), sandbox, { filename: rel });
   }
   return sandbox;
 }

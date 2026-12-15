@@ -55,7 +55,7 @@ function commandTimeout(name) {
   'vendor/lodash/lodash.min.js',
   'vendor/turndown/turndown.js',
   'vendor/template/template.js',
-  'vendor/sheetjs/xlsx.full.min.js',
+  'vendor/sheetjs/xlsx.lite.js',
   'utils.js',
   'config.js',
   'module-error.js', // P2-5：模块级错误协议，须先于 modules/* 注入

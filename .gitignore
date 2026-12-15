@@ -36,8 +36,6 @@ website/.archive/
 website/.demo-archive/
 # 打包图标产物（由 scripts/gen-app-icon.mjs 从 src/main/icon-source.png 方形母图生成，打包前自动重建）
 desktop/build/
-# 表情同步产物（由 scripts/sync-emoticons.mjs 从 desktop/assets/emoticons 生成，构建前自动重建）
-desktop/src/renderer/public/emoticons/
 
 # ============ 依赖 ============
 node_modules/
