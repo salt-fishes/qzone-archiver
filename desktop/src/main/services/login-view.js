@@ -59,10 +59,11 @@ export function createLoginViewManager(deps = {}) {
   /**
    * @type {{
    *   view: any, win: any, bounds: object, loaded: boolean, attached: boolean, closed: boolean,
-   *   qzoneLanded: boolean, waiters: Array<(ok: boolean) => void>
+   *   qzoneLanded: boolean, landingUrl: string, waiters: Array<(ok: boolean) => void>
    * } | null}
    */
   let current = null;
+  let lastLandingUrl = '';
 
   function pushState(state, reason) {
     push(PushChannels.authLoginState, { state, ...(reason ? { reason } : {}) });
@@ -83,6 +84,7 @@ export function createLoginViewManager(deps = {}) {
   function teardown(entry) {
     if (!entry || entry.closed) return;
     entry.closed = true;
+    if (entry.landingUrl) lastLandingUrl = entry.landingUrl;
     settleWaiters(entry, false);
     if (entry.attached) {
       try {
@@ -134,6 +136,7 @@ export function createLoginViewManager(deps = {}) {
       attached: false,
       closed: false,
       qzoneLanded: false,
+      landingUrl: '',
       waiters: [],
     };
     current = entry;
@@ -180,11 +183,13 @@ export function createLoginViewManager(deps = {}) {
       const landed = /^https:\/\/user\.qzone\.qq\.com(?:\/|$)/.test(String(url || ''));
       entry.qzoneLanded = landed;
       if (landed) {
+        entry.landingUrl = String(url);
         log.info(`[login-view] 登录页已回跳 QQ 空间：${url}`);
         settleWaiters(entry, true);
       }
     });
-    wc.on('did-finish-load', () => {
+    // 页面一进入 DOM 就挂载显示，不等图片/广告等全部资源加载完（否则用户会对着 loading 干等）
+    const attachLoadedView = () => {
       if (entry.closed || current !== entry || entry.loaded) return;
       entry.loaded = true;
       try {
@@ -196,7 +201,9 @@ export function createLoginViewManager(deps = {}) {
         return;
       }
       pushState('ready');
-    });
+    };
+    wc.on('dom-ready', attachLoadedView);
+    wc.on('did-finish-load', attachLoadedView);
     wc.on('did-fail-load', (_event, errorCode, errorDescription, _validatedURL, isMainFrame) => {
       if (isMainFrame === false) return;
       if (errorCode === -3) return; // ERR_ABORTED：重定向/主动取消
@@ -262,6 +269,12 @@ export function createLoginViewManager(deps = {}) {
     });
   }
 
+  /** 最近一次登录页回跳到的 QQ 空间页 URL（供隐藏引擎窗直接加载，避免根路径再跳 i.qq.com） */
+  function getLandingUrl() {
+    if (current?.landingUrl) return current.landingUrl;
+    return lastLandingUrl;
+  }
+
   function hide() {
     const entry = current;
     if (!entry) return { ok: true };
@@ -274,7 +287,7 @@ export function createLoginViewManager(deps = {}) {
     return !!current && !current.closed;
   }
 
-  return { show, setBounds, waitForQzoneLanding, hide, isOpen };
+  return { show, setBounds, waitForQzoneLanding, getLandingUrl, hide, isOpen };
 }
 
 /** 生产单例 */

@@ -127,7 +127,7 @@ describe('login-view 安全与边界工具', () => {
 });
 
 describe('login-view 生命周期', () => {
-  it('show → loading → 加载完成才挂载并挂 ready，bounds 同步与关闭清理', () => {
+  it('show → loading → dom-ready 即挂载并挂 ready，bounds 同步与关闭清理', () => {
     const { mgr, main } = makeManager();
     const res = mgr.show({ x: 100, y: 80, width: 900, height: 520 });
     expect(res).toEqual({ ok: true });
@@ -149,10 +149,13 @@ describe('login-view 生命周期', () => {
     // 加载完成前的 bounds 更新写入缓存，挂载时使用最新值
     expect(mgr.setBounds({ x: 200, y: 100, width: 800, height: 500 })).toEqual({ ok: true });
     expect(view.bounds).toBeNull();
-    view.webContents.emit('did-finish-load');
+    view.webContents.emit('dom-ready');
     expect(main.contentView.children).toEqual([view]);
     expect(view.bounds).toEqual({ x: 200, y: 100, width: 800, height: 500 });
     expect(mocks.push).toHaveBeenLastCalledWith('auth:login-state', { state: 'ready' });
+    // 后续 did-finish-load 不重复挂载/推送 ready
+    view.webContents.emit('did-finish-load');
+    expect(mocks.push.mock.calls.filter(([, p]) => p?.state === 'ready')).toHaveLength(1);
 
     // 挂载后更新矩形会被 clamp 到窗口内容区
     mgr.setBounds({ x: 1300, y: 900, width: 100, height: 100 });
@@ -197,6 +200,10 @@ describe('login-view 生命周期', () => {
 
     wc.emit('did-navigate', {}, 'https://user.qzone.qq.com/2630805516');
     expect(await p).toBe(true);
+    expect(mgr.getLandingUrl()).toBe('https://user.qzone.qq.com/2630805516');
+    // 关闭视图后仍保留最近一次落地页 URL（供隐藏引擎窗直接加载）
+    mgr.hide();
+    expect(mgr.getLandingUrl()).toBe('https://user.qzone.qq.com/2630805516');
   });
 
   it('waitForQzoneLanding：超时或视图销毁时返回 false', async () => {

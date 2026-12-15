@@ -123,9 +123,23 @@ export function createMainWindow() {
   return windows.main;
 }
 
-/** 引擎窗口（隐藏）：加载 user.qzone.qq.com，注入引擎五层 */
-export function createEngineWindow() {
+/**
+ * 引擎窗口（隐藏）：加载 QQ 空间个人页，注入引擎五层。
+ * @param {string} [startUrl] 登录落地页/个人空间页地址；缺省用根地址（未登录时会跳 i.qq.com 登录页）
+ */
+export function createEngineWindow(startUrl) {
+  const targetUrl = startUrl || 'https://user.qzone.qq.com';
   if (windows.engine && !windows.engine.isDestroyed()) {
+    // v5.6：已有引擎窗但停在登录页（如 i.qq.com）且当前未加载时，按传入的个人页地址重载修复
+    const wc = windows.engine.webContents;
+    if (
+      startUrl &&
+      !String(wc.getURL() || '').startsWith('https://user.qzone.qq.com') &&
+      !wc.isLoading()
+    ) {
+      logger.info(`[windows] 引擎窗重载到个人页：${startUrl}`);
+      windows.engine.loadURL(targetUrl);
+    }
     return windows.engine;
   }
   engineDismissed = false;
@@ -147,7 +161,7 @@ export function createEngineWindow() {
       backgroundThrottling: false,
     },
   });
-  windows.engine.loadURL('https://user.qzone.qq.com');
+  windows.engine.loadURL(targetUrl);
   // P5.1：qzone 页面弹窗一律不在应用内开窗——http/https 交系统浏览器，其余直接拒绝
   // （引擎窗口带 preload 隔离世界注入，禁止其派生子窗口继承 webPreferences）
   windows.engine.webContents.setWindowOpenHandler(({ url }) => {

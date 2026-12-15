@@ -158,12 +158,19 @@ function scheduleNicknameRetry() {
 /**
  * §B/R2 按需创建隐藏引擎窗：仅在已登录且引擎窗不存在时创建；
  * 用户手动关窗（isEngineDismissed）时不自动重开，尊重操作。
+ * @param {string} [startUrl] 启动地址（优先 QQ 空间个人页，避免根路径跳 i.qq.com）
  */
-function ensureEngineWindow() {
+function ensureEngineWindow(startUrl) {
   if (isEngineDismissed()) return;
   if (windows.engine && !windows.engine.isDestroyed()) return;
   logger.info('[auth] 检测到登录态且引擎窗不存在，按需创建引擎窗口');
-  createEngineWindow();
+  createEngineWindow(startUrl);
+}
+
+/** 由 QQ 号构造个人空间地址（引擎窗口必须落在 user.qzone.qq.com，不能在 i.qq.com 登录页注入） */
+function userSpaceUrl(status) {
+  const uin = String(status?.qqNumber || '').replace(/\D/g, '');
+  return uin ? `https://user.qzone.qq.com/${uin}` : '';
 }
 
 let authCheckPromise = null;
@@ -186,19 +193,21 @@ async function runAuthCheck() {
     const status = await getAuthStatus();
     const sig = statusSignature(status);
     if (sig === lastSignature) {
-      if (status.loggedIn) ensureEngineWindow();
+      if (status.loggedIn) ensureEngineWindow(userSpaceUrl(status));
       return status; // §A②：签名不变不重复推
     }
     const wasLoggedIn = lastSignature.startsWith('1|');
     const loggedIn = !!status.loggedIn;
     if (loggedIn && !wasLoggedIn) {
-      // v5.6：p_skey 出现可能早于登录页完成顶层回跳；等登录页回到 user.qzone.qq.com
-      // （Cookie 写全）后再销毁登录视图并创建隐藏引擎窗，否则引擎窗会停在登录页。
+      // v5.6：等登录页顶层回跳到 user.qzone.qq.com 个人页（Cookie 写全），
+      // 并让隐藏引擎窗直接加载同一个个人页 URL（user.qzone.qq.com 根路径会跳 i.qq.com 登录页）。
+      let landingUrl = '';
       if (loginViewManager.isOpen()) {
         await loginViewManager.waitForQzoneLanding(3000);
+        landingUrl = loginViewManager.getLandingUrl();
       }
       loginViewManager.hide();
-      ensureEngineWindow();
+      ensureEngineWindow(landingUrl || userSpaceUrl(status));
       lastSignature = sig;
       sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
       sendToUi(PushChannels.authStatusChanged, {
@@ -211,7 +220,7 @@ async function runAuthCheck() {
       if (!status.nickname) scheduleNicknameRetry();
       return status;
     }
-    ensureEngineWindow();
+    if (status.loggedIn) ensureEngineWindow(userSpaceUrl(status));
     lastSignature = sig;
     sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
     return status;

@@ -321,7 +321,11 @@ export function registerBackupIpc() {
   ipcMain.handle(Channels.backup.engineInject, async () => {
     logger.info('[backup] 手动重试引擎连接');
     try {
-      const engine = createEngineWindow();
+      // v5.6：重试也使用个人空间地址，避免引擎窗停留在 i.qq.com 登录页
+      const rawUin = await engineBridge.getCookie('uin').catch(() => '');
+      const uin = String(rawUin || '').replace(/\D/g, '');
+      const startUrl = uin ? `https://user.qzone.qq.com/${uin}` : undefined;
+      const engine = createEngineWindow(startUrl);
       await waitForEngineLoad(engine, 15000);
       await engineBridge.inject();
       engineClient.setProtocolVersion(engineBridge.protocolVersion);
