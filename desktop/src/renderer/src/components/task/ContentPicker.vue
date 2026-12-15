@@ -298,139 +298,151 @@ function selectNone() {
 .content-picker {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-2);
 }
 .cp-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
 }
 .cp-hint {
-  font-size: 12.5px;
-  opacity: 0.55;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
 }
 .cp-note {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  opacity: 0.55;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.75;
+  color: var(--ink-muted);
 }
 .cp-actions {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-1);
 }
 .cp-mode {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: var(--surface-soft);
-  border: 1px solid var(--surface-border);
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: var(--line-1);
 }
 .cpm-label {
-  font-size: 12.5px;
+  font-family: var(--font-display);
+  font-size: var(--fs-body);
   font-weight: 600;
-  opacity: 0.75;
+  color: var(--ink);
 }
 .cpm-opts {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: var(--sp-half);
 }
 .cpm-btn {
-  border: 1px solid var(--surface-border);
+  border: var(--line-1);
+  border-radius: var(--radius);
   background: transparent;
-  color: inherit;
+  color: var(--ink-2);
   font: inherit;
-  font-size: 12.5px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  font-size: var(--fs-small);
+  padding: var(--sp-half) 10px;
   cursor: pointer;
-  transition: all var(--dur-fast) ease;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
 }
 .cpm-btn:hover {
-  border-color: rgba(180, 95, 61, 0.5);
+  border-color: var(--ink-muted);
+  color: var(--ink);
 }
 .cpm-btn.active {
-  border-color: #b5432a;
-  background: rgba(180, 95, 61, 0.13);
-  color: #b5432a;
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+  color: var(--vermilion);
   font-weight: 600;
 }
 .cpm-hint {
-  font-size: 11.5px;
-  opacity: 0.55;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
 }
 .cpm-date {
   width: 190px;
 }
 .txt-btn {
   border: none;
+  border-radius: var(--radius);
   background: none;
-  font-size: 12.5px;
-  color: #b5432a;
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--vermilion);
   cursor: pointer;
-  padding: 2px 4px;
+  padding: var(--sp-half) 6px;
 }
 .txt-btn:hover {
+  background: var(--vermilion-soft);
   text-decoration: underline;
 }
 .cp-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-1);
 }
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .cp-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .mod-card {
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 14px;
-  border-radius: 12px;
-  border: 1.5px solid var(--surface-border);
+  height: 100%;
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  border: var(--line-1);
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
 }
 .mod-card:hover:not(.disabled) {
-  border-color: rgba(180, 95, 61, 0.5);
+  border-color: var(--ink-muted);
+  background: var(--ink-soft);
 }
 .mod-card.checked {
-  border-color: #b5432a;
-  background: rgba(180, 95, 61, 0.1);
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+  box-shadow: inset 3px 0 0 var(--vermilion);
 }
 .mod-card.checked .mc-label {
-  color: #b5432a;
+  color: var(--vermilion);
 }
 .mod-card.disabled {
-  opacity: 0.45;
+  color: var(--ink-muted);
   cursor: not-allowed;
+  border-style: dashed;
+  background: var(--ink-soft);
 }
 .mc-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: var(--sp-1);
 }
 .mc-top svg {
   width: 21px;
   height: 21px;
-  color: #b5432a;
+  color: var(--vermilion);
 }
-/* v4.7 修复：.mc-top svg 的 color 优先级高于 .mc-check，会把对勾染成主题色、
-   在同样主题色的背景上"消失"。这里显式还原为白色（对勾用 currentColor 描边）。 */
 .mc-top .mc-check svg {
   width: 12px;
   height: 12px;
-  color: #fff;
+  color: var(--paper-raised);
 }
 .mc-check {
   display: inline-flex;
@@ -438,56 +450,61 @@ function selectNone() {
   justify-content: center;
   width: 18px;
   height: 18px;
-  border-radius: 6px;
-  border: 1.5px solid transparent;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
   color: transparent;
-  opacity: 0; /* 未勾选：不显示任何指示 */
-  transition: all var(--dur-fast) ease;
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 .mod-card.checked .mc-check {
   opacity: 1;
-  border-color: #b5432a;
-  background: #b5432a;
-  color: #fff;
+  border-color: var(--vermilion);
+  background: var(--vermilion);
+  color: var(--paper-raised);
 }
 .mc-check svg {
   width: 12px;
   height: 12px;
 }
 .mc-label {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
   margin-bottom: 3px;
 }
 .mc-meta {
-  font-size: 11px;
-  opacity: 0.5;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
 }
 .cp-albums {
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px dashed var(--surface-border);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  border: 1px dashed var(--line);
+  background: var(--paper);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-1);
 }
 .ca-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
 }
 .ca-title {
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .ca-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--sp-half);
 }
 .ca-note,
 .ca-tip {
   margin: 0;
-  font-size: 12px;
-  opacity: 0.6;
+  font-size: var(--fs-small);
+  line-height: 1.7;
+  color: var(--ink-muted);
 }
 </style>

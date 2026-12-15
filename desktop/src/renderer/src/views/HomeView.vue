@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 首页（v4.6 简化版）：居中主视觉（图标+主 CTA）+ 一行统计 + 最近任务，其余全部让位给主要内容 */
+/** 首页：桌面工作台（左侧问候与主 CTA，右侧本机档案统计）+ 最近任务 */
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton, NTag, NEmpty, NPopconfirm } from 'naive-ui';
@@ -15,7 +15,7 @@ import HomeBackdrop from '../components/home/HomeBackdrop.vue';
 import TargetAvatar from '../components/common/TargetAvatar.vue';
 import appIcon from '../assets/icon.png';
 
-/** §H：未登录首页打字机循环文案（C 端语气；reduced-motion 时静态显示第一条） */
+/** 未登录首页打字机循环文案（reduced-motion 时静态显示第一条） */
 const LOGIN_PHRASES = [
   '把 QQ 空间的青春搬回自己硬盘',
   '说说、相册、日志，一次备份',
@@ -70,17 +70,20 @@ async function loadHistory() {
 
 const recent = computed(() => history.value.slice(0, 3));
 
-/** 一行统计：无记录时不显示 */
-const statLine = computed(() => {
-  if (!history.value.length) return '';
-  const last = history.value[0];
-  const files = history.value.reduce((s, h) => s + (h.files || 0), 0);
-  const size = fmtSize(history.value.reduce((s, h) => s + (h.size || 0), 0));
-  const bits = [`已备份 ${history.value.length} 次`];
-  if (last?.total) bits.push(`最近一次 ${last.total.toLocaleString()} 条`);
-  if (files) bits.push(`共 ${files.toLocaleString()} 个文件`);
-  if (size) bits.push(size);
-  return bits.join(' · ');
+/** 本机档案概览：备份次数、最近一次条数、累计文件与占用空间 */
+const archiveStats = computed(() => {
+  const list = history.value;
+  if (!list.length) return null;
+  const last = list[0];
+  const totalFiles = list.reduce((s, h) => s + (h.files || 0), 0);
+  const totalBytes = list.reduce((s, h) => s + (h.size || 0), 0);
+  return {
+    runs: list.length,
+    lastAt: fmtTime(last.completedAt),
+    lastTotal: last.total || 0,
+    totalFiles,
+    size: fmtSize(totalBytes) || '—',
+  };
 });
 
 function onStart() {
@@ -130,7 +133,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="home">
-    <!-- 主视觉：一行说清这是什么、下一步做什么 -->
+    <!-- 主视觉：一行说清这是什么、下一步做什么 + 本机档案概览 -->
     <Motion
       tag="div"
       class="hero"
@@ -138,57 +141,107 @@ onBeforeUnmount(() => {
       :animate="{ opacity: 1, y: 0 }"
       :transition="{ duration: 0.35 }"
     >
-      <!-- §I：动态背景（色斑漂移 + 鼠标轻微视差；reduced-motion 静态） -->
+      <!-- 动态背景（色斑漂移 + 鼠标轻微视差；reduced-motion 静态） -->
       <HomeBackdrop />
-      <img
-        class="hero-icon"
-        :src="appIcon"
-        alt=""
-      >
-      <!-- §A：有昵称显示昵称；无昵称显示「你好，QQ 12345」，不再只留一个孤零零的「你好」 -->
-      <h1 v-if="auth.loggedIn">
-        你好<template v-if="auth.nickname">，<EmoticonText
-          :text="auth.nickname"
-          :size="22"
-        /></template>
-        <template v-else-if="auth.qqNumber">，QQ {{ auth.qqNumber }}</template>
-      </h1>
-      <!-- §H：未登录标题用打字机循环文案（reduced-motion 时组件内静态显示第一条） -->
-      <h1
-        v-else
-        class="hero-title-tw"
-      >
-        <TypewriterText :phrases="LOGIN_PHRASES" />
-      </h1>
-      <p class="hero-sub">
-        {{ auth.loggedIn ? '把空间记忆完整保存到本地，随时离线浏览。' : '扫码登录后，一键保存说说、相册、日志到本机。' }}
-      </p>
-      <div class="hero-actions">
-        <NButton
-          type="primary"
-          size="large"
-          round
-          class="cta"
-          @click="onStart"
+
+      <div class="hero-copy">
+        <div class="hero-eyebrow mono">
+          PERSONAL ARCHIVE · 本机档案
+        </div>
+        <!-- 有昵称显示昵称；无昵称显示「你好，QQ 12345」 -->
+        <h1 v-if="auth.loggedIn">
+          你好<template v-if="auth.nickname">
+            ，<EmoticonText
+              :text="auth.nickname"
+              :size="24"
+            />
+          </template>
+          <template v-else-if="auth.qqNumber">
+            ，QQ {{ auth.qqNumber }}
+          </template>
+        </h1>
+        <!-- 未登录标题用打字机循环文案（reduced-motion 时组件内静态显示第一条） -->
+        <h1
+          v-else
+          class="hero-title-tw"
         >
-          {{ auth.loggedIn ? '开始备份' : '扫码登录' }}
-        </NButton>
-        <NButton
-          v-if="history.length"
-          size="large"
-          quaternary
-          round
-          @click="router.push('/archives')"
-        >
-          浏览档案
-        </NButton>
+          <TypewriterText :phrases="LOGIN_PHRASES" />
+        </h1>
+        <p class="hero-sub">
+          {{ auth.loggedIn ? '把空间记忆完整保存到本地，随时离线浏览。' : '扫码登录后，一键保存说说、相册、日志到本机。' }}
+        </p>
+        <div class="hero-actions">
+          <NButton
+            type="primary"
+            size="large"
+            class="cta"
+            @click="onStart"
+          >
+            {{ auth.loggedIn ? '开始备份' : '扫码登录' }}
+          </NButton>
+          <NButton
+            v-if="history.length"
+            size="large"
+            quaternary
+            @click="router.push('/archives')"
+          >
+            浏览档案
+          </NButton>
+        </div>
       </div>
-      <p
-        v-if="statLine"
-        class="hero-stat"
+
+      <aside
+        class="hero-board"
+        aria-label="本机档案概览"
       >
-        {{ statLine }}
-      </p>
+        <div class="board-head">
+          <span class="board-label mono">LOCAL ARCHIVE</span>
+          <img
+            class="board-icon"
+            :src="appIcon"
+            alt=""
+          >
+        </div>
+        <template v-if="archiveStats">
+          <dl class="board-grid">
+            <div class="board-cell">
+              <dt>最近一次</dt>
+              <dd>
+                {{ archiveStats.lastTotal.toLocaleString() }}<span class="board-unit">条</span>
+              </dd>
+            </div>
+            <div class="board-cell">
+              <dt>累计文件</dt>
+              <dd>
+                {{ archiveStats.totalFiles.toLocaleString() }}<span class="board-unit">个</span>
+              </dd>
+            </div>
+            <div class="board-cell">
+              <dt>占用空间</dt>
+              <dd class="board-size">
+                {{ archiveStats.size }}
+              </dd>
+            </div>
+            <div class="board-cell">
+              <dt>备份次数</dt>
+              <dd>
+                {{ archiveStats.runs }}<span class="board-unit">次</span>
+              </dd>
+            </div>
+          </dl>
+          <div class="board-foot mono">
+            最近备份 · {{ archiveStats.lastAt }}
+          </div>
+        </template>
+        <template v-else>
+          <p class="board-empty">
+            本机还没有装订成册的档案。登录后新建任务，把 QQ 空间的青春留在自己硬盘里。
+          </p>
+          <div class="board-steps mono">
+            01 登录 &nbsp;→&nbsp; 02 选择内容 &nbsp;→&nbsp; 03 生成档案
+          </div>
+        </template>
+      </aside>
     </Motion>
 
     <!-- v6：上次未完成任务（应用重启后从这里继续/放弃） -->
@@ -218,7 +271,6 @@ onBeforeUnmount(() => {
             v-if="auth.loggedIn"
             size="small"
             type="primary"
-            round
             @click="bk.resumeTask(t.taskId)"
           >
             继续
@@ -227,7 +279,6 @@ onBeforeUnmount(() => {
             v-else
             size="small"
             type="primary"
-            round
             @click="login"
           >
             扫码登录后继续
@@ -235,7 +286,6 @@ onBeforeUnmount(() => {
           <NButton
             size="small"
             quaternary
-            round
             @click="bk.abandonTask(t.taskId)"
           >
             放弃
@@ -266,9 +316,11 @@ onBeforeUnmount(() => {
     </details>
 
     <!-- 最近任务 -->
-    <div class="recent">
+    <section class="recent">
       <div class="recent-head">
-        <h3>最近任务</h3>
+        <h3 class="section-title">
+          最近任务
+        </h3>
         <NButton
           v-if="history.length"
           quaternary
@@ -297,18 +349,18 @@ onBeforeUnmount(() => {
           @click="router.push('/archives')"
         >
           <div class="ri-main">
-            <!-- v4.7 反馈 ②：最近备份显示目标头像 -->
+            <!-- 最近备份显示目标头像 -->
             <TargetAvatar
               :uin="h.target?.uin"
               :label="h.target?.nickname || h.name"
               :size="26"
             />
-            <!-- v4.7.5：昵称里的 [em]e327806[/em] 也要渲染成图，不能直接插值（否则就是纯文本表情） -->
+            <!-- 昵称里的 [em]e...[/em] 渲染成图 -->
             <span class="ri-name">
               <template v-if="h.target?.nickname">
                 <EmoticonText
                   :text="h.target.nickname"
-                  :size="15"
+                  :size="14"
                 /> 的档案
               </template>
               <template v-else>{{ h.name || 'QQ 空间档案' }}</template>
@@ -316,7 +368,6 @@ onBeforeUnmount(() => {
             <NTag
               v-if="h.target && h.target.uin"
               size="tiny"
-              round
               :bordered="false"
             >
               {{ archiveTargetTag({ uin: h.target.uin, isFriend: target.isFriendUin(h.target.uin) }) }}
@@ -325,7 +376,6 @@ onBeforeUnmount(() => {
               v-if="h.exists === false"
               size="tiny"
               type="error"
-              round
               :bordered="false"
             >
               目录已不存在
@@ -334,12 +384,11 @@ onBeforeUnmount(() => {
               v-else-if="h.archiveReady === false"
               size="tiny"
               type="warning"
-              round
               :bordered="false"
             >
               媒体未齐
             </NTag>
-            <!-- v5.0：删除记录（阻止触发整行的跳转） -->
+            <!-- 删除记录（阻止触发整行的跳转） -->
             <NPopconfirm
               @positive-click="removeHistory(h)"
             >
@@ -347,7 +396,6 @@ onBeforeUnmount(() => {
                 <NButton
                   size="tiny"
                   quaternary
-                  round
                   type="error"
                   @click.stop
                 >
@@ -357,14 +405,14 @@ onBeforeUnmount(() => {
               从最近备份中移除这条记录？不会删除磁盘上的档案文件。
             </NPopconfirm>
           </div>
-          <div class="ri-meta">
+          <div class="ri-meta mono">
             <span>{{ fmtTime(h.completedAt) }}</span>
             <span>{{ (h.total || 0).toLocaleString() }} 条</span>
             <span v-if="h.size">{{ fmtSize(h.size) }}</span>
           </div>
         </div>
       </template>
-    </div>
+    </section>
   </section>
 </template>
 
@@ -372,161 +420,260 @@ onBeforeUnmount(() => {
 .home {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: var(--sp-3);
 }
 .hero {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 52px 30px 42px;
-  border-radius: 18px;
-  background:
-    radial-gradient(90% 130% at 50% -10%, rgba(180, 95, 61, 0.12), transparent 60%),
-    var(--surface);
-  border: 1px solid var(--surface-border);
-  overflow: hidden; /* §I：裁剪背景色斑 */
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.9fr);
+  align-items: stretch;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: var(--line-1);
+  overflow: hidden;
 }
-/* §I：内容浮于背景色斑之上 */
 .hero > :not(.home-backdrop) {
   position: relative;
   z-index: 1;
 }
-.hero-icon {
-  width: 58px;
-  height: 58px;
-  /* §F：圆角已由资源本身携带（gen-app-icon 从方形母图 icon-source.png 重画的 128 成品），不再二次圆角 */
-  margin-bottom: 18px;
-  box-shadow: 0 4px 16px rgba(153, 79, 49, 0.25);
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.hero-eyebrow {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.14em;
+  color: var(--vermilion);
 }
 .hero h1 {
-  margin: 0 0 8px;
-  font-size: 25px;
-  letter-spacing: 0.5px;
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3vw, var(--fs-display));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--ink);
 }
 .hero-sub {
-  margin: 0 0 24px;
-  font-size: 13.5px;
-  opacity: 0.6;
+  margin: 0 0 var(--sp-3);
+  max-width: 34em;
+  font-size: var(--fs-body);
+  line-height: 1.85;
+  color: var(--ink-2);
 }
 .hero-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
 }
 .cta {
-  padding: 0 34px;
-  height: 46px;
-  font-size: 15px;
+  min-height: 40px;
+  padding-inline: var(--sp-4);
+  font-size: var(--fs-control);
 }
-.hero-stat {
-  margin: 22px 0 0;
-  font-size: 12px;
-  opacity: 0.45;
+.hero-board {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-3);
+  border: var(--line-1);
+  border-top: var(--rule-double);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-2);
+}
+.board-label {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.12em;
+  color: var(--ink-muted);
+}
+.board-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+}
+.board-cell {
+  min-width: 0;
+  padding-top: var(--sp-1);
+  border-top: var(--line-1);
+}
+.board-cell dt {
+  margin-bottom: 2px;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+.board-cell dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.board-unit {
+  margin-inline-start: 3px;
+  font-family: var(--font-body);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.board-cell dd.board-size {
+  font-size: var(--fs-h2);
+  line-height: 1.7;
+}
+.board-foot {
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-1);
+  border-top: var(--rule-dot);
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+}
+.board-empty {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+.board-steps {
+  margin-top: auto;
+  padding-top: var(--sp-2);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.04em;
+  color: var(--vermilion);
 }
 .legacy {
-  margin-top: 12px;
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
 }
 .legacy summary {
   cursor: pointer;
+  font-size: var(--fs-small);
 }
 .legacy-line {
-  padding: 3px 0 0 12px;
+  padding: 3px 0 0 var(--sp-1);
   font-family: var(--mono-font);
   color: var(--ink-muted);
 }
 .recovery {
-  margin-top: 18px;
-  padding: 14px 16px;
-  border: 1px solid rgba(181, 67, 42, 0.35);
-  border-left: 3px solid #b5432a;
-  border-radius: 8px;
-  background: rgba(181, 67, 42, 0.06);
+  padding: var(--sp-2);
+  border: 1px solid var(--vermilion-line);
+  border-left: 3px solid var(--vermilion);
+  border-radius: var(--radius);
+  background: var(--vermilion-soft);
 }
 .recovery-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
 }
 .recovery-head h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-h2);
+  font-weight: 600;
 }
 .recovery-head span {
-  font-size: 12px;
-  opacity: 0.55;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
 }
 .recovery-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid rgba(181, 67, 42, 0.18);
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  border-top: var(--line-1);
 }
 .recovery-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 .recovery-main b {
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 .recovery-main span {
-  font-size: 12px;
-  opacity: 0.6;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .recovery-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-1);
   flex-shrink: 0;
+}
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
 }
 .recent-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
-}
-.recent-head h3 {
-  margin: 0;
-  font-size: 15px;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-1);
+  border-bottom: var(--line-1);
 }
 .recent-empty {
-  padding: 26px 0;
-  opacity: 0.7;
+  padding: var(--sp-4) 0;
+  color: var(--ink-muted);
 }
 .recent-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 18px;
-  border-radius: 12px;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
+  border: var(--line-1);
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) ease;
-}
-.recent-item + .recent-item {
-  margin-top: 8px;
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 .recent-item:hover {
-  transform: translateY(-1px);
-  border-color: rgba(180, 95, 61, 0.45);
+  border-color: var(--ink-muted);
+  box-shadow: var(--shadow-raise);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recent-item {
+    transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+  .recent-item:hover {
+    transform: translateY(-2px);
+  }
 }
 .ri-main {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  font-size: var(--fs-body);
   font-weight: 500;
   min-width: 0;
 }
@@ -537,9 +684,22 @@ onBeforeUnmount(() => {
 }
 .ri-meta {
   display: flex;
-  gap: 14px;
-  font-size: 12px;
-  opacity: 0.5;
+  gap: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
   flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+  }
+  .hero-board {
+    padding: var(--sp-2);
+  }
+  .board-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 </style>

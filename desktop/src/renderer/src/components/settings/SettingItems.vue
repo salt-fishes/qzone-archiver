@@ -196,9 +196,9 @@ function datetimeMs(key: string): number {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 11px 0;
-  border-bottom: 1px dashed var(--surface-border);
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: var(--line-1);
 }
 .s-item:last-child {
   border-bottom: none;
@@ -207,22 +207,28 @@ function datetimeMs(key: string): number {
   min-width: 0;
 }
 .s-label {
-  font-size: 13px;
+  font-size: var(--fs-body);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-1);
+  color: var(--ink);
 }
 .s-help {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1px solid var(--surface-border);
-  font-size: 10px;
-  opacity: 0.55;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius);
+  border: var(--line-1);
+  font-family: var(--mono-font);
+  font-size: var(--fs-micro);
+  color: var(--ink-muted);
   cursor: help;
+}
+.s-help:hover {
+  border-color: var(--ink-muted);
+  color: var(--ink);
 }
 .s-control {
   flex-shrink: 0;
@@ -234,15 +240,15 @@ function datetimeMs(key: string): number {
   width: 88px;
 }
 .ctl-md {
-  width: 230px;
+  width: 240px;
 }
 .range-ctl {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-1);
 }
 .range-sep {
-  opacity: 0.5;
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--fs-small);
 }
 </style>

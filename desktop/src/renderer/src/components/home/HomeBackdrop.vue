@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
   left: calc(50% + var(--dx, 0%));
   top: calc(50% + var(--dy, 0%));
   transform: translate3d(calc(var(--mx, 0) * var(--px, 0px)), calc(var(--my, 0) * var(--py, var(--px, 0px))), 0);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--dur-3) var(--ease-out);
   will-change: transform;
 }
 .blob {
@@ -138,28 +138,28 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   filter: blur(52px);
   opacity: 0.3;
-  animation: blob-drift var(--dur, 30s) ease-in-out infinite alternate;
+  animation: blob-drift var(--dur, var(--dur-drift)) ease-in-out infinite alternate;
 }
 .blob-a {
-  background: #b5432a; /* 品牌暖陶 */
+  background: var(--vermilion);
 }
 .blob-b {
   width: 340px;
   height: 340px;
-  background: #d98e4a; /* 暖橙 */
-  opacity: 0.22;
+  background: var(--gold);
+  opacity: 0.2;
 }
 .blob-c {
   width: 280px;
   height: 280px;
-  background: #5b7fa6; /* 冷色对比 */
+  background: var(--indigo);
   opacity: 0.16;
 }
 .blob-d {
   width: 220px;
   height: 220px;
-  background: #e8b04b; /* 高光 */
-  opacity: 0.18;
+  background: var(--gold);
+  opacity: 0.16;
 }
 @keyframes blob-drift {
   0% {

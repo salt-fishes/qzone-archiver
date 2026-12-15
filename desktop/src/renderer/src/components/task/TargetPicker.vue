@@ -157,7 +157,9 @@ async function doValidate() {
         </div>
 
         <!-- §G：判定依据与留痕口径常驻可见（单一来源 access-copy.ts，2026-09-19 实测确认校验不留痕） -->
-        <p class="validate-help">{{ VALIDATE_HELP_TEXT }}</p>
+        <p class="validate-help">
+          {{ VALIDATE_HELP_TEXT }}
+        </p>
 
         <div class="form-row">
           <NSelect
@@ -220,11 +222,12 @@ async function doValidate() {
                   :text="target.profile.nickname"
                   :size="16"
                 />
-                <template v-else>{{ target.profile.uin }}</template>
+                <template v-else>
+                  {{ target.profile.uin }}
+                </template>
                 <NTag
                   v-if="target.profile.isOwner"
                   size="tiny"
-                  round
                   :bordered="false"
                 >
                   这就是你
@@ -273,7 +276,9 @@ async function doValidate() {
           <template v-else-if="auth.loggedIn">
             QQ {{ auth.qqNumber || '—' }}
           </template>
-          <template v-else>未登录</template>
+          <template v-else>
+            未登录
+          </template>
         </div>
         <div class="pc-uin">
           {{ !auth.loggedIn ? '请先在顶栏扫码登录' : auth.nickname ? `QQ ${auth.qqNumber} · 已登录` : '已登录' }}
@@ -287,14 +292,14 @@ async function doValidate() {
 .target-picker {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--sp-2);
 }
 .type-cards {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
 }
-@media (max-width: 700px) {
+@media (max-width: 1100px) {
   .type-cards {
     grid-template-columns: 1fr;
   }
@@ -303,51 +308,54 @@ async function doValidate() {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 18px 20px;
-  border-radius: 14px;
-  border: 1.5px solid var(--surface-border);
+  gap: var(--sp-half);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  border: var(--line-1);
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
 }
 .type-card:hover {
-  transform: translateY(-1px);
-  border-color: rgba(180, 95, 61, 0.5);
+  border-color: var(--ink-muted);
+  background: var(--ink-soft);
 }
 .type-card.active {
-  border-color: #b5432a;
-  background: rgba(180, 95, 61, 0.08);
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+  box-shadow: inset 3px 0 0 var(--vermilion);
 }
 .type-card svg {
   width: 22px;
   height: 22px;
-  color: #b5432a;
-  margin-bottom: 2px;
+  color: var(--vermilion);
+  margin-bottom: var(--sp-half);
 }
 .tc-title {
-  font-size: 14.5px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
   font-weight: 600;
 }
 .tc-desc {
-  font-size: 12px;
-  line-height: 1.6;
-  opacity: 0.55;
+  font-size: var(--fs-small);
+  line-height: 1.75;
+  color: var(--ink-muted);
 }
 .other-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-1);
 }
 .form-row {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-1);
 }
 .form-row > :first-child {
   flex: 1;
+  min-width: 0;
 }
 .uin-input :deep(input) {
   font-family: var(--mono-font);
@@ -356,12 +364,13 @@ async function doValidate() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(240, 160, 32, 0.1);
-  font-size: 12px;
-  color: #f0a020;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius);
+  background: var(--gold-soft);
+  font-size: var(--fs-small);
+  color: var(--gold-ink);
 }
 .fs-text {
   min-width: 0;
@@ -373,18 +382,19 @@ async function doValidate() {
   --n-padding: 10px 14px;
 }
 .validate-help {
-  margin: -4px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  opacity: 0.55;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.75;
+  color: var(--ink-muted);
 }
 .profile-card {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-  border-radius: 12px;
-  border: 1px solid var(--surface-border);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  border: var(--line-1);
+  background: var(--surface);
 }
 .profile-card.self {
   border-style: dashed;
@@ -392,18 +402,19 @@ async function doValidate() {
 .pc-name {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14.5px;
+  gap: var(--sp-1);
+  font-size: var(--fs-h2);
   font-weight: 600;
 }
 .pc-uin {
   margin-top: 2px;
-  font-size: 12px;
-  opacity: 0.55;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
 }
 .pc-notice {
-  margin-top: 4px;
-  font-size: 12px;
-  color: #f0a020;
+  margin-top: var(--sp-half);
+  font-size: var(--fs-small);
+  color: var(--gold-ink);
 }
 </style>

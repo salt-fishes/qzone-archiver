@@ -150,9 +150,15 @@ function pickDir() {
 
     <!-- 向导 -->
     <template v-else>
-      <div class="nt-head">
-        <h2>新建备份任务</h2>
-        <p>{{ target.mode === 'other' ? '备份好友空间的公开内容' : '把你的空间记忆保存到本地' }}</p>
+      <div class="page-head nt-head">
+        <div class="page-head-main">
+          <h2 class="page-title">
+            新建备份任务
+          </h2>
+          <p class="page-sub">
+            {{ target.mode === 'other' ? '备份好友空间的公开内容' : '把你的空间记忆保存到本地' }}
+          </p>
+        </div>
       </div>
 
       <NSteps
@@ -248,7 +254,6 @@ function pickDir() {
               <NButton
                 size="small"
                 type="primary"
-                round
                 @click="login"
               >
                 去扫码登录
@@ -270,7 +275,6 @@ function pickDir() {
           <NButton
             v-if="step < 3"
             type="primary"
-            round
             :disabled="!canNext()"
             @click="step++"
           >
@@ -280,7 +284,6 @@ function pickDir() {
             v-else
             type="primary"
             size="large"
-            round
             :loading="starting"
             :disabled="!auth.loggedIn || !targetDir || starting"
             @click="doStart"
@@ -297,80 +300,86 @@ function pickDir() {
 .new-task {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--sp-3);
 }
-.nt-head h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-.nt-head p {
-  margin: 0;
-  font-size: 13px;
-  opacity: 0.55;
+.nt-head {
+  margin-bottom: var(--sp-half);
 }
 .nt-steps {
-  padding: 4px 4px 0;
+  padding: var(--sp-half) var(--sp-half) 0;
 }
 .nt-card {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 26px 30px;
-  border-radius: 16px;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--radius);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
+  border: var(--line-1);
 }
 .loc-block h4,
 .confirm-block h4 {
-  margin: 0 0 10px;
-  font-size: 14px;
+  margin: 0 0 var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  color: var(--ink);
 }
 .loc-row {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-1);
 }
 .loc-input {
   flex: 1;
 }
 .loc-input :deep(input) {
   font-family: var(--mono-font);
-  font-size: 12.5px;
+  font-size: var(--fs-small);
 }
 .confirm-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 .c-row {
   display: flex;
   align-items: baseline;
-  gap: 14px;
-  font-size: 13px;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  border-bottom: var(--line-1);
+  font-size: var(--fs-body);
+}
+.c-row:first-of-type {
+  border-top: var(--line-1);
 }
 .c-k {
   flex-shrink: 0;
-  width: 72px;
-  opacity: 0.5;
+  width: 84px;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
 }
 .c-v {
   min-width: 0;
   word-break: break-all;
+  color: var(--ink);
 }
 .c-hint {
-  font-size: 11.5px;
-  opacity: 0.5;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
 }
 .login-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-2);
 }
 .nt-nav {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-top: 4px;
+  gap: var(--sp-1);
+  padding-top: var(--sp-2);
+  border-top: var(--line-1);
 }
 .flex1 {
   flex: 1;

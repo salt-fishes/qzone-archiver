@@ -201,8 +201,8 @@ function fmtElapsed(sec?: number) {
           :percentage="ringPercent"
           :stroke-width="8"
           :size="132"
-          :color="paused || pausing ? '#c9a227' : '#b5432a'"
-          :rail-color="'rgba(128,128,128,0.18)'"
+          :color="paused || pausing ? 'var(--gold)' : 'var(--vermilion)'"
+          rail-color="var(--line)"
         >
           <div class="rp-center">
             <div class="rp-pct">
@@ -231,8 +231,9 @@ function fmtElapsed(sec?: number) {
           :percentage="modulePercent"
           :show-indicator="false"
           :height="5"
-          :border-radius="3"
-          :color="paused || pausing ? '#c9a227' : '#b5432a'"
+          :border-radius="2"
+          :color="paused || pausing ? 'var(--gold)' : 'var(--vermilion)'"
+          rail-color="var(--line)"
         />
         <div class="ri-stats">
           <span>完成模块 <b>{{ bk.doneModules.filter((m) => bk.moduleList.includes(m)).length }}/{{ bk.moduleList.length }}</b></span>
@@ -251,7 +252,6 @@ function fmtElapsed(sec?: number) {
             <NButton
               v-if="pausing"
               size="small"
-              round
               disabled
             >
               暂停中…
@@ -260,7 +260,6 @@ function fmtElapsed(sec?: number) {
               v-else-if="resuming"
               size="small"
               type="primary"
-              round
               disabled
             >
               恢复中…
@@ -268,7 +267,6 @@ function fmtElapsed(sec?: number) {
             <NButton
               v-else-if="!paused"
               size="small"
-              round
               @click="bk.pause()"
             >
               暂停
@@ -277,7 +275,6 @@ function fmtElapsed(sec?: number) {
               v-else-if="canResume"
               size="small"
               type="primary"
-              round
               @click="bk.resume()"
             >
               恢复
@@ -288,7 +285,6 @@ function fmtElapsed(sec?: number) {
             size="small"
             quaternary
             type="error"
-            round
             disabled
           >
             取消中…
@@ -298,7 +294,6 @@ function fmtElapsed(sec?: number) {
             size="small"
             quaternary
             type="error"
-            round
             @click="onCancel"
           >
             取消
@@ -307,7 +302,6 @@ function fmtElapsed(sec?: number) {
           <NButton
             size="small"
             quaternary
-            round
             @click="showLogs = true"
           >
             运行日志
@@ -318,7 +312,6 @@ function fmtElapsed(sec?: number) {
           <NButton
             size="small"
             quaternary
-            round
             @click="showDownloads = true"
           >
             下载明细
@@ -421,18 +414,16 @@ function fmtElapsed(sec?: number) {
         closable
       >
         <div class="dl-toolbar">
-          <NTag
+          <button
             v-for="s in DL_STATES"
             :key="s.key"
-            size="small"
-            round
-            :bordered="false"
-            :type="bk.downloadFilter === s.key ? 'primary' : 'default'"
-            style="cursor: pointer"
+            type="button"
+            class="dl-filter"
+            :class="{ active: bk.downloadFilter === s.key }"
             @click="bk.downloadFilter = s.key"
           >
             {{ s.label }}
-          </NTag>
+          </button>
           <span class="flex1" />
           <NButton
             size="tiny"
@@ -458,7 +449,6 @@ function fmtElapsed(sec?: number) {
                 </div>
                 <NTag
                   size="tiny"
-                  round
                   :bordered="false"
                   :type="d.state === 'failed' ? 'error' : d.state === 'done' ? 'success' : 'default'"
                 >
@@ -483,21 +473,21 @@ function fmtElapsed(sec?: number) {
 .running {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--sp-2);
 }
-/* v5.5 M0：停滞横幅 */
+/* 停滞横幅 */
 .stall-banner {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(240, 160, 32, 0.45);
-  background: rgba(240, 160, 32, 0.08);
-  color: #b06f00;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius);
+  border: 1px solid var(--gold-line);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
 }
 .stall-banner .sb-icon {
-  font-size: 18px;
+  font-size: var(--fs-h2);
 }
 .sb-text {
   display: flex;
@@ -505,46 +495,49 @@ function fmtElapsed(sec?: number) {
   gap: 2px;
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-small);
+  line-height: 1.6;
 }
 .sb-text b {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
 }
-/* v5.5 M0：暂停原因卡 */
+/* 暂停原因卡 */
 .pause-reason {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-  border-radius: 12px;
-  font-size: 12.5px;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+  line-height: 1.65;
 }
 .pause-reason.error {
-  border: 1px solid rgba(208, 48, 80, 0.45);
-  background: rgba(208, 48, 80, 0.07);
+  border: 1px solid var(--vermilion-line);
+  background: var(--vermilion-soft);
 }
 .pause-reason.warning {
-  border: 1px solid rgba(240, 160, 32, 0.45);
-  background: rgba(240, 160, 32, 0.08);
+  border: 1px solid var(--gold-line);
+  background: var(--gold-soft);
 }
 .pr-main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-half);
   flex: 1;
   min-width: 0;
 }
 .pr-main b {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
+  font-weight: 700;
 }
 .run-card {
   display: flex;
-  gap: 30px;
+  gap: var(--sp-3);
   align-items: flex-start;
-  padding: 28px 32px;
-  border-radius: 16px;
+  padding: var(--sp-3);
+  border-radius: var(--radius);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
+  border: var(--line-1);
 }
 .run-progress {
   flex-shrink: 0;
@@ -553,12 +546,14 @@ function fmtElapsed(sec?: number) {
   text-align: center;
 }
 .rp-pct {
-  font-size: 24px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
   font-weight: 700;
+  color: var(--ink);
 }
 .rp-state {
-  font-size: 11.5px;
-  opacity: 0.55;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
   margin-top: 2px;
 }
 .run-info {
@@ -566,91 +561,102 @@ function fmtElapsed(sec?: number) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-2);
 }
 .ri-current {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--sp-1);
+  min-width: 0;
 }
 .ri-module {
-  font-size: 17px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
   font-weight: 700;
+  color: var(--ink);
+  flex-shrink: 0;
 }
 .ri-tip {
-  font-size: 12.5px;
-  opacity: 0.55;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ri-modpct {
-  margin-left: auto;
-  font-size: 12.5px;
+  margin-inline-start: auto;
+  font-family: var(--mono-font);
+  font-size: var(--fs-small);
   font-weight: 600;
-  color: #b5432a;
+  color: var(--vermilion);
   flex-shrink: 0;
 }
 .ri-stats {
   display: flex;
-  gap: 18px;
-  font-size: 12.5px;
-  opacity: 0.75;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
 }
 .ri-stats b {
+  font-family: var(--mono-font);
   font-weight: 700;
+  color: var(--ink);
 }
 .fail {
-  color: #d03050;
+  color: var(--vermilion);
 }
 .ri-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
 }
 .flex1 {
   flex: 1;
 }
 .dl-fail {
-  color: #d03050;
+  color: var(--vermilion);
 }
 .mod-track {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
+  gap: var(--sp-1);
+  padding-top: var(--sp-half);
 }
 .mt-item {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--surface-border);
-  font-size: 12.5px;
-  opacity: 0.55;
+  gap: 6px;
+  min-height: 28px;
+  padding: var(--sp-half) 10px;
+  border-radius: var(--radius);
+  border: var(--line-1);
+  background: var(--paper);
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
 }
 .mt-item svg {
   width: 14px;
   height: 14px;
 }
 .mt-item.active {
-  border-color: #b5432a;
-  color: #b5432a;
-  opacity: 1;
+  border-color: var(--vermilion);
+  color: var(--vermilion);
   font-weight: 600;
 }
 .mt-item.paused {
-  border-color: #f0a020;
-  color: #f0a020;
+  border-color: var(--gold-line);
+  color: var(--gold-ink);
+  background: var(--gold-soft);
 }
 .mt-item.done {
-  opacity: 1;
-  border-color: rgba(24, 160, 88, 0.5);
+  border-color: var(--moss-line);
+  color: var(--ink-2);
 }
 .mt-done {
   display: inline-flex;
-  color: #18a058;
+  color: var(--moss);
 }
 .mt-done svg {
   width: 13px;
@@ -660,9 +666,13 @@ function fmtElapsed(sec?: number) {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  border: 1.8px solid rgba(180, 95, 61, 0.25);
-  border-top-color: #b5432a;
-  animation: spin 0.8s linear infinite;
+  border: 2px solid var(--vermilion-line);
+  border-top-color: var(--vermilion);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mt-spin {
+    animation: spin var(--dur-spin) linear infinite;
+  }
 }
 @keyframes spin {
   to {
@@ -673,34 +683,59 @@ function fmtElapsed(sec?: number) {
   height: 100%;
   overflow-y: auto;
   font-family: var(--mono-font);
-  font-size: 12px;
+  font-size: var(--fs-small);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-half);
 }
 .log-line {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-1);
   line-height: 1.6;
 }
 .log-time {
-  opacity: 0.45;
+  color: var(--ink-muted);
   flex-shrink: 0;
 }
 .log-line.error .log-msg {
-  color: #d03050;
+  color: var(--vermilion);
 }
 .log-line.warn .log-msg {
-  color: #f0a020;
+  color: var(--gold-ink);
 }
 .log-line.success .log-msg {
-  color: #18a058;
+  color: var(--moss);
 }
 .dl-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
+  padding-bottom: var(--sp-1);
+  border-bottom: var(--line-1);
+}
+.dl-filter {
+  min-height: 24px;
+  padding: var(--sp-half) 10px;
+  border: var(--line-1);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.dl-filter:hover {
+  border-color: var(--ink-muted);
+}
+.dl-filter.active {
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+  color: var(--vermilion);
+  font-weight: 600;
 }
 .dl-list {
   flex: 1;
@@ -713,25 +748,23 @@ function fmtElapsed(sec?: number) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-1);
   width: 100%;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--surface-border);
+  height: 34px;
+  padding: 0 var(--sp-1);
+  border-bottom: var(--line-1);
   box-sizing: border-box;
-  margin: 3px 0;
-  height: 28px;
 }
 .dl-name {
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .dl-empty {
   text-align: center;
-  padding: 40px 0;
-  opacity: 0.45;
-  font-size: 13px;
+  padding: var(--sp-4) 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-small);
 }
 </style>

@@ -104,11 +104,19 @@ onBeforeUnmount(() => {
       :duration="3200"
     >
       <NDialogProvider>
+        <a
+          class="skip-link"
+          href="#main-content"
+        >跳到主要内容</a>
         <div class="app-shell">
           <AppSidebar />
           <div class="app-main">
             <AppHeader :version="appInfo.version" />
-            <main class="app-content app-scroll">
+            <main
+              id="main-content"
+              tabindex="-1"
+              class="app-content app-scroll"
+            >
               <router-view v-slot="{ Component }">
                 <Transition
                   name="route"
@@ -139,21 +147,48 @@ onBeforeUnmount(() => {
 .app-shell {
   display: flex;
   height: 100vh;
+  color: var(--ink);
+}
+.skip-link {
+  position: fixed;
+  top: var(--sp-1);
+  left: var(--sp-1);
+  z-index: 4000;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: translateY(0);
 }
 .app-main {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
+  background: var(--paper);
 }
 .app-content {
   flex: 1;
   overflow-y: auto;
-  padding: 26px 30px 40px;
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+.app-content:focus {
+  outline: none;
 }
 .app-content > * {
-  max-width: 980px;
-  margin-left: auto;
-  margin-right: auto;
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+@media (max-width: 1100px) {
+  .app-content {
+    padding: var(--sp-3) var(--sp-2) var(--sp-3);
+  }
 }
 </style>

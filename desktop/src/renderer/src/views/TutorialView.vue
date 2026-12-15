@@ -235,142 +235,173 @@ onBeforeUnmount(() => {
 <style scoped>
 .tutorial {
   display: flex;
-  gap: 30px;
+  gap: var(--sp-4);
   align-items: flex-start;
 }
 /* 目录 */
 .toc {
   position: sticky;
   top: 0;
-  width: 150px;
+  width: 176px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   max-height: calc(100vh - 130px);
   overflow-y: auto;
+  padding-right: var(--sp-1);
+  border-right: var(--line-1);
 }
 .toc-title {
-  font-size: 13px;
-  font-weight: 700;
-  padding: 6px 10px 8px;
+  padding: var(--sp-half) var(--sp-1) var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  color: var(--ink);
 }
 .toc-item {
   border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0;
   background: none;
   text-align: left;
-  font-size: 13px;
-  color: inherit;
-  opacity: 0.6;
-  padding: 6px 10px;
-  border-radius: 8px;
+  font: inherit;
+  font-size: var(--fs-body);
+  color: var(--ink-muted);
+  padding: var(--sp-half) 10px;
   cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .toc-item:hover {
-  opacity: 1;
-  background: var(--surface-soft);
+  color: var(--ink);
+  background: var(--ink-soft);
 }
 .toc-item.active {
-  opacity: 1;
-  background: rgba(180, 95, 61, 0.12);
-  color: #b5432a;
+  color: var(--vermilion);
+  border-left-color: var(--vermilion);
+  background: var(--vermilion-soft);
   font-weight: 600;
 }
 /* 正文 */
 .doc {
   flex: 1;
   min-width: 0;
-  max-width: 720px;
+  max-width: 760px;
   line-height: 1.85;
-  font-size: 13.5px;
-  padding-bottom: 40px;
+  font-size: var(--fs-body);
+  padding-bottom: var(--sp-4);
+  color: var(--ink-2);
 }
 .doc h1 {
-  font-size: 22px;
-  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  margin: 0 0 var(--sp-1);
+  color: var(--ink);
 }
 .lead {
-  margin: 0 0 26px;
-  font-size: 13.5px;
-  opacity: 0.6;
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-body);
+  line-height: 1.85;
+  color: var(--ink-2);
 }
 .doc h2 {
-  font-size: 17px;
-  margin: 34px 0 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--surface-border);
+  margin: var(--sp-4) 0 var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: var(--line-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  color: var(--ink);
   scroll-margin-top: 20px;
 }
 .doc h3 {
-  font-size: 14px;
-  margin: 18px 0 8px;
+  margin: var(--sp-2) 0 var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--ink);
 }
 .doc p {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-1);
 }
 .doc ul,
 .doc ol {
-  margin: 0 0 12px;
-  padding-left: 20px;
+  margin: 0 0 var(--sp-2);
+  padding-left: var(--sp-3);
 }
 .doc li {
-  margin-bottom: 6px;
+  margin-bottom: var(--sp-half);
 }
 .steps li {
-  margin-bottom: 10px;
+  margin-bottom: var(--sp-1);
+}
+.doc b {
+  color: var(--ink);
+  font-weight: 600;
 }
 .tip {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(180, 95, 61, 0.08);
-  border-left: 3px solid #b5432a;
-  font-size: 12.5px;
-  margin: 12px 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--vermilion-soft);
+  border-left: 3px solid var(--vermilion);
+  font-size: var(--fs-small);
+  line-height: 1.8;
+  color: var(--ink-2);
+  margin: var(--sp-1) 0;
 }
 table {
   width: 100%;
   border-collapse: collapse;
-  margin: 10px 0 14px;
-  font-size: 13px;
+  margin: var(--sp-1) 0 var(--sp-2);
+  font-size: var(--fs-small);
 }
 th,
 td {
   text-align: left;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--surface-border);
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: var(--line-1);
 }
 th {
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
   font-weight: 600;
-  opacity: 0.6;
-  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
 }
 .faq dt {
   font-weight: 600;
-  margin-top: 12px;
+  margin-top: var(--sp-2);
+  color: var(--ink);
 }
 .faq dd {
-  margin: 4px 0 0;
-  opacity: 0.7;
+  margin: var(--sp-half) 0 0;
+  color: var(--ink-2);
 }
 code {
   font-family: var(--mono-font);
-  font-size: 12px;
-  background: var(--surface-soft);
+  font-size: var(--fs-meta);
+  background: var(--paper-2);
+  color: var(--ink);
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 .foot-note {
-  margin-top: 30px;
-  font-size: 12px;
-  opacity: 0.5;
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-2);
+  border-top: var(--line-1);
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
 }
 .ext {
-  color: #b5432a;
+  color: var(--vermilion);
   cursor: pointer;
 }
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .toc {
     display: none;
+  }
+  .doc {
+    max-width: none;
   }
 }
 </style>

@@ -153,9 +153,15 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="archives">
-    <div class="ar-head">
-      <h2>档案列表</h2>
-      <p>每一次备份都会生成可直接打开的离线档案</p>
+    <div class="page-head ar-head">
+      <div class="page-head-main">
+        <h2 class="page-title">
+          档案列表
+        </h2>
+        <p class="page-sub">
+          每一次备份都会生成可直接打开的离线档案
+        </p>
+      </div>
     </div>
 
     <template v-if="loading && !history.length">
@@ -171,7 +177,6 @@ onBeforeUnmount(() => {
         <template #extra>
           <NButton
             type="primary"
-            round
             @click="router.push('/new')"
           >
             去备份
@@ -203,7 +208,6 @@ onBeforeUnmount(() => {
           <NTag
             v-if="g.uin"
             size="tiny"
-            round
             :bordered="false"
           >
             {{ archiveTargetTag({ uin: g.uin, isFriend: target.isFriendUin(g.uin) }) }}
@@ -229,7 +233,6 @@ onBeforeUnmount(() => {
                 v-if="h.errors?.length"
                 size="tiny"
                 type="warning"
-                round
                 :bordered="false"
               >
                 部分失败
@@ -247,7 +250,6 @@ onBeforeUnmount(() => {
               v-if="h.exists === false"
               size="tiny"
               type="error"
-              round
               :bordered="false"
             >
               目录已不存在
@@ -256,7 +258,6 @@ onBeforeUnmount(() => {
               v-else-if="h.archiveReady === false"
               size="tiny"
               type="warning"
-              round
               :bordered="false"
             >
               媒体未齐
@@ -265,7 +266,6 @@ onBeforeUnmount(() => {
               v-if="h.exists !== false"
               size="tiny"
               type="primary"
-              round
               @click="openViewer(h.targetDir)"
             >
               浏览
@@ -274,7 +274,6 @@ onBeforeUnmount(() => {
               v-if="h.exists !== false"
               size="tiny"
               quaternary
-              round
               @click="openFolder(h.targetDir)"
             >
               文件夹
@@ -287,7 +286,6 @@ onBeforeUnmount(() => {
                 <NButton
                   size="tiny"
                   quaternary
-                  round
                   :loading="zipping === h.targetDir"
                 >
                   压缩
@@ -300,7 +298,6 @@ onBeforeUnmount(() => {
                 <NButton
                   size="tiny"
                   quaternary
-                  round
                   type="error"
                 >
                   删除
@@ -319,72 +316,74 @@ onBeforeUnmount(() => {
 .archives {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-}
-.ar-head h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-.ar-head p {
-  margin: 0;
-  font-size: 13px;
-  opacity: 0.55;
+  gap: var(--sp-3);
 }
 .ar-empty {
-  padding: 60px 0;
+  padding: var(--sp-4) 0;
   text-align: center;
-  opacity: 0.7;
+  color: var(--ink-muted);
 }
 .group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-1);
 }
 .g-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 2px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-1);
+  border-bottom: var(--line-1);
 }
 .g-name {
-  font-size: 14.5px;
+  font-size: var(--fs-h2);
   font-weight: 600;
 }
 .g-count {
-  margin-left: auto;
-  font-size: 12px;
-  opacity: 0.45;
+  margin-inline-start: auto;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
 }
 .ar-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
-  border-radius: 12px;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
-  transition: border-color var(--dur-fast) ease;
+  border: var(--line-1);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 .ar-item:hover {
-  border-color: rgba(180, 95, 61, 0.4);
+  border-color: var(--ink-muted);
+  box-shadow: var(--shadow-raise);
 }
 .ai-main {
   min-width: 0;
+  flex: 1 1 300px;
 }
 .ai-time {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  font-size: var(--fs-body);
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: var(--sp-half);
+  color: var(--ink);
 }
 .ai-meta {
   display: flex;
-  gap: 14px;
-  font-size: 12px;
-  opacity: 0.55;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
 }
 .ai-modules {
   overflow: hidden;
@@ -395,7 +394,8 @@ onBeforeUnmount(() => {
 .ai-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: var(--sp-half);
   flex-shrink: 0;
 }
 </style>

@@ -93,7 +93,6 @@ function fmtBytes(n?: number) {
             v-if="g.paused"
             size="tiny"
             type="primary"
-            round
             @click="emit('resume')"
           >
             继续
@@ -101,7 +100,6 @@ function fmtBytes(n?: number) {
           <NButton
             v-else-if="live"
             size="tiny"
-            round
             @click="emit('pause')"
           >
             暂停
@@ -109,7 +107,6 @@ function fmtBytes(n?: number) {
           <NButton
             v-if="g.failed > 0"
             size="tiny"
-            round
             @click="emit('retry')"
           >
             重试失败（{{ g.failed }}）
@@ -119,7 +116,6 @@ function fmtBytes(n?: number) {
           v-if="g.targetDir"
           size="tiny"
           quaternary
-          round
           @click="emit('open')"
         >
           打开目录
@@ -127,7 +123,6 @@ function fmtBytes(n?: number) {
         <NButton
           size="tiny"
           quaternary
-          round
           @click="emit('details')"
         >
           明细
@@ -142,7 +137,8 @@ function fmtBytes(n?: number) {
         :height="6"
         :border-radius="2"
         :show-indicator="false"
-        :color="g.paused ? '#c9a227' : '#b5432a'"
+        :color="g.paused ? 'var(--gold)' : 'var(--vermilion)'"
+        rail-color="var(--line)"
       />
     </div>
 
@@ -185,79 +181,79 @@ function fmtBytes(n?: number) {
 
 <style scoped>
 .dt-card {
-  padding: 14px 16px;
-  border: 1px solid var(--surface-border);
-  border-radius: 8px;
+  padding: var(--sp-2);
+  border: var(--line-1);
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .dt-card.active {
-  border-left: 3px solid #b5432a;
+  border-left: 3px solid var(--vermilion);
 }
 .dt-card.legacy {
-  opacity: 0.75;
-  background: rgba(128, 128, 128, 0.04);
+  background: var(--paper);
+  border-style: dashed;
 }
 .dt-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-1);
 }
 .dt-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-1);
   min-width: 0;
   flex-wrap: wrap;
 }
 .dt-title b {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: 700;
 }
 .dt-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-half);
   flex-shrink: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 .dt-progress {
-  margin-top: 10px;
+  margin-top: var(--sp-1);
 }
 .dt-meta {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 6px;
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-meta);
   color: var(--ink-muted);
   font-family: var(--mono-font);
-  flex-wrap: wrap;
 }
 .dt-pct {
   color: var(--ink);
   font-weight: 600;
 }
 .dt-failures {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--surface-border);
+  margin-top: var(--sp-1);
+  padding-top: var(--sp-1);
+  border-top: var(--rule-dot);
 }
 .dt-fail-head {
-  font-size: 12px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: var(--sp-half);
 }
 .dt-fail-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  font-size: 12px;
+  gap: var(--sp-1);
+  font-size: var(--fs-small);
   padding: 2px 0;
 }
 .dt-fail-reason {
-  color: #b5432a;
+  color: var(--vermilion);
   min-width: 110px;
 }
 .dt-fail-count {
@@ -269,12 +265,11 @@ function fmtBytes(n?: number) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.7;
 }
 .dt-fail-tip {
-  margin-top: 4px;
-  font-size: 11px;
+  margin-top: var(--sp-half);
+  font-size: var(--fs-meta);
+  line-height: 1.6;
   color: var(--ink-muted);
-  opacity: 0.75;
 }
 </style>

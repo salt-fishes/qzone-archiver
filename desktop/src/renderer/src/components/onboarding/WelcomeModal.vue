@@ -109,86 +109,96 @@ const STEPS = [
 
 <style scoped>
 .welcome {
-  width: 460px;
-  max-width: calc(100vw - 60px);
-  border-radius: 16px;
-  padding: 30px 32px 24px;
+  width: min(480px, calc(100vw - 48px));
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: var(--sp-3) var(--sp-4) var(--sp-3);
   background: var(--surface);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--shadow-float);
 }
 .welcome-hero {
   text-align: center;
-  margin-bottom: 20px;
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: var(--line-1);
 }
 .seal {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #b5432a, #96381f);
-  color: #fff;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background: var(--vermilion);
+  color: var(--paper-raised);
+  font-family: var(--font-display);
   font-size: 24px;
-  font-weight: 600;
-  box-shadow: 0 4px 14px rgba(153, 79, 49, 0.4);
-  margin-bottom: 12px;
+  font-weight: 700;
+  margin-bottom: var(--sp-2);
 }
 .welcome-hero h2 {
-  margin: 0 0 6px;
-  font-size: 19px;
+  margin: 0 0 var(--sp-half);
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  color: var(--ink);
 }
 .welcome-hero p {
   margin: 0;
-  font-size: 13px;
-  opacity: 0.6;
+  font-size: var(--fs-body);
+  color: var(--ink-muted);
 }
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
 }
 .step {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-2);
   align-items: flex-start;
 }
 .step-no {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: rgba(180, 95, 61, 0.12);
-  color: #b5432a;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  border: 1px solid var(--vermilion-line);
+  background: var(--vermilion-soft);
+  color: var(--vermilion);
   flex-shrink: 0;
 }
 .step-no svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
 }
 .step-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: var(--fs-body);
+  font-weight: 700;
   margin-bottom: 2px;
+  color: var(--ink);
 }
 .step-desc {
-  font-size: 12.5px;
-  line-height: 1.65;
-  opacity: 0.65;
+  font-size: var(--fs-small);
+  line-height: 1.75;
+  color: var(--ink-muted);
 }
 .privacy {
-  margin: 0 0 18px;
-  font-size: 11.5px;
-  line-height: 1.7;
-  opacity: 0.5;
+  margin: 0 0 var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: var(--rule-dot);
+  font-size: var(--fs-meta);
+  line-height: 1.75;
+  color: var(--ink-muted);
 }
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-1);
 }
 .flex1 {
   flex: 1;

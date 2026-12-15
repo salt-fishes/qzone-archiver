@@ -53,7 +53,10 @@ function formatDate(value?: string | null) {
 
 <template>
   <div class="update-panel">
-    <div class="up-status" :class="tone">
+    <div
+      class="up-status"
+      :class="tone"
+    >
       <span class="status-dot" />
       <div class="status-copy">
         <h5>{{ title }}</h5>
@@ -79,7 +82,10 @@ function formatDate(value?: string | null) {
       </div>
     </div>
 
-    <div v-if="update.info?.ok && update.info.hasUpdate" class="up-release">
+    <div
+      v-if="update.info?.ok && update.info.hasUpdate"
+      class="up-release"
+    >
       <div class="release-head">
         <div>
           <h4>{{ update.info.name || `v${update.info.latest}` }}</h4>
@@ -116,7 +122,10 @@ function formatDate(value?: string | null) {
         </NButton>
       </div>
 
-      <div v-if="update.info.notes" class="up-notes">
+      <div
+        v-if="update.info.notes"
+        class="up-notes"
+      >
         <h6>更新内容</h6>
         <pre>{{ update.info.notes }}</pre>
       </div>
@@ -141,26 +150,26 @@ function formatDate(value?: string | null) {
 .update-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-2);
 }
 .up-status {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--surface-soft);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: var(--line-1);
+  border-radius: var(--radius);
+  background: var(--paper);
 }
 .status-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--ink-muted);
 }
 .up-status.is-checking .status-dot {
   background: var(--indigo);
-  animation: pulse 1.1s ease-in-out infinite;
 }
 .up-status.is-new .status-dot {
   background: var(--gold);
@@ -171,71 +180,85 @@ function formatDate(value?: string | null) {
 .up-status.is-error .status-dot {
   background: var(--vermilion);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .up-status.is-checking .status-dot {
+    animation: pulse var(--dur-pulse) ease-in-out infinite;
+  }
+}
 .status-copy {
   flex: 1;
   min-width: 0;
 }
 .status-copy h5 {
-  margin: 0 0 3px;
-  font-size: 14px;
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
   font-weight: 600;
+  color: var(--ink);
 }
 .status-copy p {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--fs-small);
+  line-height: 1.7;
 }
 .status-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
   flex-shrink: 0;
 }
 .up-release {
-  padding: 0 2px;
+  padding-top: var(--sp-2);
+  border-top: var(--line-1);
 }
 .release-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-1);
 }
 .release-head h4 {
-  margin: 0 0 3px;
-  font-size: 15px;
-  font-weight: 600;
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--ink);
 }
 .release-meta {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 12px;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
 }
 .tag-new {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(201, 162, 39, 0.18);
-  color: var(--gold);
+  padding: 2px var(--sp-1);
+  border-radius: var(--radius);
+  border: 1px solid var(--gold-line);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
   font-family: var(--mono-font);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 .up-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0;
 }
 .up-notes {
-  padding: 12px 14px;
-  border: 1px solid var(--surface-border);
-  border-radius: 10px;
-  background: var(--surface-soft);
+  padding: var(--sp-2);
+  border: var(--line-1);
+  border-radius: var(--radius);
+  background: var(--paper);
 }
 .up-notes h6 {
-  margin: 0 0 6px;
-  font-size: 11px;
+  margin: 0 0 var(--sp-1);
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
   letter-spacing: 0.06em;
   color: var(--ink-muted);
   font-weight: 600;
@@ -246,9 +269,9 @@ function formatDate(value?: string | null) {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: var(--app-font);
-  font-size: 12.5px;
-  line-height: 1.7;
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  line-height: 1.75;
   color: var(--ink);
 }
 .up-error {
@@ -257,8 +280,8 @@ function formatDate(value?: string | null) {
 .up-hint {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: var(--fs-meta);
+  line-height: 1.7;
 }
 @keyframes pulse {
   0%, 100% { opacity: 1; }

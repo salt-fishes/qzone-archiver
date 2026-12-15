@@ -128,15 +128,18 @@ onMounted(async () => {
 
 <template>
   <section class="downloads">
-    <header class="dl-head">
-      <div>
-        <h2>下载中心</h2>
-        <p>{{ headerTip }}</p>
+    <header class="page-head dl-head">
+      <div class="page-head-main">
+        <h2 class="page-title">
+          下载中心
+        </h2>
+        <p class="page-sub">
+          {{ headerTip }}
+        </p>
       </div>
-      <div class="dl-actions">
+      <div class="page-actions dl-actions">
         <NButton
           size="small"
-          round
           :disabled="totals.left === 0"
           @click="pauseAll"
         >
@@ -144,7 +147,6 @@ onMounted(async () => {
         </NButton>
         <NButton
           size="small"
-          round
           type="primary"
           :disabled="totals.left === 0"
           @click="resumeAll"
@@ -243,7 +245,6 @@ onMounted(async () => {
                 >{{ bk.downloadLabel(d) }}</span>
                 <NTag
                   size="tiny"
-                  round
                   :bordered="false"
                   :type="d.state === 'failed' ? 'error' : d.state === 'done' ? 'success' : 'default'"
                 >
@@ -271,60 +272,49 @@ onMounted(async () => {
 .downloads {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-.dl-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-.dl-head h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-.dl-head p {
-  margin: 0;
-  font-size: 13px;
-  opacity: 0.6;
-}
-.dl-actions {
-  display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 .dl-empty {
-  padding: 60px 0;
+  padding: var(--sp-4) 0;
 }
 .dl-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-1);
 }
-.dl-section h3,
-.dl-legacy summary {
-  margin: 4px 0;
-  font-size: 13px;
+.dl-section h3 {
+  margin: 0 0 var(--sp-half);
+  padding-bottom: var(--sp-1);
+  border-bottom: var(--line-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
   font-weight: 600;
-  opacity: 0.75;
+  color: var(--ink);
 }
 .dl-legacy {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
 }
 .dl-legacy summary {
   cursor: pointer;
+  padding: var(--sp-1) 0;
+  border-top: var(--line-1);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
 }
 .dl-detail-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 8px;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-1);
+  border-bottom: var(--line-1);
+  margin-bottom: var(--sp-1);
 }
 .dl-detail-count {
-  font-size: 12px;
-  opacity: 0.55;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
   font-family: var(--mono-font);
 }
 .dl-detail-list {
@@ -336,9 +326,11 @@ onMounted(async () => {
 .dl-detail-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 4px;
-  font-size: 12px;
+  gap: var(--sp-1);
+  height: 34px;
+  padding: 0 var(--sp-1);
+  border-bottom: var(--line-1);
+  font-size: var(--fs-small);
 }
 .dl-detail-name {
   flex: 1;
@@ -352,8 +344,9 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #b5432a;
-  opacity: 0.75;
+  color: var(--vermilion);
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
 }
 .flex1 {
   flex: 1;

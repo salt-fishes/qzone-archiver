@@ -138,9 +138,15 @@ watch(show, (v) => {
           :class="bubblePos.place"
           :style="{ top: bubblePos.top + 'px', left: bubblePos.left + 'px' }"
         >
-          <div class="b-step">{{ stepIndex + 1 }} / {{ STEPS.length }}</div>
-          <div class="b-title">{{ step?.title }}</div>
-          <div class="b-desc">{{ step?.desc }}</div>
+          <div class="b-step">
+            {{ stepIndex + 1 }} / {{ STEPS.length }}
+          </div>
+          <div class="b-title">
+            {{ step?.title }}
+          </div>
+          <div class="b-desc">
+            {{ step?.desc }}
+          </div>
           <div class="b-actions">
             <NButton
               size="tiny"
@@ -161,7 +167,6 @@ watch(show, (v) => {
             <NButton
               size="small"
               type="primary"
-              round
               @click="nextStep"
             >
               {{ stepIndex === STEPS.length - 1 ? '完成' : '下一步' }}
@@ -181,22 +186,21 @@ watch(show, (v) => {
 }
 .spotlight {
   position: fixed;
-  border-radius: 12px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
-  border: 2px solid rgba(180, 95, 61, 0.9);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 9999px var(--overlay);
+  border: 2px solid var(--vermilion);
   pointer-events: none;
-  transition: all 0.25s var(--ease-out);
 }
 .bubble {
   position: fixed;
   transform: translateX(-50%);
   width: 320px;
   max-width: calc(100vw - 32px);
-  border-radius: 12px;
-  padding: 14px 16px 12px;
+  border-radius: var(--radius);
+  padding: var(--sp-2);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow-float);
   z-index: 3001;
 }
 .bubble.bottom {
@@ -206,35 +210,43 @@ watch(show, (v) => {
   transform: translate(-50%, -100%);
 }
 .b-step {
-  font-size: 11px;
-  opacity: 0.45;
-  margin-bottom: 4px;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.06em;
+  color: var(--vermilion);
+  margin-bottom: var(--sp-half);
 }
 .b-title {
-  font-size: 14.5px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
   font-weight: 700;
-  margin-bottom: 4px;
+  margin-bottom: var(--sp-half);
+  color: var(--ink);
 }
 .b-desc {
-  font-size: 12.5px;
-  line-height: 1.7;
-  opacity: 0.7;
+  font-size: var(--fs-small);
+  line-height: 1.75;
+  color: var(--ink-2);
 }
 .b-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 10px;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-1);
+  border-top: var(--line-1);
 }
 .flex1 {
   flex: 1;
 }
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity var(--dur-mid) ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: opacity var(--dur-2) ease;
+  }
+  .fade-enter-from,
+  .fade-leave-to {
+    opacity: 0;
+  }
 }
 </style>

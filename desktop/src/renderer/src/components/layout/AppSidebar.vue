@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 应用侧边导航（v4.6）：品牌（应用图标）+ 主导航 + 底部帮助入口 */
+/** 应用侧边导航：品牌报头 + 主导航 + 底部帮助入口 */
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useBackupStore } from '../../stores/backup';
@@ -29,17 +29,28 @@ function openTutorial() {
 <template>
   <aside class="sidebar">
     <div class="brand">
-      <img class="brand-icon" :src="appIcon" alt="空间档案备份" />
-      <span class="brand-name">空间档案</span>
+      <img
+        class="brand-icon"
+        :src="appIcon"
+        alt=""
+      >
+      <div class="brand-copy">
+        <span class="brand-name">空间档案</span>
+        <span class="brand-meta">QZONE ARCHIVE</span>
+      </div>
     </div>
 
-    <nav class="nav">
+    <nav
+      class="nav"
+      aria-label="主导航"
+    >
       <router-link
         v-for="item in NAV"
         :key="item.path"
         :to="item.path"
         class="nav-item"
         :class="{ active: activePath === item.path }"
+        :aria-current="activePath === item.path ? 'page' : undefined"
       >
         <svg
           viewBox="0 0 24 24"
@@ -62,9 +73,11 @@ function openTutorial() {
 
     <div class="sidebar-foot">
       <button
+        type="button"
         class="foot-btn"
         @click="openTutorial"
       >
+        <span class="foot-mark">?</span>
         新手教程
       </button>
     </div>
@@ -77,86 +90,126 @@ function openTutorial() {
   flex-direction: column;
   width: var(--sidebar-w);
   flex-shrink: 0;
-  padding: 18px 12px 14px;
-  border-right: 1px solid var(--surface-border);
+  padding: var(--sp-2) var(--sp-1) var(--sp-2);
+  border-right: var(--line-1);
+  background: var(--paper-2);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 10px 18px;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1) var(--sp-2);
+  margin-bottom: var(--sp-1);
+  border-bottom: var(--line-1);
 }
 .brand-icon {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  flex-shrink: 0;
   object-fit: contain;
 }
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
 .brand-name {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.brand-meta {
+  font-family: var(--mono-font);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
 }
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-half);
 }
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  color: inherit;
+  gap: 10px;
+  min-height: 36px;
+  padding: var(--sp-1) 10px;
+  border-radius: var(--radius);
+  font-size: var(--fs-body);
+  color: var(--ink-2);
   text-decoration: none;
-  opacity: 0.72;
-  transition: background var(--dur-fast) ease, opacity var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .nav-item svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
 }
 .nav-item:hover {
-  opacity: 1;
-  background: var(--surface-soft);
+  color: var(--ink);
+  background: var(--ink-soft);
 }
 .nav-item.active {
-  opacity: 1;
-  background: rgba(180, 95, 61, 0.13);
-  color: #b5432a;
-  font-weight: 600;
+  color: var(--vermilion);
+  background: var(--vermilion-soft);
+  box-shadow: inset 3px 0 0 var(--vermilion);
+  font-weight: 700;
 }
 .nav-badge {
-  margin-left: auto;
+  margin-inline-start: auto;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 9px;
-  background: #b5432a;
-  color: #fff;
-  font-size: 11px;
+  border-radius: var(--radius);
+  background: var(--vermilion);
+  color: var(--paper-raised);
+  font-family: var(--mono-font);
+  font-size: var(--fs-micro);
   line-height: 18px;
   text-align: center;
-  font-weight: 500;
+  font-weight: 600;
 }
 .sidebar-foot {
   margin-top: auto;
-  padding: 10px 12px 0;
+  padding-top: var(--sp-2);
+  border-top: var(--line-1);
 }
 .foot-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--sp-half) var(--sp-1);
   border: none;
-  background: none;
-  padding: 4px 0;
-  font-size: 12px;
-  color: inherit;
-  opacity: 0.5;
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
   cursor: pointer;
+  text-align: left;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .foot-btn:hover {
-  opacity: 0.85;
-  text-decoration: underline;
+  color: var(--ink);
+  background: var(--ink-soft);
+}
+.foot-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  font-family: var(--mono-font);
+  font-size: var(--fs-micro);
+  line-height: 1;
 }
 </style>

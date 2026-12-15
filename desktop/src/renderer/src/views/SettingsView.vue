@@ -132,9 +132,15 @@ async function exportConfig() {
 
 <template>
   <section class="settings">
-    <div class="st-head">
-      <h2>设置</h2>
-      <p>改动自动保存；引擎设置在下次备份时生效</p>
+    <div class="page-head st-head">
+      <div class="page-head-main">
+        <h2 class="page-title">
+          设置
+        </h2>
+        <p class="page-sub">
+          改动自动保存；引擎设置在下次备份时生效
+        </p>
+      </div>
     </div>
 
     <NTabs
@@ -312,7 +318,7 @@ async function exportConfig() {
                 :value="bk.engineReady ? '引擎已就绪' : '引擎未就绪'"
                 readonly
                 size="small"
-                class="ctl"
+                class="ctl mono"
               />
               <NButton
                 size="small"
@@ -437,37 +443,43 @@ async function exportConfig() {
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-}
-.st-head h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-.st-head p {
-  margin: 0;
-  font-size: 13px;
-  opacity: 0.55;
+  gap: var(--sp-3);
 }
 .st-tabs {
   flex: 1;
 }
+.st-tabs :deep(.n-tabs-nav) {
+  border-bottom: var(--line-1);
+}
+.st-tabs :deep(.n-tabs-pane-wrapper) {
+  padding-top: var(--sp-2);
+}
 .st-card {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px 24px;
-  border-radius: 14px;
+  padding: var(--sp-3);
+  border-radius: var(--radius);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
+  border: var(--line-1);
+}
+.st-block + .st-block {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: var(--line-1);
 }
 .st-block h4 {
-  margin: 0 0 10px;
-  font-size: 14px;
+  margin: 0 0 var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  color: var(--ink);
 }
 .st-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
 }
 .st-row h4 {
   margin: 0;
@@ -475,36 +487,47 @@ async function exportConfig() {
 .st-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.st-block .st-tip + .st-actions,
+.st-block .n-alert + .st-actions {
+  margin-top: var(--sp-1);
 }
 .st-note {
-  margin-bottom: 4px;
+  margin-bottom: var(--sp-1);
 }
 .st-tip {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  opacity: 0.55;
+  margin: 0 0 var(--sp-1);
+  max-width: 72ch;
+  font-size: var(--fs-small);
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+.st-tip:last-child {
+  margin-bottom: 0;
 }
 .about-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 .about-head .st-actions {
-  margin-bottom: 0;
+  margin-top: 0;
 }
 .st-tip code {
   padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--surface-soft);
+  border-radius: var(--radius);
+  background: var(--paper-2);
   font-family: var(--mono-font);
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
+  color: var(--ink);
 }
 .ctl {
-  width: 200px;
+  width: 240px;
+  max-width: 100%;
 }
 .st-block :deep(.st-actions) {
   margin-bottom: 0;

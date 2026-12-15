@@ -272,86 +272,92 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(2px);
+  padding: var(--sp-3);
+  background: var(--overlay);
 }
 .login-card {
   width: min(1040px, calc(100vw - 64px));
   display: flex;
   flex-direction: column;
-  padding-bottom: 10px;
-  border-radius: 14px;
-  border: 1px solid var(--surface-border, rgba(0, 0, 0, 0.12));
-  background: var(--surface, #ffffff);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+  padding-bottom: var(--sp-1);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 .login-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px 12px;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
 }
 .login-title-wrap {
   min-width: 0;
 }
 .login-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
   line-height: 1.4;
+  color: var(--ink);
 }
 .login-subtitle {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  opacity: 0.62;
-  line-height: 1.5;
+  margin: var(--sp-half) 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
+  line-height: 1.6;
 }
 .login-close {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border: var(--line-1);
+  border-radius: var(--radius);
   background: transparent;
-  color: inherit;
-  font-size: 22px;
-  line-height: 24px;
-  opacity: 0.55;
+  color: var(--ink-2);
+  font-size: 20px;
+  line-height: 28px;
   cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .login-close:hover {
-  opacity: 1;
-  background: var(--surface-soft, rgba(0, 0, 0, 0.06));
+  background: var(--ink-soft);
+  color: var(--ink);
 }
 .login-stage {
   position: relative;
-  margin: 0 10px;
+  margin: 0 var(--sp-2);
   height: min(600px, calc(100vh - 170px));
   min-height: 320px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: #ffffff;
+  border-radius: var(--radius);
+  border: var(--line-1);
+  background: var(--on-light-bg);
   overflow: hidden;
 }
 .login-tip {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: rgba(0, 0, 0, 0.55);
+  gap: var(--sp-1);
+  font-size: var(--fs-body);
+  color: var(--on-light-muted);
 }
 .login-spinner {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid rgba(0, 0, 0, 0.14);
-  border-top-color: #b5432a;
-  animation: login-spin 0.8s linear infinite;
+  border: 2px solid var(--on-light-line);
+  border-top-color: var(--vermilion);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-spinner {
+    animation: login-spin var(--dur-spin) linear infinite;
+  }
 }
 @keyframes login-spin {
   to {
@@ -362,53 +368,58 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 20px;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
   text-align: center;
-  color: rgba(0, 0, 0, 0.78);
-  font-size: 13px;
+  color: var(--on-light-ink);
+  font-size: var(--fs-body);
 }
 .login-error p {
   margin: 0;
 }
 .login-error-reason {
   max-width: 560px;
-  font-size: 12px;
-  opacity: 0.62;
+  font-size: var(--fs-small);
+  color: var(--on-light-muted);
   word-break: break-all;
 }
 .login-error-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 8px;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
 }
 .login-btn {
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.16);
+  min-height: 32px;
+  padding: var(--sp-half) var(--sp-2);
+  border-radius: var(--radius);
+  border: 1px solid var(--on-light-line);
   background: transparent;
-  color: inherit;
-  font-size: 12.5px;
+  color: var(--on-light-ink);
+  font: inherit;
+  font-size: var(--fs-small);
   cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
 }
 .login-btn:hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--on-light-hover);
 }
 .login-btn.primary {
-  border-color: #b5432a;
-  background: #b5432a;
-  color: #fff;
+  border-color: var(--vermilion);
+  background: var(--vermilion);
+  color: var(--on-light-bg);
 }
 .login-btn.primary:hover {
-  opacity: 0.88;
-  background: #b5432a;
+  background: var(--vermilion-strong);
+  border-color: var(--vermilion-strong);
 }
-.login-fade-enter-active,
-.login-fade-leave-active {
-  transition: opacity 0.16s ease;
-}
-.login-fade-enter-from,
-.login-fade-leave-to {
-  opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .login-fade-enter-active,
+  .login-fade-leave-active {
+    transition: opacity var(--dur-2) ease;
+  }
+  .login-fade-enter-from,
+  .login-fade-leave-to {
+    opacity: 0;
+  }
 }
 </style>

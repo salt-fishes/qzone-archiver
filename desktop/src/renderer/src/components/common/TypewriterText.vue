@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
   margin-left: 3px;
   background: currentColor;
   opacity: 0.75;
-  animation: tw-blink 1s steps(1) infinite;
+  animation: tw-blink var(--dur-blink) steps(1) infinite;
 }
 @keyframes tw-blink {
   50% {

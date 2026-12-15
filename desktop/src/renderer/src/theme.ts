@@ -1,7 +1,8 @@
 /**
- * Naive UI 主题定制（v5.2「时光档案」深度适配，§5）
- * 规则：令牌全部来自 plans/v5.2-design.md §2——primary=墨、强调=朱砂、圆角 2px、
- * 字体族对齐衬线链；状态色映射 成功=苔 · 警示=金 · 错误=朱砂 · 信息=靛。
+ * Naive UI 主题定制（「时光档案」v5.2，§5）
+ * 规则：令牌全部来自 tokens.scss / plans/v5.2-design.md §2——
+ * primary=墨、强调=朱砂、圆角 2px、字体族对齐衬线与等宽；
+ * 状态色映射：成功=苔 · 警示=金 · 错误=朱砂 · 信息=靛。
  * 不逐页写死颜色；深色仅桌面端（夜墨令牌组）。
  */
 import type { GlobalThemeOverrides } from 'naive-ui';
@@ -10,7 +11,9 @@ import type { GlobalThemeOverrides } from 'naive-ui';
 const PALETTE = {
   paper: '#F6F1E7',
   paperRaised: '#FDF9EF',
+  paper2: '#EFE7D5',
   ink: '#211D17',
+  ink2: '#4A4335',
   inkMuted: '#8A8172',
   line: '#D8CFBC',
   vermilion: '#B5432A',
@@ -20,7 +23,11 @@ const PALETTE = {
   /* 深色（仅桌面端） */
   night: '#17140F',
   nightRaised: '#201C15',
+  night2: '#262118',
   nightInk: '#E9E2D3',
+  nightInk2: '#CFC6B4',
+  nightMuted: '#A69D8C',
+  nightLine: '#3D372C',
   goldBright: '#E3B34C',
 } as const;
 
@@ -55,18 +62,36 @@ const shared: GlobalThemeOverrides = {
     /* 印刷品没有圆角（§2.3） */
     borderRadius: '2px',
     borderRadiusSmall: '2px',
-    /* 字体族对齐衬线链；等宽场景用 --mono-font */
+    /* 字体族对齐衬线与等宽；等宽场景用 --mono-font */
     fontFamily: SERIF,
     fontFamilyMono: MONO,
-    /* 静止元素无阴影（§2.3） */
+    fontSize: '13px',
+    fontSizeMini: '10px',
+    fontSizeTiny: '11px',
+    fontSizeSmall: '12px',
+    fontSizeMedium: '14px',
+    fontSizeLarge: '15px',
+    fontSizeHuge: '16px',
+    lineHeight: '1.7',
+    /* 静止元素无阴影（§2.3）；仅浮层保留轻阴影 */
     boxShadow1: 'none',
     boxShadow2: '0 2px 8px rgba(33, 29, 23, 0.12)',
-    boxShadow3: '0 2px 8px rgba(33, 29, 23, 0.12)',
+    boxShadow3: '0 8px 24px rgba(33, 29, 23, 0.18)',
   },
+  Button: {
+    fontWeight: '600',
+    borderRadiusTiny: '2px',
+    borderRadiusSmall: '2px',
+    borderRadiusMedium: '2px',
+    borderRadiusLarge: '2px',
+  },
+  Tag: { borderRadius: '2px', fontWeightStrong: '600' },
   Card: { borderRadius: '2px' },
   Dialog: { borderRadius: '2px' },
   Modal: { borderRadius: '2px' },
-  Button: { fontWeight: '600' },
+  Input: { borderRadius: '2px' },
+  Select: { peers: { InternalSelection: { borderRadius: '2px' } } },
+  Tabs: { tabFontWeightActive: '700' },
 };
 
 export const lightThemeOverrides: GlobalThemeOverrides = {
@@ -79,12 +104,14 @@ export const lightThemeOverrides: GlobalThemeOverrides = {
     popoverColor: PALETTE.paperRaised,
     tableColor: PALETTE.paperRaised,
     inputColor: PALETTE.paperRaised,
+    actionColor: PALETTE.paper2,
     dividerColor: PALETTE.line,
     borderColor: PALETTE.line,
     textColorBase: PALETTE.ink,
     textColor1: PALETTE.ink,
-    textColor2: PALETTE.ink,
+    textColor2: PALETTE.ink2,
     textColor3: PALETTE.inkMuted,
+    placeholderColor: PALETTE.inkMuted,
   },
 };
 
@@ -92,9 +119,7 @@ export const darkThemeOverrides: GlobalThemeOverrides = {
   ...shared,
   common: {
     ...shared.common,
-    /* 深色下 primary 反转为「夜墨墨色」（浅暖）：
-       浅色体系的 primary=墨 #211D17 是「暗上暗」，按钮/激活态在夜墨底上不可读（v5.3 装机实测）。
-       Naive darkTheme 主按钮文字取 baseColor，显式配墨字保证浅底墨字高对比 */
+    /* 深色下 primary 反转为浅暖墨色，保证按钮/激活态可读（v5.3 装机实测） */
     primaryColor: PALETTE.nightInk,
     primaryColorHover: '#F5EFE2',
     primaryColorPressed: '#D8D0BE',
@@ -103,18 +128,19 @@ export const darkThemeOverrides: GlobalThemeOverrides = {
     bodyColor: PALETTE.night,
     cardColor: PALETTE.nightRaised,
     modalColor: PALETTE.nightRaised,
-    popoverColor: PALETTE.nightRaised,
+    popoverColor: PALETTE.night2,
     tableColor: PALETTE.nightRaised,
-    inputColor: PALETTE.nightRaised,
-    dividerColor: '#3D372C',
-    borderColor: '#3D372C',
+    inputColor: PALETTE.night2,
+    actionColor: PALETTE.night2,
+    dividerColor: PALETTE.nightLine,
+    borderColor: PALETTE.nightLine,
     textColorBase: PALETTE.nightInk,
     textColor1: PALETTE.nightInk,
-    textColor2: PALETTE.nightInk,
-    /* 深色下次级文字提亮：#8A8172 在夜墨底上对比仅 ~3.5:1（小字不达标），
-       #A69D8C ≈ 6.9:1（浅色端维持 --ink-muted 不变） */
-    textColor3: '#A69D8C',
-    /* 深色下金提亮（§2.1） */
+    textColor2: PALETTE.nightInk2,
+    /* 深色下次级文字提亮：#8A8172 在夜墨底上对比仅 ~3.5:1，不达标；#A69D8C ≈ 6.9:1 */
+    textColor3: PALETTE.nightMuted,
+    placeholderColor: PALETTE.nightMuted,
+    /* 深色下金提亮 */
     warningColor: PALETTE.goldBright,
     warningColorHover: '#EDC36A',
     warningColorPressed: '#D8AF52',

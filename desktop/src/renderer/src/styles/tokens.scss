@@ -1,54 +1,150 @@
 /**
- * 全局设计令牌与基础样式（v4.6 C 端化改版）
- * 组件外观主体由 Naive UI 主题系统承担，此处只保留布局/字体/滚动条等应用级令牌
+ * 全局设计令牌与基础样式
+ * 唯一权威：plans/v5.2-design.md「时光档案」+ archive-viewer/src/styles/tokens.scss
+ *
+ * 规则：
+ *  - 颜色、字号、间距、圆角、描边、动效一律引用本文件令牌，组件内不写死；
+ *  - 印刷品没有大圆角：卡片、按钮、标签、输入框、弹窗统一 2px；
+ *  - 静止元素无阴影，悬停仅轻抬升；层级靠留白与墨线；
+ *  - 状态色映射：成功=苔 · 警示=金 · 错误=朱砂 · 信息=靛。
  */
 
 :root {
-  /* v5.2「时光档案」令牌（与 archive-viewer tokens.scss / design-system-preview 同源） */
+  /* ===== 纸张 / 墨色 ===== */
   --paper: #f6f1e7;
   --paper-raised: #fdf9ef;
+  --paper-2: #efe7d5;
+  --paper-3: #e5dac2;
   --ink: #211d17;
+  --ink-2: #4a4335;
   --ink-muted: #8a8172;
   --line: #d8cfbc;
+  --night: #17140f;
+
+  /* ===== 强调与辅色 ===== */
   --vermilion: #b5432a;
+  --vermilion-strong: #96381f;
   --indigo: #3d5a80;
   --moss: #6b7f5c;
   --gold: #c9a227;
+  --gold-ink: #806410;
 
-  --app-font: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+  /* 状态语义别名 */
+  --state-success: var(--moss);
+  --state-warning: var(--gold);
+  --state-error: var(--vermilion);
+  --state-info: var(--indigo);
+
+  /* 浅底 / 描边变体（状态标签、提示块） */
+  --vermilion-soft: rgba(181, 67, 42, 0.09);
+  --vermilion-line: rgba(181, 67, 42, 0.34);
+  --moss-soft: rgba(107, 127, 92, 0.12);
+  --moss-line: rgba(107, 127, 92, 0.38);
+  --gold-soft: rgba(201, 162, 39, 0.14);
+  --gold-line: rgba(201, 162, 39, 0.4);
+  --indigo-soft: rgba(61, 90, 128, 0.1);
+  --indigo-line: rgba(61, 90, 128, 0.34);
+  --ink-soft: rgba(33, 29, 23, 0.045);
+  --paper-dot: rgba(33, 29, 23, 0.03);
+  --overlay: rgba(33, 29, 23, 0.48);
+
+  /* 兼容旧引用 */
+  --surface: var(--paper-raised);
+  --surface-soft: var(--paper-2);
+  --surface-border: rgba(33, 29, 23, 0.18);
+  --accent: var(--vermilion);
+
+  /* ===== 字体与字阶 ===== */
+  --font-display: 'Fraunces', Georgia, 'Songti SC', 'STSong', serif;
+  --font-body: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+  --font-serif-cn: var(--font-body);
+  --app-font: var(--font-body);
   --mono-font: 'JetBrains Mono', Consolas, 'SF Mono', monospace;
 
+  --fs-display: 40px;
+  --fs-h1: 22px;
+  --fs-h2: 16px;
+  --fs-control: 14px;
+  --fs-body: 13px;
+  --fs-small: 12px;
+  --fs-meta: 11px;
+  --fs-micro: 10px;
+
+  /* 嵌入的 QQ 官方登录页固定为浅色，不跟随应用深色主题 */
+  --on-light-bg: #ffffff;
+  --on-light-ink: #211d17;
+  --on-light-muted: #6b6254;
+  --on-light-line: #d8cfbc;
+  --on-light-hover: rgba(33, 29, 23, 0.06);
+
+  /* ===== 间距（8px 基尺，4px 仅用于紧凑控件内部） ===== */
+  --sp-half: 4px;
+  --sp-1: 8px;
+  --sp-2: 16px;
+  --sp-3: 24px;
+  --sp-4: 40px;
+
+  /* ===== 圆角 / 描边 / 阴影 ===== */
+  --radius: 2px;
+  --line-1: 1px solid var(--line);
+  --rule: 1px solid var(--ink);
+  --rule-double: 3px double var(--ink);
+  --rule-dot: 1px dotted var(--ink-muted);
+  --shadow-raise: 0 2px 8px rgba(33, 29, 23, 0.12);
+  --shadow-float: 0 8px 24px rgba(33, 29, 23, 0.18);
+
+  /* ===== 应用外壳尺寸 ===== */
   --sidebar-w: 208px;
   --header-h: 56px;
+  --content-max: 1080px;
 
-  /* 动效令牌（§2.4）——与 SPA 端一致 */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-sweep: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-fast: 120ms;  /* --dur-1 悬停/按下 */
-  --dur-mid: 240ms;   /* --dur-2 弹窗/过渡 */
+  /* ===== 动效令牌（组件内禁止写死毫秒 / 缓动） ===== */
+  --dur-1: 120ms;
+  --dur-2: 240ms;
   --dur-3: 320ms;
   --dur-4: 560ms;
+  --dur-spin: 800ms;
+  --dur-pulse: 1200ms;
+  --dur-blink: 1000ms;
+  --dur-drift: 30s;
   --stagger-step: 60ms;
-
-  /* 自定义面板表面色（随主题切换；html.dark 由 appearance store 切换） */
-  --surface: var(--paper-raised);
-  --surface-border: rgba(33, 29, 23, 0.16);
-  --surface-soft: var(--paper);
-  --accent: var(--vermilion);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-sweep: cubic-bezier(0.65, 0, 0.35, 1);
+  /* 兼容旧引用 */
+  --dur-fast: var(--dur-1);
+  --dur-mid: var(--dur-2);
 }
 
-/* 深色仅桌面端：夜墨令牌组（§2.1） */
+/* 深色仅桌面端：夜墨令牌组 */
 html.dark {
   --paper: #17140f;
   --paper-raised: #201c15;
+  --paper-2: #262118;
+  --paper-3: #302a1f;
   --ink: #e9e2d3;
-  /* 深色下 muted 提亮：#8a8172 在夜墨底对比 ~3.5:1（小字不达标）→ #a69d8c ≈ 6.9:1 */
+  --ink-2: #cfc6b4;
   --ink-muted: #a69d8c;
   --line: #3d372c;
   --gold: #e3b34c;
+  --gold-ink: #e3b34c;
+
+  --vermilion-soft: rgba(181, 67, 42, 0.2);
+  --vermilion-line: rgba(217, 123, 98, 0.46);
+  --moss-soft: rgba(107, 127, 92, 0.22);
+  --moss-line: rgba(143, 163, 131, 0.42);
+  --gold-soft: rgba(227, 179, 76, 0.14);
+  --gold-line: rgba(227, 179, 76, 0.42);
+  --indigo-soft: rgba(61, 90, 128, 0.24);
+  --indigo-line: rgba(111, 139, 170, 0.42);
+  --ink-soft: rgba(233, 226, 211, 0.05);
+  --paper-dot: rgba(233, 226, 211, 0.025);
+  --overlay: rgba(0, 0, 0, 0.62);
+
   --surface: var(--paper-raised);
-  --surface-border: rgba(233, 226, 211, 0.14);
-  --surface-soft: var(--paper);
+  --surface-soft: var(--paper-2);
+  --surface-border: rgba(233, 226, 211, 0.16);
+  --shadow-raise: 0 2px 8px rgba(0, 0, 0, 0.34);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
 * {
@@ -64,44 +160,138 @@ body,
 }
 
 body {
-  font-family: var(--app-font);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(circle at 25% 25%, var(--paper-dot) 1px, transparent 1px),
+    radial-gradient(circle at 75% 75%, var(--paper-dot) 1px, transparent 1px);
+  background-size: 24px 24px, 32px 32px;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
 
-.mono {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display);
+  line-height: 1.3;
+}
+
+.mono,
+.meta {
   font-family: var(--mono-font);
 }
 
+.meta {
+  font-size: var(--fs-meta);
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+/* 键盘可达性唯一焦点指示（§7） */
+:where(a, button, [role='button'], summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 2px;
+}
+
+/* ===== 页面级通用版式 ===== */
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  border-bottom: var(--line-1);
+}
+
+.page-head-main {
+  min-width: 0;
+}
+
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.page-sub {
+  margin: var(--sp-half) 0 0;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.panel {
+  border: var(--line-1);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  color: var(--ink);
+}
+
 /* 细滚动条（应用内容区） */
+.app-scroll {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
 .app-scroll::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .app-scroll::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: rgba(128, 128, 128, 0.35);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius);
+  background-color: rgba(138, 129, 114, 0.55);
 }
 .app-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 128, 0.55);
+  background-color: rgba(138, 129, 114, 0.8);
 }
 .app-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
 /* 路由切换过渡（页面级轻动效；prefers-reduced-motion 降级） */
-.route-enter-active {
-  transition: opacity var(--dur-mid) var(--ease-out), transform var(--dur-mid) var(--ease-out);
-}
-.route-leave-active {
-  transition: opacity var(--dur-fast) ease;
-}
-.route-enter-from {
-  opacity: 0;
-  transform: translateY(8px);
-}
-.route-leave-to {
-  opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .route-enter-active {
+    transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+  }
+  .route-leave-active {
+    transition: opacity var(--dur-1) ease;
+  }
+  .route-enter-from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .route-leave-to {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

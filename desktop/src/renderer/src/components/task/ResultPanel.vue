@@ -125,7 +125,9 @@ function fmtElapsed(sec: number) {
             :size="16"
           /> 的档案已保存到本地
         </template>
-        <template v-else>档案已保存到本地</template>
+        <template v-else>
+          档案已保存到本地
+        </template>
       </p>
 
       <div class="stat-row">
@@ -151,7 +153,6 @@ function fmtElapsed(sec: number) {
           v-for="c in moduleChips"
           :key="c.label"
           size="small"
-          round
           :bordered="false"
         >
           {{ c.label }} {{ c.count.toLocaleString() }}
@@ -210,7 +211,6 @@ function fmtElapsed(sec: number) {
         <NButton
           type="primary"
           size="large"
-          round
           @click="openArchive"
         >
           <template #icon>
@@ -230,7 +230,6 @@ function fmtElapsed(sec: number) {
         </NButton>
         <NButton
           quaternary
-          round
           @click="openFolder"
         >
           打开文件夹
@@ -238,14 +237,12 @@ function fmtElapsed(sec: number) {
         <span class="flex1" />
         <NButton
           tertiary
-          round
           @click="emit('again')"
         >
           再备一次
         </NButton>
         <NButton
           tertiary
-          round
           @click="emit('home')"
         >
           返回首页
@@ -259,88 +256,120 @@ function fmtElapsed(sec: number) {
 .result {
   display: flex;
   justify-content: center;
-  padding-top: 30px;
+  padding-top: var(--sp-3);
 }
 .result-card {
-  width: 620px;
-  max-width: 100%;
+  width: min(680px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 40px 44px 34px;
-  border-radius: 18px;
+  padding: var(--sp-4);
+  border-radius: var(--radius);
   background: var(--surface);
-  border: 1px solid var(--surface-border);
+  border: var(--line-1);
+  border-top: var(--rule-double);
 }
 .badge {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 68px;
-  height: 68px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  background: rgba(24, 160, 88, 0.12);
-  color: #18a058;
-  margin-bottom: 16px;
+  background: var(--moss-soft);
+  color: var(--moss);
+  margin-bottom: var(--sp-2);
 }
 .badge.warn {
-  background: rgba(240, 160, 32, 0.14);
-  color: #f0a020;
+  background: var(--gold-soft);
+  color: var(--gold-ink);
 }
 .badge svg {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
 }
 h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
+  margin: 0 0 var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  color: var(--ink);
 }
 .sub {
-  margin: 0 0 22px;
-  font-size: 13px;
-  opacity: 0.55;
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-body);
+  color: var(--ink-muted);
 }
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   width: 100%;
-  margin-bottom: 18px;
+  margin-bottom: var(--sp-3);
+  border-top: var(--line-1);
+  border-bottom: var(--line-1);
+}
+.stat {
+  padding: var(--sp-2) var(--sp-1);
+  border-left: var(--line-1);
+}
+.stat:first-child {
+  border-left: none;
 }
 .stat-v {
-  font-size: 19px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
   font-weight: 700;
+  color: var(--ink);
 }
 .stat-l {
   margin-top: 2px;
-  font-size: 11.5px;
-  opacity: 0.5;
+  font-family: var(--mono-font);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
 }
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-half);
   justify-content: center;
-  margin-bottom: 18px;
+  margin-bottom: var(--sp-2);
 }
-.err-alert {
+.err-alert,
+.dl-alert {
   width: 100%;
-  margin-bottom: 18px;
+  margin-bottom: var(--sp-2);
   text-align: left;
 }
 .err-line {
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   line-height: 1.8;
 }
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-1);
   width: 100%;
   flex-wrap: wrap;
+  padding-top: var(--sp-2);
+  border-top: var(--line-1);
 }
 .flex1 {
   flex: 1;
+}
+@media (max-width: 1100px) {
+  .result-card {
+    padding: var(--sp-3);
+  }
+  .stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat:nth-child(3) {
+    border-left: none;
+  }
+  .stat:nth-child(n + 3) {
+    border-top: var(--line-1);
+  }
 }
 </style>

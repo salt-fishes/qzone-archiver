@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** 应用顶栏（v4.6）：引擎连接状态 + 主题切换 + 登录态（头像下拉） */
+/** 应用顶栏：引擎连接状态 + 主题切换 + 登录态（头像下拉） */
 import { computed } from 'vue';
-import { NTag, NButton, NDropdown, useDialog, useMessage } from 'naive-ui';
+import { NButton, NDropdown, useDialog, useMessage } from 'naive-ui';
 import { useAuthStore } from '../../stores/auth';
 import { useAppearanceStore } from '../../stores/appearance';
 import { useBackupStore } from '../../stores/backup';
@@ -16,7 +16,7 @@ const bk = useBackupStore();
 const dialog = useDialog();
 const message = useMessage();
 
-/** §D：三选主题下拉，当前项打勾 */
+/** 三选主题下拉，当前项打勾 */
 const themeOptions = computed(() => [
   { label: `${appearance.theme === 'auto' ? '✓ ' : ''}跟随系统`, key: 'auto' },
   { label: `${appearance.theme === 'light' ? '✓ ' : ''}浅色`, key: 'light' },
@@ -48,7 +48,7 @@ const userOptions = [
 ];
 
 function onUserAction(key: string) {
-  // v5.5 M0：「打开 QQ 空间页面」直接置前引擎窗（不弹扫码前提示——那是「扫码登录」的语义）
+  // v5.5 M0：「打开 QQ 空间页面」直接置前引擎窗
   if (key === 'engine') auth.openEngine();
   if (key === 'logout') confirmLogout();
 }
@@ -57,63 +57,45 @@ function onUserAction(key: string) {
 <template>
   <header class="app-header">
     <div class="header-left">
-      <!-- v5.5 M0 六态：stalled（黄点·无响应）/ ready（已连接）/ loading（连接中）/ idle·closed（未连接·点击重试）/ crashed（连接失败·点击重试） -->
-      <NTag
+      <!-- 六态：stalled / ready / loading / idle·closed / crashed -->
+      <button
         v-if="bk.stalled"
-        size="small"
-        type="warning"
-        round
-        :bordered="false"
-        style="cursor: pointer"
+        type="button"
+        class="status-chip warning"
         title="备份长时间无引擎心跳，疑似停滞。可尝试重连；若日志无输出请取消后重新发起备份"
         @click="bk.retryEngine()"
       >
-        <template #icon>
-          <span class="dot off" />
-        </template>
+        <span class="dot warn" />
         无响应 · 点击重连
-      </NTag>
-      <NTag
+      </button>
+      <div
         v-else-if="bk.engineState === 'ready'"
-        size="small"
-        type="success"
-        round
-        :bordered="false"
+        class="status-chip success"
       >
-        <template #icon>
-          <span class="dot on" />
-        </template>
+        <span class="dot on" />
         已连接
-      </NTag>
-      <NTag
+      </div>
+      <div
         v-else-if="bk.engineState === 'loading'"
-        size="small"
-        round
-        :bordered="false"
-        type="default"
+        class="status-chip neutral"
       >
-        <template #icon>
-          <span class="dot off" />
-        </template>
+        <span class="dot off" />
         连接中…
-      </NTag>
-      <NTag
+      </div>
+      <button
         v-else
-        size="small"
-        type="error"
-        round
-        :bordered="false"
-        style="cursor: pointer"
+        type="button"
+        class="status-chip error"
         :title="bk.engineStateReason || (bk.engineState === 'crashed' ? '引擎连接失败' : 'QQ 空间窗口未打开')"
         @click="bk.retryEngine()"
       >
         {{ bk.engineState === 'crashed' ? '连接失败 · 点击重试' : '未连接 · 点击重试' }}
-      </NTag>
+      </button>
     </div>
 
     <div class="header-right">
-      <span class="ver">v{{ version }}</span>
-      <!-- §D：三选下拉（浅色/深色/跟随系统），当前项打勾；图标按实际生效主题显示 -->
+      <span class="ver mono">v{{ version }}</span>
+      <!-- 三选下拉（浅色/深色/跟随系统），图标按实际生效主题显示 -->
       <NDropdown
         :options="themeOptions"
         trigger="click"
@@ -122,9 +104,10 @@ function onUserAction(key: string) {
       >
         <NButton
           quaternary
-          circle
           size="small"
+          class="theme-btn"
           :title="themeTitle"
+          aria-label="切换主题"
         >
           <template #icon>
             <svg
@@ -134,8 +117,8 @@ function onUserAction(key: string) {
               stroke="currentColor"
               stroke-width="1.6"
               stroke-linecap="round"
-              width="17"
-              height="17"
+              width="16"
+              height="16"
             >
               <circle
                 cx="12"
@@ -151,14 +134,19 @@ function onUserAction(key: string) {
               stroke="currentColor"
               stroke-width="1.6"
               stroke-linecap="round"
-              width="17"
-              height="17"
+              width="16"
+              height="16"
             >
               <path d="M20 13.5A8.5 8.5 0 0 1 10.5 4 7.5 7.5 0 1 0 20 13.5Z" />
             </svg>
           </template>
         </NButton>
       </NDropdown>
+
+      <span
+        class="header-divider"
+        aria-hidden="true"
+      />
 
       <template v-if="auth.auth.loggedIn">
         <NDropdown
@@ -167,12 +155,11 @@ function onUserAction(key: string) {
           @select="onUserAction"
         >
           <button
+            type="button"
             class="user-chip"
             :title="auth.auth.qqNumber ? `QQ ${auth.auth.qqNumber}` : ''"
           >
-            <!-- v4.7.5：头像统一走 TargetAvatar（主进程本地缓存 → data URL）。
-                 直连 qlogo 外链会被 CSP 拦掉且离线不可用；文字占位也不能放 NAvatar
-                 默认插槽（会覆盖 src，导致永远只显示文字头像）。 -->
+            <!-- 头像统一走 TargetAvatar（主进程本地缓存 → data URL） -->
             <TargetAvatar
               :uin="auth.auth.qqNumber"
               :label="auth.auth.nickname || auth.auth.qqNumber"
@@ -181,7 +168,7 @@ function onUserAction(key: string) {
             <span class="user-name">
               <EmoticonText
                 :text="auth.auth.nickname"
-                :size="15"
+                :size="14"
               />
               <template v-if="!auth.auth.nickname">{{ auth.auth.qqNumber }}</template>
             </span>
@@ -192,7 +179,6 @@ function onUserAction(key: string) {
         <NButton
           size="small"
           type="primary"
-          round
           @click="auth.login()"
         >
           扫码登录
@@ -208,28 +194,78 @@ function onUserAction(key: string) {
   align-items: center;
   justify-content: space-between;
   height: var(--header-h);
-  padding: 0 22px;
+  padding: 0 var(--sp-4);
   flex-shrink: 0;
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: var(--line-1);
+  background: var(--paper);
 }
 .header-left,
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-1);
+}
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+button.status-chip {
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+button.status-chip:hover {
+  background: var(--ink-soft);
+}
+.status-chip.success {
+  color: var(--moss);
+  border-color: var(--moss-line);
+  background: var(--moss-soft);
+}
+.status-chip.warning {
+  color: var(--gold-ink);
+  border-color: var(--gold-line);
+  background: var(--gold-soft);
+}
+.status-chip.error {
+  color: var(--vermilion);
+  border-color: var(--vermilion-line);
+  background: var(--vermilion-soft);
+}
+.status-chip.neutral {
+  color: var(--ink-muted);
 }
 .dot {
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 .dot.on {
-  background: #18a058;
+  background: var(--moss);
 }
 .dot.off {
-  background: #f0a020;
-  animation: pulse 1.2s ease-in-out infinite;
+  background: var(--gold);
+}
+.dot.warn {
+  background: var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .status-chip.neutral .dot,
+  .status-chip.warning .dot {
+    animation: pulse var(--dur-pulse) ease-in-out infinite;
+  }
 }
 @keyframes pulse {
   50% {
@@ -237,29 +273,48 @@ function onUserAction(key: string) {
   }
 }
 .ver {
-  font-size: 12px;
-  opacity: 0.45;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+.header-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--sp-half);
+  background: var(--line);
+}
+.theme-btn {
+  min-width: 28px;
+  padding: 0 6px;
 }
 .user-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  border: none;
-  background: none;
-  padding: 4px 6px;
-  border-radius: 999px;
+  gap: var(--sp-1);
+  min-height: 32px;
+  padding: var(--sp-half) var(--sp-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
   cursor: pointer;
   color: inherit;
   font: inherit;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 .user-chip:hover {
-  background: var(--surface-soft);
+  background: var(--ink-soft);
+  border-color: var(--line);
 }
 .user-name {
-  font-size: 13px;
-  max-width: 120px;
+  font-size: var(--fs-body);
+  max-width: 132px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .app-header {
+    padding: 0 var(--sp-2);
+  }
 }
 </style>
