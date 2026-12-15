@@ -58,11 +58,18 @@
     const e = rootCause(error);
     const msg = String((e && (e.message || e.error)) || '');
     if (e && e.__authLost) return 'auth_lost';
-    if (/登录|未登录|401|403|p_skey|skey/i.test(msg)) return 'auth_lost';
+    // v6：WAF/风控 403 是限流，不是登录失效（旧正则先命中 403 → 误判 auth_lost，
+    // 用户被要求重新登录却无法恢复）。
     if (e && e.__rateLimited) return 'rate_limited';
-    if (/使用人数过多|系统压力|操作频繁|限流|429|code\s*[:=]?\s*-?(18|10000)/i.test(msg)) {
+    if (/WAF|风控|使用人数过多|系统压力|操作频繁|限流|429/i.test(msg)) {
       return 'rate_limited';
     }
+    if (/登录|未登录|401|p_skey|skey/i.test(msg)) return 'auth_lost';
+    // 无法识别的 403 更可能是风控/权限，按限流处理（可恢复），不逼用户重新登录
+    if (/403/.test(msg)) return 'rate_limited';
+    // 单请求超时/总预算耗尽属于可重试的网络问题，不升级为暂停
+    if (e && (e.__timeout || e.__budgetExceeded)) return 'module';
+    if (/code\s*[:=]?\s*-?(18|10000)\b/i.test(msg)) return 'rate_limited';
     if (/磁盘|空间不足|ENOSPC|EACCES|EPERM|目标目录|路径不存在|目录不可用/i.test(msg)) {
       return 'fatal';
     }

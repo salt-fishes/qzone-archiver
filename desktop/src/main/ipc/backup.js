@@ -17,7 +17,6 @@ import { downloadManager } from '../services/download-manager.js';
 import { avatarStore } from '../services/avatar-store.js';
 import { logger } from '../services/logger.js';
 import { Channels, PushChannels } from '../../shared/ipc-contract.mjs';
-import { ACTIVE_TASK_STATES } from '../../shared/task-protocol.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /**
@@ -138,7 +137,7 @@ const emoticonsLogged = new Set();
 
 export function registerBackupIpc() {
   // targetUin（可选，v4.6 他人模式）：缺省/等于登录号 = 备份本人空间，行为与旧版完全一致
-  ipcMain.handle(Channels.backup.start, async (event, { taskId, modules, config, targetDir, targetUin, resumeFrom }) => {
+  ipcMain.handle(Channels.backup.start, async (event, { taskId, modules, config, targetDir, targetUin, targetNickname, targetLabel, resumeFrom }) => {
     logger.info(
       `[backup] 收到备份启动请求 taskId=${taskId || '（自动生成）'} modules=[${(modules || []).join(',') || '无'}] targetDir=${targetDir || '（未选）'}${targetUin ? ` target=${targetUin}` : ''}`
     );
@@ -157,7 +156,16 @@ export function registerBackupIpc() {
       `任务开始 modules=[${(modules || []).join(',') || '无'}] targetDir=${targetDir}` +
         (targetUin ? ` target=${targetUin}` : '（本人空间）')
     );
-    const ctx = { taskId: id, modules: modules || [], config: config || null, targetDir, targetUin: targetUin ? String(targetUin) : undefined, resumeFrom: resumeFrom || undefined };
+    const ctx = {
+      taskId: id,
+      modules: modules || [],
+      config: config || null,
+      targetDir,
+      targetUin: targetUin ? String(targetUin) : undefined,
+      targetNickname: targetNickname || '',
+      targetLabel: targetLabel || '',
+      resumeFrom: resumeFrom || undefined,
+    };
     registerTaskContext(ctx);
     // 内置表情库复制到目标目录（表情无需网络下载）
     try {
@@ -198,30 +206,54 @@ export function registerBackupIpc() {
     }
   });
 
-  ipcMain.handle(Channels.backup.pause, async () => taskRunner.pause());
+  ipcMain.handle(Channels.backup.pause, async (event, { taskId } = {}) => taskRunner.pause(taskId));
 
-  ipcMain.handle(Channels.backup.resume, async () => taskRunner.resume());
+  ipcMain.handle(Channels.backup.resume, async (event, { taskId } = {}) => taskRunner.resume(taskId));
 
-  ipcMain.handle(Channels.backup.cancel, async () => taskRunner.cancel());
+  ipcMain.handle(Channels.backup.cancel, async (event, { taskId } = {}) => taskRunner.cancel(taskId));
 
   ipcMain.handle(Channels.backup.getState, () => {
-    const checkpoints = stateStore.listCheckpoints();
-    const active = checkpoints.find((c) => ACTIVE_TASK_STATES.includes(c.state)) || null;
-    // v5.5 M1：TaskRunner 快照为唯一事实源（taskId 字段保留兼容旧消费）
+    // v6：stateStore/checkpoints 只作为旧数据只读展示；活动任务以 TaskRunner 为准
+    const legacyCheckpoints = stateStore.listCheckpoints();
     const runnerState = taskRunner.getState();
     return {
-      taskId: runnerState.task.taskId || active?.taskId || null,
+      taskId: runnerState.snapshot?.taskId || runnerState.task.taskId || null,
       task: runnerState.task,
+      snapshot: runnerState.snapshot,
       runId: runnerState.runId,
-      checkpoints,
+      checkpoints: legacyCheckpoints,
+      legacyCheckpoints,
     };
   });
 
-  // v5.5 M0：任务运行时快照（状态机 + 心跳/停滞）——渲染层初始化/重载后恢复 stalled 与任务态
+  // v6：任务快照 + 可恢复任务（渲染层初始化/重载/恢复卡片）
   ipcMain.handle(Channels.task.getState, () => ({
     ...taskRunner.getState(),
     runtime: taskRuntime.getSnapshot(),
+    legacyCheckpoints: stateStore.listCheckpoints(),
   }));
+
+  // v6：从恢复卡片继续未完成任务（应用重启后）
+  ipcMain.handle(Channels.task.resume, async (event, { taskId } = {}) => {
+    try {
+      const r = await taskRunner.resumeTask(taskId);
+      return { ok: true, ...r };
+    } catch (e) {
+      logger.warn(`[backup] 恢复任务失败 taskId=${taskId}: ${e?.message || e}`);
+      return { ok: false, error: e?.message || String(e) };
+    }
+  });
+
+  // v6：放弃恢复卡片里的任务（保留文件与 journal，只写终态 summary）
+  ipcMain.handle(Channels.task.abandon, async (event, { taskId } = {}) => {
+    try {
+      const r = await taskRunner.abandonTask(taskId);
+      return { ok: true, ...r };
+    } catch (e) {
+      logger.warn(`[backup] 放弃任务失败 taskId=${taskId}: ${e?.message || e}`);
+      return { ok: false, error: e?.message || String(e) };
+    }
+  });
 
   // 备份历史（概览累计统计/上次备份；由 backup-stats 在备份完成时自动记录）
   ipcMain.handle(Channels.backup.getHistory, () => {

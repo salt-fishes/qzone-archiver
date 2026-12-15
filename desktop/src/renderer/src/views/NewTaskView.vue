@@ -100,7 +100,10 @@ async function doStart() {
   }
   starting.value = true;
   try {
-    await startBackup(target.effectiveUin);
+    await startBackup(
+      target.effectiveUin,
+      target.profile?.nickname || (target.mode === 'self' ? auth.nickname : '')
+    );
   } finally {
     starting.value = false;
   }

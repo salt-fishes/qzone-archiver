@@ -315,7 +315,9 @@ describe('v5.5 M0 引擎生命周期 → 任务 paused(reason)', () => {
     expect(snap.state).toBe('paused');
     expect(snap.pausedReason).toBe('engine_lost');
     // 非终态：checkpoint 保留（M2 恢复的前提；M0 由用户重新发起备份复用）
-    expect(fs.existsSync(path.join(tmpDir, 'state', 'checkpoints', 'task-lost.json'))).toBe(true);
+    expect(
+      fs.existsSync(path.join(tmpDir, 'tasks', 'task-lost', 'checkpoint.json'))
+    ).toBe(true);
   });
 
   it('render-process-gone → paused(engine_lost)', () => {

@@ -131,6 +131,69 @@ describe('v5.5 M0 idle 默认态与停滞告警', () => {
     expect(bk.stalled).toBe(false);
   });
 
+  it('v6 快照：phase/flags/recoverable 从 task:get-state 恢复', async () => {
+    const store = await import('../../src/renderer/src/stores/backup');
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    globalThis.window.api.task.getState = async () => ({
+      snapshot: {
+        taskId: 't-v6',
+        phase: 'running',
+        flags: { pausing: true, resuming: false, stalled: false, cancelling: false },
+        label: '2026-12-09 10:00 · 我的空间',
+        modules: ['Messages'],
+      },
+      recoverable: [
+        { taskId: 't-old', label: '2026-12-08 09:00 · 我的空间', modules: ['Photos'], state: 'paused' },
+      ],
+      runtime: { stalled: false },
+    });
+    const bk = store.useBackupStore();
+    bk.initBackup();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(bk.snapshot?.taskId).toBe('t-v6');
+    expect(bk.phase).toBe('running');
+    expect(bk.pausing).toBe(true);
+    expect(bk.recoverable).toHaveLength(1);
+    expect(bk.recoverable[0].taskId).toBe('t-old');
+    globalThis.window.api.task.getState = async () => ({ task: { state: 'idle' }, runtime: { stalled: false } });
+  });
+
+  it('v6 backup:state-changed 带 phase/flags 时同步快照', () => {
+    const bk = makeStore();
+    listeners.get('backup:state-changed')({
+      taskId: 't1',
+      state: 'pausing',
+      phase: 'running',
+      flags: { pausing: true, resuming: false, stalled: false, cancelling: false },
+      modules: ['Blogs'],
+    });
+    expect(bk.phase).toBe('running');
+    expect(bk.pausing).toBe(true);
+    expect(bk.snapshot?.taskId).toBe('t1');
+  });
+
+  it('v6 暂停事件后 canResume 不能丢（实机：暂停后恢复按钮消失）', () => {
+    const bk = makeStore();
+    listeners.get('backup:state-changed')({
+      taskId: 't1',
+      state: 'running',
+      phase: 'running',
+      flags: { pausing: false, resuming: false, stalled: false, cancelling: false },
+    });
+    listeners.get('backup:state-changed')({
+      taskId: 't1',
+      state: 'paused',
+      phase: 'paused',
+      pausedReason: 'user',
+      flags: { pausing: false, resuming: false, stalled: false, cancelling: false },
+    });
+    expect(bk.paused).toBe(true);
+    expect(bk.snapshot?.canResume).toBe(true);
+    expect(bk.snapshot?.canPause).toBe(false);
+    expect(bk.snapshot?.canCancel).toBe(true);
+  });
+
   it('task:get-state 快照恢复：运行中任务重载后恢复 running 与停滞标记', async () => {
     // 模拟主进程快照（renderer store 初始化时调用）
     const store = await import('../../src/renderer/src/stores/backup');

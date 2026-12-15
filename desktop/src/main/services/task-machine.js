@@ -8,11 +8,17 @@
  * - 非终态持久化最小恢复上下文（checkpoint：taskId/目标目录/模块/配置）；终态清除 checkpoint
  * - 失败明细（errors）随 complete 事件入快照，由 backup-stats 落库（P0-3 遗留项收口）
  */
-import { stateStore } from './state-store.js';
+import { taskStore } from './task-store.js';
 import { sendToUi } from './engine-bridge.js';
 import { logger } from './logger.js';
 import { PushChannels } from '../../shared/ipc-contract.mjs';
-import { PAUSED_REASONS, canResumePaused } from '../../shared/task-protocol.mjs';
+import {
+  PAUSED_REASONS,
+  canResumePaused,
+  taskCapabilities,
+  toTaskPhase,
+  toTaskFlags,
+} from '../../shared/task-protocol.mjs';
 
 export const TASK_STATES = [
   'idle',
@@ -48,17 +54,24 @@ export { PAUSED_REASONS, canResumePaused };
 const TRANSITIONS = {
   prepare: { from: ['idle', 'completed', 'cancelled', 'failed'], to: 'preparing' },
   start: { from: ['preparing'], to: 'running' },
-  engineRunning: { from: ['preparing', 'paused', 'running', 'resuming', 'stalled'], to: 'running' },
+  // v6：不允许从 paused 被迟到的 running 事件“误恢复”——用户暂停是强意图。
+  // 恢复由 resumeRequest → resuming → resume 显式驱动。
+  engineRunning: { from: ['preparing', 'running', 'resuming', 'stalled'], to: 'running' },
   pauseRequest: { from: ['running', 'stalled'], to: 'pausing' },
   pause: { from: ['running', 'pausing', 'stalled'], to: 'paused' },
   pauseFailed: { from: ['pausing'], to: 'running' },
   resumeRequest: { from: ['paused'], to: 'resuming' },
   resume: { from: ['paused', 'resuming'], to: 'running' },
   resumeFailed: { from: ['resuming'], to: 'paused' },
-  finalize: { from: ['running', 'paused', 'stalled'], to: 'finalizing' },
+  // v6：completed 可能在 pausing/resuming 的 ack 窗口内到达（引擎已经跑完）。
+  // 旧表会拒绝并让任务永久停在暂停中/恢复中，这里允许直接进入收尾。
+  finalize: { from: ['running', 'pausing', 'paused', 'resuming', 'stalled'], to: 'finalizing' },
   stall: { from: ['running'], to: 'stalled' },
   unstall: { from: ['stalled'], to: 'running' },
-  complete: { from: ['running', 'paused', 'stalled', 'finalizing'], to: 'completed' },
+  complete: {
+    from: ['running', 'pausing', 'paused', 'resuming', 'stalled', 'finalizing'],
+    to: 'completed',
+  },
   cancel: {
     from: ['preparing', 'running', 'pausing', 'paused', 'resuming', 'finalizing', 'stalled'],
     to: 'cancelled',
@@ -77,8 +90,21 @@ const TRANSITIONS = {
  * @param {object} [deps] persist/clear/push 覆盖默认 checkpoint 与 UI 推送
  */
 export function createTaskMachine(deps = {}) {
-  const persist = deps.persist || ((taskId, data) => stateStore.saveCheckpoint(taskId, data));
-  const clear = deps.clear || ((taskId) => stateStore.clearCheckpoint(taskId));
+  // v6：单一 checkpoint 源 = TaskStore（userData/tasks/<taskId>/checkpoint.json）。
+  // 旧 stateStore/checkpoints 只保留只读展示，不再写入。
+  const persist =
+    deps.persist ||
+    ((taskId, data) => {
+      try {
+        return taskStore.patchCheckpoint(taskId, data);
+      } catch (e) {
+        // 写盘失败不能让状态机迁移抛错（UI 仍要看到真实状态；日志保留证据）
+        console.warn('[task-machine] checkpoint 写入失败：', e?.message || e);
+        return null;
+      }
+    });
+  // 终态不删除 checkpoint：保留最后状态供恢复卡片/诊断只读展示。
+  const clear = deps.clear || (() => {});
   const push = deps.push || ((payload) => sendToUi(PushChannels.backupStateChanged, payload));
   // §K4：状态机每次迁移写一行任务日志（事件流水，与 checkpoint 快照分工）。
   // 单测可注入 stub（默认实现会写 backup-<taskId>.log 文件）
@@ -105,30 +131,51 @@ export function createTaskMachine(deps = {}) {
   };
 
   function getSnapshot() {
-    return { ...snap, errors: [...(snap.errors || [])] };
+    return {
+      ...snap,
+      errors: [...(snap.errors || [])],
+      phase: toTaskPhase(snap.state),
+      flags: toTaskFlags(snap.state),
+    };
   }
 
   function emit() {
     // modules 随每次推送携带：引擎 running 事件会把它覆盖为「过滤后的实际执行清单」，
     // 渲染层模块清单与总进度分母据此对齐（他人模式剔除隐私模块的场景）
     // v5.5 M0：paused 携带 pausedReason（渲染层据此显示原因卡，区分用户暂停与引擎丢失）
+    // v6：同时携带产品级 phase/flags + 能力位，渲染层不再自己解释 pausing/resuming/stalled
+    const phase = toTaskPhase(snap.state);
+    const flags = toTaskFlags(snap.state);
+    const pausedReason = snap.state === 'paused' ? snap.pausedReason || 'user' : null;
     push({
       taskId: snap.taskId,
       state: snap.state,
+      phase,
+      flags,
+      ...taskCapabilities(phase, flags, pausedReason),
       modules: [...(snap.modules || [])],
-      ...(snap.state === 'paused' ? { pausedReason: snap.pausedReason || 'user' } : {}),
+      ...(snap.state === 'paused' ? { pausedReason } : {}),
     });
   }
 
-  /** 非终态持久化最小恢复上下文 */
+  /** 持久化最小恢复上下文（单一 checkpoint：TaskStore） */
   function persistCheckpoint() {
     persist(snap.taskId, {
       taskId: snap.taskId,
       state: snap.state,
+      // 注意：checkpoint.phase 仍是「模块阶段」（Photos_Albums 等），
+      // 产品阶段单独存 productPhase，避免 heartbeat 写入模块阶段时互相覆盖。
+      productPhase: toTaskPhase(snap.state),
+      flags: toTaskFlags(snap.state),
       targetDir: snap.targetDir,
       modules: snap.modules,
       config: snap.config,
       startedAt: snap.startedAt,
+      pausedReason: snap.state === 'paused' ? snap.pausedReason || 'user' : null,
+      completedAt: snap.completedAt,
+      errors: snap.errors,
+      error: snap.error,
+      updatedAt: Date.now(),
     });
   }
 
@@ -214,17 +261,20 @@ export function createTaskMachine(deps = {}) {
         snap.completedAt = Date.now();
         snap.errors = Array.isArray(payload.errors) ? payload.errors : [];
         snap.pausedReason = null;
+        persistCheckpoint();
         clear(snap.taskId);
         break;
       case 'cancel':
         snap.completedAt = Date.now();
         snap.pausedReason = null;
+        persistCheckpoint();
         clear(snap.taskId);
         break;
       case 'fail':
         snap.completedAt = Date.now();
         snap.error = payload.error || '未知错误';
         snap.pausedReason = null;
+        persistCheckpoint();
         clear(snap.taskId);
         break;
       default:

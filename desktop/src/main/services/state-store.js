@@ -1,7 +1,7 @@
 /**
- * 任务状态存储（userData/state/）
- * - checkpoints/{taskId}.json   备份任务检查点（模块/配置/目标目录/进度）
- * - downloads.json              下载队列（待 M2b 完整断点续传）
+ * 旧版状态存储（userData/state/）
+ * - checkpoints/{taskId}.json   v6 起只读保留（新 checkpoint 在 userData/tasks/<taskId>/）
+ * - downloads.json              下载队列（schemaVersion=2；旧文件加载后只读）
  */
 import { app } from 'electron';
 import fs from 'node:fs';
@@ -78,7 +78,12 @@ export const stateStore = {
   saveDownloads(queue) {
     writeJson(
       downloadsFile(),
-      { queue: queue || [] },
+      {
+        // v6：schemaVersion=2 起，旧文件（无版本）加载后全部标记 legacy 只读
+        schemaVersion: 2,
+        savedAt: Date.now(),
+        queue: queue || [],
+      },
       (key, value) => (key === 'abortController' || key.startsWith('_') ? undefined : value)
     );
   },

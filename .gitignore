@@ -27,6 +27,13 @@ releases/
 desktop/dist/
 desktop/release/
 desktop/src/renderer/dist/
+# 官网构建产物与本地预览截图
+website/dist/
+website/.preview/
+# 官网旧版设计存档（本地保留，不随仓库发布）
+website/.archive/
+# 官网示例档案（由 scripts/make-demo-archive.py 生成，含 28MB 图片）
+website/.demo-archive/
 # 打包图标产物（由 scripts/gen-app-icon.mjs 从 src/main/icon-source.png 方形母图生成，打包前自动重建）
 desktop/build/
 # 表情同步产物（由 scripts/sync-emoticons.mjs 从 desktop/assets/emoticons 生成，构建前自动重建）
@@ -38,6 +45,8 @@ package-lock.json
 yarn.lock
 # 桌面端锁文件入库：CI 的 npm ci 与 setup-node 缓存依赖它（b694cdc 发布后首次跑 CI 发现）
 !desktop/package-lock.json
+# 官网锁文件同样入库：Pages 工作流按锁文件缓存与安装
+!website/package-lock.json
 
 # ============ SPA 测试数据（含真实隐私，本地保留）============
 # 开发时放入测试数据，不入库；保留目录结构通过 .gitkeep
@@ -56,6 +65,8 @@ src/spa/public/Boards/data/*.js
 # ============ 临时文件 =============
 _tmp_*
 *.tmp
+# 构建临时目录（Windows 安全软件锁定 %TEMP% 时，构建把 TEMP/TMP 指到这里）
+desktop/.tmp/
 *.log
 feed2测试.txt
 方案.txt
@@ -82,6 +93,8 @@ test-screenshots/
 !desktop/src/renderer/src/assets/*.png
 # 内置表情库（经典 e1~e320 为 gif，魔法表情 e327xxx 多为 png，须一并入库）
 !desktop/assets/emoticons/**/*.png
+# 官网素材：应用图标（其余官网配图已压成 jpg，不受 *.png 规则影响）
+!website/public/img/*.png
 
 # ============ 环境配置 =============
 .env

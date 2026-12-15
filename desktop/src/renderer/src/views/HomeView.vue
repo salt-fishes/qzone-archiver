@@ -6,6 +6,8 @@ import { NButton, NTag, NEmpty, NPopconfirm } from 'naive-ui';
 import { Motion } from 'motion-v';
 import { useAuthStore } from '../stores/auth';
 import { useTargetStore } from '../stores/target';
+import { useBackupStore } from '../stores/backup';
+import { MODULE_META } from '../stores/config';
 import { archiveTargetTag } from '../utils/labels';
 import EmoticonText from '../components/common/EmoticonText.vue';
 import TypewriterText from '../components/common/TypewriterText.vue';
@@ -34,11 +36,23 @@ type HistoryEntry = {
   size: number;
   files: number;
   target?: { uin: string; nickname?: string };
+  archiveReady?: boolean;
 };
 
 const router = useRouter();
 const { auth, refresh: refreshAuth, login, initAuth, ensureProfile } = useAuthStore();
 const target = useTargetStore();
+const bk = useBackupStore();
+
+function recoveryModules(t: { modules?: string[] }) {
+  return (t.modules || []).map((m) => MODULE_META[m]?.label || m).join('、');
+}
+function moduleLabel(m?: string | null) {
+  return m ? MODULE_META[m]?.label || m : '';
+}
+function legacyLine(c: { taskId?: string; state?: string; module?: string }) {
+  return [c?.taskId, c?.state, c?.module].filter(Boolean).join(' · ');
+}
 
 const history = ref<HistoryEntry[]>([]);
 const loading = ref(true);
@@ -177,6 +191,80 @@ onBeforeUnmount(() => {
       </p>
     </Motion>
 
+    <!-- v6：上次未完成任务（应用重启后从这里继续/放弃） -->
+    <div
+      v-if="bk.recoverable.length"
+      class="recovery"
+    >
+      <div class="recovery-head">
+        <h3>上次任务未完成</h3>
+        <span>{{ auth.loggedIn ? '已采集的文件保留在原目录' : '登录后可从断点继续；已采集的文件保留在原目录' }}</span>
+      </div>
+      <div
+        v-for="t in bk.recoverable"
+        :key="t.taskId"
+        class="recovery-item"
+      >
+        <div class="recovery-main">
+          <b>{{ t.label || t.taskId }}</b>
+          <span>
+            {{ recoveryModules(t) || '未记录模块' }}
+            <template v-if="t.targetDir"> · {{ t.targetDir }}</template>
+            <template v-if="t.module"> · 停在 {{ moduleLabel(t.module) }}</template>
+          </span>
+        </div>
+        <div class="recovery-actions">
+          <NButton
+            v-if="auth.loggedIn"
+            size="small"
+            type="primary"
+            round
+            @click="bk.resumeTask(t.taskId)"
+          >
+            继续
+          </NButton>
+          <NButton
+            v-else
+            size="small"
+            type="primary"
+            round
+            @click="login"
+          >
+            扫码登录后继续
+          </NButton>
+          <NButton
+            size="small"
+            quaternary
+            round
+            @click="bk.abandonTask(t.taskId)"
+          >
+            放弃
+          </NButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- v6：旧版本 checkpoint 只读展示（不提供恢复/删除动作） -->
+    <details
+      v-if="bk.legacyCheckpoints.length"
+      class="legacy"
+    >
+      <summary>旧版本任务记录（{{ bk.legacyCheckpoints.length }} 条，只读）</summary>
+      <div
+        v-for="c in bk.legacyCheckpoints.slice(0, 10)"
+        :key="c.taskId || c.startedAt"
+        class="legacy-line"
+      >
+        {{ legacyLine(c) }}
+      </div>
+      <div
+        v-if="bk.legacyCheckpoints.length > 10"
+        class="legacy-line"
+      >
+        仅展示最近 10 条；旧记录不再续传。
+      </div>
+    </details>
+
     <!-- 最近任务 -->
     <div class="recent">
       <div class="recent-head">
@@ -241,6 +329,15 @@ onBeforeUnmount(() => {
               :bordered="false"
             >
               目录已不存在
+            </NTag>
+            <NTag
+              v-else-if="h.archiveReady === false"
+              size="tiny"
+              type="warning"
+              round
+              :bordered="false"
+            >
+              媒体未齐
             </NTag>
             <!-- v5.0：删除记录（阻止触发整行的跳转） -->
             <NPopconfirm
@@ -327,6 +424,70 @@ onBeforeUnmount(() => {
   margin: 22px 0 0;
   font-size: 12px;
   opacity: 0.45;
+}
+.legacy {
+  margin-top: 12px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.legacy summary {
+  cursor: pointer;
+}
+.legacy-line {
+  padding: 3px 0 0 12px;
+  font-family: var(--mono-font);
+  color: var(--ink-muted);
+}
+.recovery {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid rgba(181, 67, 42, 0.35);
+  border-left: 3px solid #b5432a;
+  border-radius: 8px;
+  background: rgba(181, 67, 42, 0.06);
+}
+.recovery-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.recovery-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.recovery-head span {
+  font-size: 12px;
+  opacity: 0.55;
+}
+.recovery-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(181, 67, 42, 0.18);
+}
+.recovery-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.recovery-main b {
+  font-size: 13px;
+}
+.recovery-main span {
+  font-size: 12px;
+  opacity: 0.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recovery-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .recent-head {
   display: flex;

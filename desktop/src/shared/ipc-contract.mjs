@@ -54,6 +54,9 @@ export const Channels = {
   download: {
     pause: 'download:pause',
     resume: 'download:resume',
+    /** v6 只增：下载中心按任务暂停/恢复 */
+    pauseTask: 'download:pause-task',
+    resumeTask: 'download:resume-task',
     cancel: 'download:cancel',
     clearDone: 'download:clear-done',
     retryFailed: 'download:retry-failed',
@@ -89,6 +92,9 @@ export const Channels = {
   /** v5.5 M0 只增：任务运行时快照（渲染层初始化/重载后恢复 stalled 与任务态） */
   task: {
     getState: 'task:get-state',
+    /** v6 只增：应用重启后从恢复卡片继续/放弃未完成任务 */
+    resume: 'task:resume',
+    abandon: 'task:abandon',
   },
 
   /** 引擎窗通道（隔离世界 engineBridge → main） */

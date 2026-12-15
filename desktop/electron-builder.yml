@@ -2,6 +2,9 @@ appId: com.qzonearchiver.desktop
 productName: QZoneArchiver
 copyright: Copyright © 2026 qzone-archiver
 
+# 全机统一：使用全局 Electron（唯一一份二进制），不再下载项目本地版本
+electronDist: C:/Users/15572/AppData/Roaming/npm/node_modules/electron/dist
+
 # v5.0：显式声明发布渠道（本项目发版为手动上传 Release，脚本统一 --publish never）。
 # 缺失时 electron-builder 在 updateInfo 阶段拿到 null 配置直接崩
 # （"Cannot read properties of null (reading 'channel')"，desktop/.git 不存在导致远端仓库自动探测失败）。

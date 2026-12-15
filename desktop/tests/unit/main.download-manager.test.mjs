@@ -9,7 +9,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const mocks = vi.hoisted(() => ({ activeCtx: {}, sendToUi: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  activeCtx: {},
+  sendToUi: vi.fn(),
+  savedDownloads: { queue: [] },
+}));
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/userData' },
@@ -30,7 +34,7 @@ vi.mock('../../src/main/services/engine-bridge.js', () => ({
 vi.mock('../../src/main/services/state-store.js', () => ({
   stateStore: {
     saveDownloads: vi.fn(),
-    loadDownloads: () => ({ queue: [] }),
+    loadDownloads: () => mocks.savedDownloads,
   },
 }));
 
@@ -54,6 +58,7 @@ beforeEach(async () => {
   downloadManager.setDrainListener(null);
   mocks.sendToUi.mockClear();
   mocks.activeCtx = { taskId: null, targetDir: tmpDir };
+  mocks.savedDownloads = { queue: [] };
 });
 
 function stateById() {
@@ -273,5 +278,178 @@ describe('v5.5 M1 失败重试与排空通知', () => {
   it('无注册回调 / 无记录时不触发', async () => {
     downloadManager.setDrainListener(null);
     expect(downloadManager.checkTaskDrained('task-none')).toBe(false);
+  });
+});
+
+describe('v6 下载恢复与任务汇总', () => {
+  it('新格式 load 自动 pump；旧格式标记 legacy 且不自动调度', async () => {
+    const pumpSpy = vi.spyOn(downloadManager, 'pump');
+    mocks.savedDownloads = {
+      schemaVersion: 2,
+      queue: [
+        {
+          id: 'resume-1',
+          url: 'https://example.com/a.jpg',
+          name: 'a.jpg',
+          dir: 'Messages/images',
+          taskId: 'task-A',
+          targetDir: tmpDir,
+          state: 'pending',
+          media: true,
+        },
+      ],
+    };
+    downloadManager.load();
+    expect(pumpSpy).toHaveBeenCalled();
+    expect(downloadManager.getState().queue[0].legacy).toBe(false);
+
+    pumpSpy.mockClear();
+    mocks.savedDownloads = {
+      queue: [
+        {
+          id: 'legacy-1',
+          url: 'https://example.com/b.jpg',
+          name: 'b.jpg',
+          dir: 'Messages/images',
+          taskId: 'task-old',
+          targetDir: tmpDir,
+          state: 'pending',
+          media: true,
+        },
+      ],
+    };
+    downloadManager.load();
+    expect(pumpSpy).not.toHaveBeenCalled();
+    expect(downloadManager.getState().queue[0].legacy).toBe(true);
+    pumpSpy.mockRestore();
+  });
+
+  it('getTaskSummary 汇总数量/字节/archiveReady', () => {
+    const q = downloadManager.getState().queue;
+    q.length = 0;
+    q.push(
+      { id: 'd1', taskId: 'T', state: 'done', totalBytes: 100, receivedBytes: 100, media: true },
+      { id: 'd2', taskId: 'T', state: 'failed', totalBytes: 50, receivedBytes: 10, media: true }
+    );
+    const s = downloadManager.getTaskSummary('T');
+    expect(s).toMatchObject({
+      pending: 0,
+      running: 0,
+      done: 1,
+      failed: 1,
+      total: 2,
+      totalBytes: 150,
+      doneBytes: 110,
+      archiveReady: true,
+    });
+  });
+
+  it('getTaskGroups 按任务聚合数量/字节/失败原因', () => {
+    const q = downloadManager.getState().queue;
+    q.length = 0;
+    q.push(
+      {
+        id: 'g1', taskId: 'task-A', taskLabel: 'A 的档案', state: 'done',
+        totalBytes: 100, receivedBytes: 100, module: 'Messages', media: true, createdAt: 1,
+      },
+      {
+        id: 'g2', taskId: 'task-A', taskLabel: 'A 的档案', state: 'failed',
+        totalBytes: 50, receivedBytes: 10, module: 'Photos', error: 'HTTP 403', media: true, createdAt: 2,
+      },
+      {
+        id: 'g3', taskId: 'task-B', taskLabel: 'B 的档案', state: 'pending',
+        totalBytes: 0, receivedBytes: 0, module: 'Videos', media: true, createdAt: 3,
+      }
+    );
+    const groups = downloadManager.getTaskGroups();
+    const a = groups.find((g) => g.taskId === 'task-A');
+    const b = groups.find((g) => g.taskId === 'task-B');
+    expect(a).toMatchObject({
+      label: 'A 的档案',
+      done: 1,
+      failed: 1,
+      total: 2,
+      totalBytes: 150,
+      doneBytes: 110,
+      archiveReady: true,
+    });
+    expect(a.failures[0]).toMatchObject({ reason: 'expired', count: 1 });
+    expect(b).toMatchObject({ pending: 1, total: 1, archiveReady: false });
+    // 有进行中的任务排在前面（当前任务为空时）
+    expect(groups[0].taskId).toBe('task-B');
+  });
+
+  it('pauseTask / resumeTask 按任务生效', async () => {
+    const q = downloadManager.getState().queue;
+    q.length = 0;
+    const abort = vi.fn();
+    q.push({
+      id: 'pt-1', taskId: 'task-P', state: 'running', media: true,
+      abortController: { abort },
+    });
+    expect(await downloadManager.pauseTask('task-P')).toBe(1);
+    expect(abort).toHaveBeenCalled();
+    expect(downloadManager.getState().pausedTasks).toContain('task-P');
+    await downloadManager.resumeTask('task-P');
+    expect(downloadManager.getState().pausedTasks).not.toContain('task-P');
+  });
+
+  it('MIME 风格图片名被清洗为真实扩展名，并计入媒体', async () => {
+    mocks.activeCtx = { taskId: 'task-mime', targetDir: tmpDir };
+    await downloadManager.enqueue({
+      id: 'mime-img',
+      url: 'https://example.com/psc?/abc',
+      name: 'abc123.image/jpeg',
+      dir: 'Messages/images',
+      module: 'Messages',
+      taskId: 'task-mime',
+    });
+    await downloadManager.enqueue({
+      id: 'mime-video',
+      url: 'https://example.com/psc?/def',
+      name: 'def456.video/mp4',
+      dir: 'Messages/videos',
+      module: 'Messages',
+      taskId: 'task-mime',
+    });
+    const q = downloadManager.getState().queue;
+    const img = q.find((x) => x.id === 'mime-img');
+    const video = q.find((x) => x.id === 'mime-video');
+    expect(img.name).toBe('abc123.jpeg');
+    expect(img.media).toBe(true);
+    expect(video.name).toBe('def456.mp4');
+    expect(video.media).toBe(true);
+  });
+
+  it('旧任务迟到的下载入队被拒绝（TASK_MISMATCH）', async () => {
+    mocks.activeCtx = { taskId: 'task-new', targetDir: tmpDir };
+    await expect(
+      downloadManager.enqueue({
+        id: 'old-late',
+        taskId: 'task-old',
+        url: 'https://example.com/a.jpg',
+        name: 'a.jpg',
+        dir: 'Messages/images',
+      })
+    ).rejects.toThrow('TASK_MISMATCH');
+  });
+
+  it('pauseAll 真正中断所有任务在途下载并返回数量', async () => {
+    const q = downloadManager.getState().queue;
+    q.length = 0;
+    const abort = vi.fn();
+    q.push({
+      id: 'run-1',
+      taskId: 'A',
+      state: 'running',
+      media: true,
+      abortController: { abort },
+    });
+    const n = await downloadManager.pauseAll();
+    expect(n).toBe(1);
+    expect(abort).toHaveBeenCalled();
+    expect(downloadManager.getState().allPaused).toBe(true);
+    await downloadManager.resumeAll();
+    expect(downloadManager.getState().allPaused).toBe(false);
   });
 });

@@ -238,6 +238,14 @@ function selectNone() {
           <NButton
             size="tiny"
             quaternary
+            :loading="cfg.albumsLoading"
+            @click="cfg.loadAlbums()"
+          >
+            刷新
+          </NButton>
+          <NButton
+            size="tiny"
+            quaternary
             @click="cfg.albumSelAll()"
           >
             全选
@@ -259,6 +267,12 @@ function selectNone() {
       >
         {{ cfg.albumError }}（需要登录且引擎已就绪；不影响备份，将备份全部相册）
       </NAlert>
+      <p
+        v-else-if="!cfg.albums.length"
+        class="ca-tip"
+      >
+        暂未获取到相册列表，可点击「刷新」重试；不影响备份，将备份全部相册。
+      </p>
       <p
         v-else
         class="ca-tip"

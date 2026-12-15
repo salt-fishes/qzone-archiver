@@ -162,9 +162,13 @@ export const useConfigStore = defineStore('config', () => {
         albumError.value = r?.error || '获取相册列表失败';
         return;
       }
-      albums.value = r.albums || [];
+      const list = r.albums || [];
+      albums.value = list;
+      // 拉取失败/引擎未就绪时可能返回空数组：此时不要用空列表覆盖已选相册，
+      // 否则 albumSel 被写成 []，下次成功加载也不会再自动全选。
+      if (!list.length) return;
       // 保留仍然存在的已选相册
-      const ids = new Set((albums.value || []).map((a) => String(a.id)));
+      const ids = new Set(list.map((a) => String(a.id)));
       albumSel.value = albumSel.value.filter((id) => ids.has(id));
       // 默认全选：从未配置过相册选择（albumSelect 非数组）时，首次加载自动全选并写入设置
       // （无权限相册不勾选：接口标记 allowAccess=0，备份时也会跳过采集）
@@ -200,6 +204,20 @@ export const useConfigStore = defineStore('config', () => {
     () => selected.Photos,
     (on) => {
       if (on && authStore.auth.loggedIn && !albums.value.length && !albumsLoading.value) {
+        loadAlbums();
+      }
+    },
+    { immediate: true }
+  );
+
+  /**
+   * 登录完成时补加载相册：向导页可能先于登录完成挂载，
+   * 此时 selected.Photos 不会变化，若只监听模块勾选会一直停在「0 / 0」。
+   */
+  watch(
+    () => authStore.auth.loggedIn,
+    (loggedIn) => {
+      if (loggedIn && selected.Photos && !albums.value.length && !albumsLoading.value) {
         loadAlbums();
       }
     }

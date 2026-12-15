@@ -13,6 +13,8 @@ export default tseslint.config(
       'node_modules/**',
       'src/renderer/dist/**',
       'src/engine/**',
+      // vendored Electron 官方类型声明（MIT，见 types/README.md）
+      'types/**',
       'docs/**',
       // 自包含子项目：有独立 vue-tsc/vite 门禁（v5.2 S1 取回的归档 SPA 前端源码）
       'archive-viewer/**',

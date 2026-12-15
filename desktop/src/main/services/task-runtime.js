@@ -54,6 +54,9 @@ export function createTaskRuntime(deps = {}) {
 
   /** 引擎心跳入口（ipc/engine.js 的 notify heartbeat 分支调用） */
   function recordHeartbeat(data) {
+    const snapNow = machine.getSnapshot();
+    // v6：旧任务/迟到心跳不得解除当前任务的停滞或刷新基线
+    if (snapNow.taskId && data?.taskId && data.taskId !== snapNow.taskId) return;
     const wasStalled = stalled;
     lastHeartbeatAt = now();
     lastHeartbeat = data || null;

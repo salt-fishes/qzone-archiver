@@ -45,6 +45,7 @@ function makeRunner() {
     stats,
     avatar,
     runtime,
+    bridge: { ready: true },
     dropContext,
     push,
     log: silentLog,
@@ -154,31 +155,41 @@ describe('start', () => {
 });
 
 describe('pause / resume', () => {
-  it('pause：先引擎 ack，再迁移 paused 并暂停下载', async () => {
+  it('pause：命令带 taskId，引擎到达检查点后才 paused 并暂停下载', async () => {
     const runner = makeRunner();
     await runner.start(CTX);
 
     const res = await runner.pause();
     expect(res.ok).toBe(true);
-    expect(engine.command).toHaveBeenCalledWith('pause');
-    expect(machine.getSnapshot()).toMatchObject({ state: 'paused', pausedReason: 'user' });
+    expect(res.pausing).toBe(true);
+    expect(engine.command).toHaveBeenCalledWith('pause', JSON.stringify({ taskId: 'task-1' }));
+    // v6：命令 ack 只代表引擎接受，不代表已经停下
+    expect(machine.getSnapshot().state).toBe('pausing');
     expect(downloads.pause).toHaveBeenCalled();
+
+    await runner.handleEngineState({ state: 'paused', taskId: 'task-1' });
+    expect(machine.getSnapshot()).toMatchObject({ state: 'paused', pausedReason: 'user' });
     expect(store.readJournal('task-1').map((e) => e.type)).toContain('paused');
   });
 
-  it('resume：引擎 ack 后恢复 running 并恢复下载', async () => {
+  it('resume：命令带 taskId，引擎 running 事实后恢复并恢复下载', async () => {
     const runner = makeRunner();
     await runner.start(CTX);
     await runner.pause();
+    await runner.handleEngineState({ state: 'paused', taskId: 'task-1' });
 
     const res = await runner.resume();
     expect(res.ok).toBe(true);
-    expect(engine.command).toHaveBeenCalledWith('resume');
-    expect(machine.getSnapshot().state).toBe('running');
+    expect(res.resuming).toBe(true);
+    expect(engine.command).toHaveBeenCalledWith('resume', JSON.stringify({ taskId: 'task-1' }));
+    expect(machine.getSnapshot().state).toBe('resuming');
     expect(downloads.resume).toHaveBeenCalled();
+
+    await runner.handleEngineState({ state: 'running', taskId: 'task-1' });
+    expect(machine.getSnapshot().state).toBe('running');
   });
 
-  it('pause 期间进入 pausing（UI 可见），ack 后才 paused', async () => {
+  it('pause 期间保持 pausing（UI 可见），引擎 paused 事实才进入 paused', async () => {
     const runner = makeRunner();
     await runner.start(CTX);
     let resolveCmd;
@@ -194,13 +205,17 @@ describe('pause / resume', () => {
     expect(machine.getSnapshot().state).toBe('pausing');
     resolveCmd({ ok: true });
     await pending;
+    // v6：ack 后仍是 pausing，等待引擎在检查点挂起
+    expect(machine.getSnapshot().state).toBe('pausing');
+    await runner.handleEngineState({ state: 'paused', taskId: 'task-1' });
     expect(machine.getSnapshot().state).toBe('paused');
   });
 
-  it('resume 期间进入 resuming（UI 可见），ack 后才 running', async () => {
+  it('resume 期间保持 resuming（UI 可见），引擎 running 事实才进入 running', async () => {
     const runner = makeRunner();
     await runner.start(CTX);
     await runner.pause();
+    await runner.handleEngineState({ state: 'paused', taskId: 'task-1' });
     let resolveCmd;
     engine.command.mockImplementationOnce(
       () =>
@@ -214,6 +229,8 @@ describe('pause / resume', () => {
     expect(machine.getSnapshot().state).toBe('resuming');
     resolveCmd({ ok: true });
     await pending;
+    expect(machine.getSnapshot().state).toBe('resuming');
+    await runner.handleEngineState({ state: 'running', taskId: 'task-1' });
     expect(machine.getSnapshot().state).toBe('running');
   });
 
@@ -241,7 +258,185 @@ describe('pause / resume', () => {
   });
 });
 
+describe('v6 状态收口', () => {
+  it('pausing 中收到 completed → 收尾并完成，不永久卡在暂停中', async () => {
+    const runner = makeRunner();
+    await runner.start(CTX);
+    await runner.pause();
+    expect(machine.getSnapshot().state).toBe('pausing');
+
+    const verdict = await runner.handleEngineState({
+      state: 'completed',
+      taskId: 'task-1',
+      results: { Messages: { ok: true } },
+      errors: [],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(machine.getSnapshot().state).toBe('completed');
+    expect(store.loadSummary('task-1').state).toBe('completed');
+  });
+
+  it('resuming 中收到 completed → 收尾并完成', async () => {
+    const runner = makeRunner();
+    await runner.start(CTX);
+    await runner.pause();
+    await runner.handleEngineState({ state: 'paused', taskId: 'task-1' });
+    await runner.resume();
+    expect(machine.getSnapshot().state).toBe('resuming');
+
+    const verdict = await runner.handleEngineState({
+      state: 'completed',
+      taskId: 'task-1',
+      results: {},
+      errors: [],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(machine.getSnapshot().state).toBe('completed');
+  });
+
+  it('收尾统计超时 → 仍完成，不永久停在 finalizing', async () => {
+    vi.useFakeTimers();
+    try {
+      const runner = makeRunner();
+      await runner.start(CTX);
+      stats.recordBackup.mockImplementationOnce(() => new Promise(() => {}));
+      const pending = runner.handleEngineState({
+        state: 'completed',
+        taskId: 'task-1',
+        results: {},
+        errors: [],
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      const verdict = await pending;
+      expect(verdict.ok).toBe(true);
+      expect(machine.getSnapshot().state).toBe('completed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('完成时 archiveReady 由下载汇总决定：仍有媒体 → false', async () => {
+    downloads.getTaskSummary = vi.fn(() => ({
+      pending: 2,
+      running: 0,
+      done: 0,
+      failed: 0,
+      total: 2,
+      archiveReady: false,
+    }));
+    const runner = makeRunner();
+    await runner.start(CTX);
+    const verdict = await runner.handleEngineState({
+      state: 'completed',
+      taskId: 'task-1',
+      results: {},
+      errors: [],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(store.loadSummary('task-1').archiveReady).toBe(false);
+  });
+
+  it('旧任务迟到的 completed/heartbeat 不污染当前任务', async () => {
+    const runner = makeRunner();
+    await runner.start(CTX);
+    const before = machine.getSnapshot().state;
+    const verdict = await runner.handleEngineState({
+      state: 'completed',
+      taskId: 'task-old',
+      results: {},
+      errors: [],
+    });
+    expect(verdict.ignored).toBe(true);
+    expect(machine.getSnapshot().state).toBe(before);
+
+    runner.onHeartbeat({ taskId: 'task-old', module: 'Photos', phase: 'Photos_Albums' });
+    expect(store.loadCheckpoint('task-1').module).not.toBe('Photos');
+  });
+
+  it('快照暴露产品阶段/标志/人话标签', async () => {
+    const runner = makeRunner();
+    await runner.start(CTX);
+    const snap = runner.getSnapshot();
+    expect(snap.phase).toBe('running');
+    expect(snap.flags).toMatchObject({ pausing: false, resuming: false, stalled: false, cancelling: false });
+    expect(snap.label).toContain('我的空间');
+    expect(snap.canPause).toBe(true);
+    expect(snap.canCancel).toBe(true);
+  });
+
+  it('引擎未就绪时 resumeTask 拒绝且不改任务状态（重启后未登录不丢恢复卡片）', async () => {
+    const runner = createTaskRunner({
+      machine,
+      engine,
+      store,
+      downloads,
+      stats,
+      avatar,
+      runtime,
+      bridge: { ready: false },
+      dropContext,
+      push,
+      log: silentLog,
+      now: () => 1_000_000,
+    });
+    store.createTask({ taskId: 'task-g', targetDir: 'D:/restore3', modules: ['Photos'], runId: 'r1' });
+    store.patchCheckpoint('task-g', { state: 'paused', runId: 'r1', module: 'Photos' });
+
+    await expect(runner.resumeTask('task-g')).rejects.toThrow(/引擎未就绪/);
+    const stored = store.readTask('task-g');
+    expect(stored.summary).toBeFalsy();
+    expect(stored.checkpoint.state).toBe('paused');
+    expect(store.scan().filter((t) => t.recoverable).map((t) => t.taskId)).toContain('task-g');
+  });
+
+  it('resumeTask 从 checkpoint 恢复；abandonTask 写终态不再可恢复', async () => {
+    const runner = makeRunner();
+    store.createTask({ taskId: 'task-r', targetDir: 'D:/restore', modules: ['Photos'], runId: 'r1' });
+    store.patchCheckpoint('task-r', {
+      state: 'paused',
+      runId: 'r1',
+      module: 'Photos',
+      phase: 'Photos_Albums',
+    });
+
+    const resumed = await runner.resumeTask('task-r');
+    expect(resumed.ok).toBe(true);
+    expect(engine.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resumeFrom: { module: 'Photos', phase: 'Photos_Albums' },
+      })
+    );
+    machine.dispatch('cancel');
+
+    store.createTask({ taskId: 'task-x', targetDir: 'D:/restore2', modules: ['Messages'], runId: 'r1' });
+    store.patchCheckpoint('task-x', { state: 'paused', runId: 'r1' });
+    const abandoned = await runner.abandonTask('task-x');
+    expect(abandoned.ok).toBe(true);
+    expect(store.loadSummary('task-x').state).toBe('cancelled');
+  });
+});
+
 describe('cancel', () => {
+  it('取消命令带 taskId；取消在途时拒绝启动新任务', async () => {
+    const runner = makeRunner();
+    await runner.start(CTX);
+    let resolveCmd;
+    engine.command.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCmd = resolve;
+        })
+    );
+
+    const pending = runner.cancel();
+    await Promise.resolve();
+    expect(engine.command).toHaveBeenCalledWith('cancel', JSON.stringify({ taskId: 'task-1' }));
+    await expect(runner.start({ ...CTX, taskId: 'task-2' })).rejects.toThrow('正在取消');
+    resolveCmd({ ok: true });
+    await pending;
+    expect(machine.getSnapshot().state).toBe('cancelled');
+  });
+
   it('引擎取消失败仍清空下载、落 cancelled 摘要', async () => {
     const runner = makeRunner();
     await runner.start(CTX);

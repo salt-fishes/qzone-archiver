@@ -125,8 +125,8 @@
 
   // ---------- __engineCommands ----------
   window.__engineCommands = {
-    /** 协议版本（v5.5 M1）：主进程启动任务前握手，不匹配拒绝 start */
-    v: 2,
+    /** 协议版本（v6）：暂停/取消带 taskId，暂停到检查点才回 paused */
+    v: 3,
 
     /**
      * 启动备份：装配配置 → 初始化身份 → 逐模块执行 export()
@@ -138,7 +138,7 @@
       // v5.5 M1：启动确认（ack）——必须在配置合并/相册预取之前发出，
       // 否则大账号预取超过 10s 会让主进程误判"引擎未接受任务"。
       try {
-        if (P.notify.started) P.notify.started({ v: 2, taskId });
+        if (P.notify.started) P.notify.started({ v: 3, taskId });
       } catch (_) { /* 启动确认失败不影响任务，主进程会按超时处理 */ }
 
       // v5.5 M0：心跳——每 2s 通知主进程 task-runtime「引擎还活着」。
@@ -150,6 +150,14 @@
       // lastPayload 保存原始模块清单供 resume 重新执行计划。
       s.suspended = false;
       s.suspendedReason = null;
+      s.taskId = taskId;
+      s.pausing = false;
+      s.pauseNotified = false;
+      s.onPaused = () => {
+        try {
+          P.notify.state({ state: 'paused', taskId });
+        } catch (_) { /* 通知失败由主进程 pausing 超时兜底 */ }
+      };
       s.resumeFrom = resumeFrom && typeof resumeFrom === 'object' ? resumeFrom : null;
       s.lastPayload = { taskId, config: config || null, modules: modules || [], targetDir, targetUin };
       // v5.5 M1：数据量提示按任务重新计数（点赞/评论过多提示每任务一次）
@@ -164,7 +172,7 @@
       };
       const heartbeat = () => {
         try {
-          P.notify.heartbeat({ v: 2, taskId, module: (s && s.currentModule) || '', phase: lastPhase });
+          P.notify.heartbeat({ v: 3, taskId, module: (s && s.currentModule) || '', phase: lastPhase });
         } catch (_) { /* 心跳失败不影响任务 */ }
       };
       let heartbeatTimer = null;
@@ -546,34 +554,45 @@
       }
     },
 
-    async pause() {
+    async pause(payload = {}) {
       const s = window.__engineExportState;
-      if (s.cancelled || s.paused || s.suspended) return;
+      if (s.taskId && payload.taskId && String(payload.taskId) !== String(s.taskId)) {
+        return { ok: false, error: 'TASK_MISMATCH' };
+      }
+      if (s.cancelled || s.paused || s.suspended) return { ok: true };
+      // v6：只置位，不回 paused；checkExportState 到达检查点后经 s.onPaused 发事实
       s.paused = true;
-      P.notify.state({ state: 'paused' });
+      s.pausing = true;
+      return { ok: true, pausing: true };
     },
 
-    async resume() {
+    async resume(payload = {}) {
       const s = window.__engineExportState;
+      if (s.taskId && payload.taskId && String(payload.taskId) !== String(s.taskId)) {
+        return { ok: false, error: 'TASK_MISMATCH' };
+      }
       // v5.5 M1：限流/登录失效导致计划挂起——从 checkpoint 模块重新执行计划
       if (s.suspended) {
-        const payload = s.lastPayload;
+        const payloadPlan = s.lastPayload;
         const nextResume = s.resumeFrom;
         s.suspended = false;
         s.suspendedReason = null;
         s.paused = false;
-        if (!payload) return;
-        P.notify.state({ state: 'running' });
+        s.pausing = false;
+        if (!payloadPlan) return { ok: false, error: 'NO_PLAN' };
+        P.notify.state({ state: 'running', taskId: s.taskId });
         // 重新走 start：内部会重置状态并按 resumeFrom 跳过已完成模块
-        window.__engineCommands.start({ ...payload, resumeFrom: nextResume }).catch((e) => {
+        window.__engineCommands.start({ ...payloadPlan, resumeFrom: nextResume }).catch((e) => {
           try {
             P.notify.log({ level: 'error', message: `恢复执行失败：${(e && e.message) || e}` });
           } catch (_) { /* ignore */ }
         });
-        return;
+        return { ok: true };
       }
-      if (!s.paused) return;
+      if (!s.paused) return { ok: true };
       s.paused = false;
+      s.pausing = false;
+      s.pauseNotified = false;
       // 唤醒全部挂起的检查点（并发任务可能同时撞上暂停，须逐个 resolve）
       const waiters = s.pauseWaiters || [];
       s.pauseWaiters = [];
@@ -584,20 +603,27 @@
         s.pauseToken.resolve();
         s.pauseToken = null;
       }
-      P.notify.state({ state: 'running' });
+      P.notify.state({ state: 'running', taskId: s.taskId });
+      return { ok: true };
     },
 
-    async cancel() {
+    async cancel(payload = {}) {
       const s = window.__engineExportState;
+      if (s.taskId && payload.taskId && String(payload.taskId) !== String(s.taskId)) {
+        // v6：迟到的全局 cancel 不得误伤新任务
+        return { ok: false, error: 'TASK_MISMATCH' };
+      }
       const wasSuspended = s.suspended;
       const wasRunning = s.running;
       s.cancelled = true;
       s.suspended = false;
       s.suspendedReason = null;
+      s.pausing = false;
       // v5.5 M0：暂停中取消——清除暂停位并唤醒全部检查点等待者。
       // 此前 cancel 只置 cancelled 标志、不唤醒 pauseWaiters，暂停中的任务被取消后
       // 永远走不到下一个检查点 → checkExportState 永久挂起（2026-10-22 现场事件确认路径之一）。
       s.paused = false;
+      s.pauseNotified = false;
       const waiters = s.pauseWaiters || [];
       s.pauseWaiters = [];
       for (const resolve of waiters) {
@@ -607,13 +633,14 @@
         s.pauseToken.resolve();
         s.pauseToken = null;
       }
-      P.notify.state({ state: 'cancelled' });
+      P.notify.state({ state: 'cancelled', taskId: s.taskId });
       // v5.5 M1：挂起（限流/登录失效）或任务已结束时没有模块循环会走到
       // checkExportState 的取消分支。立即清除 cancelled，否则登录/好友列表等
       // 任务外请求会被 request.js 当成"取消中"永久 abort（2026-10-28 实机）。
       if (wasSuspended || !wasRunning) {
         s.cancelled = false;
       }
+      return { ok: true };
     },
 
     async getLoginStatus() {

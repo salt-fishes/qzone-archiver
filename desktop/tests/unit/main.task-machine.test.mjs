@@ -51,9 +51,18 @@ describe('状态转移表', () => {
 
     expect(m.dispatch('pause').ok).toBe(true);
     expect(m.getSnapshot().state).toBe('paused');
+    // v6：暂停推送必须带能力位，否则渲染层「恢复」按钮消失（实机回归）
+    expect(pushed.at(-1)).toMatchObject({
+      state: 'paused',
+      phase: 'paused',
+      canPause: false,
+      canResume: true,
+      canCancel: true,
+    });
 
     expect(m.dispatch('resume').ok).toBe(true);
     expect(m.getSnapshot().state).toBe('running');
+    expect(pushed.at(-1)).toMatchObject({ canPause: true, canResume: false });
 
     const r = m.dispatch('complete', { errors: [] });
     expect(r.ok).toBe(true);
@@ -62,17 +71,27 @@ describe('状态转移表', () => {
     // 终态清除 checkpoint
     expect(cleared).toEqual(['task-1']);
     // 每次成功转移推送 {taskId, state, modules}（modules 供渲染层模块清单/进度分母对齐）
-    expect(pushed.at(-1)).toEqual({ taskId: 'task-1', state: 'completed', modules: ['Blogs'] });
+    expect(pushed.at(-1)).toMatchObject({
+      taskId: 'task-1',
+      state: 'completed',
+      phase: 'completed',
+      modules: ['Blogs'],
+    });
   });
 
-  it('引擎 running 事件统一入口：preparing→running 与 paused→running', () => {
+  it('引擎 running 事件：preparing→running；paused 不因迟到 running 被误恢复', () => {
     const { m } = makeMachine();
     m.dispatch('prepare', CTX);
     expect(m.dispatch('engineRunning', { taskId: 'task-1' }).ok).toBe(true);
     expect(m.getSnapshot().state).toBe('running');
 
     m.dispatch('pause');
-    expect(m.dispatch('engineRunning', {}).ok).toBe(true);
+    // v6：用户暂停是强意图，迟到的 engineRunning 必须被拒绝
+    expect(m.dispatch('engineRunning', {}).ok).toBe(false);
+    expect(m.getSnapshot().state).toBe('paused');
+    // 显式恢复才允许回到 running
+    expect(m.dispatch('resumeRequest').ok).toBe(true);
+    expect(m.dispatch('resume').ok).toBe(true);
     expect(m.getSnapshot().state).toBe('running');
   });
 

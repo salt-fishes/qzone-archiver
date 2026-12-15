@@ -202,6 +202,7 @@ export function registerEngineIpc() {
     if (!type) return;
     switch (type) {
       case 'progress':
+        taskRunner.onProgress(data || {});
         sendToUi(PushChannels.backupProgress, data);
         break;
       case 'log': {

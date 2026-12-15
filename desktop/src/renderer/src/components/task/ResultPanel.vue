@@ -8,10 +8,13 @@ import { useRouter } from 'vue-router';
 import { NButton, NTag, NAlert } from 'naive-ui';
 import { Motion } from 'motion-v';
 import type { BackupResult } from '../../stores/backup';
+import { useBackupStore } from '../../stores/backup';
 import { MODULE_META } from '../../stores/config';
+import { resolveDownloadCounts } from '../../utils/download-status';
 import EmoticonText from '../common/EmoticonText.vue';
 
 const router = useRouter();
+const bk = useBackupStore();
 const props = defineProps<{
   result: BackupResult;
   elapsed: number;
@@ -23,10 +26,17 @@ const emit = defineEmits<{
 }>();
 
 const hasErrors = computed(() => (props.result.errors?.length || 0) > 0);
-/** v5.5 M1：完成页提示后台仍在下载的媒体数量 */
-const pendingDownloads = computed(() => {
-  const d = props.result.downloads;
-  return d ? (d.pending || 0) + (d.running || 0) : 0;
+/** v6：完成页展示期间尾部媒体可能仍在下载；以实时任务分组为准，避免用完成瞬间的快照一直显示「下载中」 */
+const downloadCounts = computed(() =>
+  resolveDownloadCounts(props.result.taskId, props.result.downloads, bk.downloadGroups)
+);
+const pendingDownloads = computed(() => downloadCounts.value.pending);
+/** v6：采集完成 ≠ 档案就绪；失败项单独提示 */
+const failedDownloads = computed(() => downloadCounts.value.failed);
+const resultTitle = computed(() => {
+  if (pendingDownloads.value > 0) return '采集完成，媒体下载中';
+  if (hasErrors.value || failedDownloads.value > 0) return '档案就绪，部分内容失败';
+  return '档案就绪';
 });
 
 const stats = computed(() => {
@@ -48,6 +58,12 @@ const moduleChips = computed(() =>
 
 function openArchive() {
   if (props.result.targetDir) window.api.viewer.open(props.result.targetDir);
+}
+function openDownloads() {
+  router.push({
+    path: '/downloads',
+    query: props.result.taskId ? { task: String(props.result.taskId) } : {},
+  });
 }
 function openFolder() {
   if (props.result.targetDir) window.api.fs.showInFolder(props.result.targetDir);
@@ -101,7 +117,7 @@ function fmtElapsed(sec: number) {
         </div>
       </Motion>
 
-      <h2>{{ hasErrors ? '备份完成，部分内容失败' : '备份完成' }}</h2>
+      <h2>{{ resultTitle }}</h2>
       <p class="sub">
         <template v-if="result.target?.nickname">
           <EmoticonText
@@ -147,16 +163,32 @@ function fmtElapsed(sec: number) {
         type="info"
         class="dl-alert"
       >
-        媒体仍在后台下载（剩余 {{ pendingDownloads }} 项），可前往
+        采集已完成，媒体仍在后台下载（剩余 {{ pendingDownloads }} 项），可前往
         <NButton
           text
           type="primary"
           size="tiny"
-          @click="router.push('/downloads')"
+          @click="openDownloads"
         >
           下载中心
         </NButton>
         查看；关闭应用后将在下次启动继续。
+      </NAlert>
+      <NAlert
+        v-else-if="failedDownloads > 0"
+        type="warning"
+        class="dl-alert"
+      >
+        媒体已下载完成，但有 {{ failedDownloads }} 项失败；可前往
+        <NButton
+          text
+          type="primary"
+          size="tiny"
+          @click="openDownloads"
+        >
+          下载中心
+        </NButton>
+        重试。
       </NAlert>
 
       <NAlert

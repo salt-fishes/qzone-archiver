@@ -114,7 +114,17 @@ export const backupStats = {
    * "文件数/占用空间"只统计本次任务实际写入的文件，不再混入之前的残留
    * @param {object} p.errors 模块级失败明细（P3-1：P0-3 遗留项落库，重启后历史不再显示假成功）
    */
-  async recordBackup({ taskId, targetDir, modules, results, errors, target, startedAt }) {
+  async recordBackup({
+    taskId,
+    targetDir,
+    modules,
+    results,
+    errors,
+    target,
+    startedAt,
+    downloads,
+    archiveReady,
+  }) {
     const dir = String(targetDir || '');
     if (!dir) return null;
 
@@ -138,6 +148,9 @@ export const backupStats = {
       moduleCounts: {},
       size: 0,
       files: 0,
+      // v6：采集完成 / 档案就绪两个标签（媒体后台下完前 archiveReady=false）
+      downloads: downloads || undefined,
+      archiveReady: archiveReady === true,
     };
 
     // 读取引擎生成的备份清单（各模块条目数），可选
@@ -194,6 +207,8 @@ export const backupStats = {
       return null;
     }
     entry.updatedAt = Date.now();
+    // 下载队列已排空（done/failed 均为终态）→ 档案就绪
+    entry.archiveReady = true;
     writeJson(historyFile(), list);
     return entry;
   },

@@ -28,6 +28,8 @@ type HistoryEntry = {
   target?: { uin: string; nickname?: string };
   /** v5.0：目标目录是否仍存在（加载时由主进程检查） */
   exists?: boolean;
+  /** v6：媒体是否全部落盘 */
+  archiveReady?: boolean;
 };
 
 const router = useRouter();
@@ -249,6 +251,15 @@ onBeforeUnmount(() => {
               :bordered="false"
             >
               目录已不存在
+            </NTag>
+            <NTag
+              v-else-if="h.archiveReady === false"
+              size="tiny"
+              type="warning"
+              round
+              :bordered="false"
+            >
+              媒体未齐
             </NTag>
             <NButton
               v-if="h.exists !== false"

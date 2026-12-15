@@ -71,12 +71,36 @@ function resetState() {
   s.running = true; // 模拟任务进行中（生产 start 后 running=true）
   s.cancelled = false;
   s.paused = false;
+  s.pausing = false;
+  s.pauseNotified = false;
+  s.taskId = 'task-test';
+  s.onPaused = () => engine.states.push({ state: 'paused', taskId: 'task-test' });
   s.pauseWaiters = [];
   s.pauseToken = null;
   engine.states.length = 0;
 }
 
 describe('暂停/取消竞态（v5.5 M0）', () => {
+  it('pause 只置位，不立即推 paused；到达检查点才推 paused', async () => {
+    resetState();
+    await engine.commands.pause({ taskId: 'task-test' });
+    expect(engine.state().paused).toBe(true);
+    expect(engine.states.some((s) => s.state === 'paused')).toBe(false);
+
+    const p = engine.check();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(engine.states.some((s) => s.state === 'paused')).toBe(true);
+    await engine.commands.resume({ taskId: 'task-test' });
+    await expect(p).resolves.toBe(false);
+  });
+
+  it('cancel 带错 taskId → 拒绝，不误伤当前任务', async () => {
+    resetState();
+    const r = await engine.commands.cancel({ taskId: 'task-other' });
+    expect(r).toMatchObject({ ok: false, error: 'TASK_MISMATCH' });
+    expect(engine.state().cancelled).toBe(false);
+  });
+
   it('pause 挂起检查点 → resume 唤醒且不抛取消错误（既有行为保持）', async () => {
     resetState();
 

@@ -6,6 +6,121 @@ declare module '*.vue' {
 }
 
 declare global {
+  type TaskPhase =
+    | 'idle'
+    | 'preparing'
+    | 'running'
+    | 'paused'
+    | 'finalizing'
+    | 'completed'
+    | 'cancelled'
+    | 'failed';
+
+  type TaskFlags = {
+    pausing?: boolean;
+    resuming?: boolean;
+    stalled?: boolean;
+    cancelling?: boolean;
+  };
+
+  type TaskDownloads = {
+    pending: number;
+    running: number;
+    done: number;
+    failed: number;
+    total: number;
+    legacy?: number;
+    totalBytes?: number;
+    doneBytes?: number;
+    speed?: number;
+    etaSec?: number | null;
+    archiveReady?: boolean;
+  };
+
+  type TaskSnapshot = {
+    taskId: string | null;
+    runId?: string | null;
+    label?: string;
+    target?: { uin?: string; nickname?: string };
+    targetDir?: string | null;
+    phase: TaskPhase;
+    pausedReason?: string | null;
+    flags: TaskFlags;
+    cancellingAt?: number | null;
+    progress?: {
+      module?: string;
+      phase?: string;
+      percent?: number;
+      tip?: string;
+      extra?: Record<string, any>;
+    };
+    downloads?: TaskDownloads;
+    archiveReady?: boolean;
+    archiveReadyAt?: number | null;
+    canPause?: boolean;
+    canResume?: boolean;
+    canCancel?: boolean;
+    modules?: string[];
+    startedAt?: number | null;
+    completedAt?: number | null;
+    updatedAt?: number;
+    errors?: { module?: string; message?: string }[];
+    error?: string | null;
+    checkpoint?: { module?: string | null; phase?: string | null };
+  };
+
+  type DownloadFailureReason = 'expired' | 'timeout' | 'network' | 'disk' | 'other';
+
+  type DownloadTaskGroup = {
+    taskId: string | null;
+    label: string;
+    targetDir?: string | null;
+    pending: number;
+    running: number;
+    done: number;
+    failed: number;
+    total: number;
+    legacyCount: number;
+    legacyOnly: boolean;
+    totalBytes: number;
+    doneBytes: number;
+    speed: number;
+    etaSec: number | null;
+    percent: number;
+    archiveReady: boolean;
+    paused: boolean;
+    active: boolean;
+    firstAt?: number;
+    lastAt?: number;
+    modules: {
+      module: string;
+      pending: number;
+      running: number;
+      done: number;
+      failed: number;
+      total: number;
+      totalBytes: number;
+      doneBytes: number;
+    }[];
+    failures: {
+      reason: DownloadFailureReason;
+      count: number;
+      samples: { name?: string; module?: string; error?: string }[];
+    }[];
+  };
+
+  type RecoverableTask = {
+    taskId: string;
+    label?: string;
+    state?: string;
+    module?: string | null;
+    phase?: string | null;
+    targetDir?: string | null;
+    modules?: string[];
+    createdAt?: number | null;
+    updatedAt?: number | null;
+  };
+
   interface Window {
     api: {
       app: {
@@ -42,9 +157,9 @@ declare global {
         export(path?: string): Promise<any>;
       };
       backup: {
-        start(payload: { taskId?: string; modules: string[]; config?: any; targetDir: string; targetUin?: string }): Promise<{ ok: boolean; taskId?: string; error?: string }>;
-        pause(taskId?: string): Promise<{ ok: boolean; error?: string }>;
-        resume(taskId?: string): Promise<{ ok: boolean; error?: string }>;
+        start(payload: { taskId?: string; modules: string[]; config?: any; targetDir: string; targetUin?: string; targetNickname?: string; targetLabel?: string }): Promise<{ ok: boolean; taskId?: string; error?: string }>;
+        pause(taskId?: string): Promise<{ ok: boolean; error?: string; pausing?: boolean }>;
+        resume(taskId?: string): Promise<{ ok: boolean; error?: string; resuming?: boolean }>;
         cancel(taskId?: string): Promise<{ ok: boolean; error?: string }>;
         getState(): Promise<any>;
         getHistory(): Promise<{
@@ -72,12 +187,19 @@ declare global {
         deleteHistory(taskId: string): Promise<{ ok: boolean; removed?: number; error?: string }>;
       };
       download: {
-        pause(): Promise<any>;
-        resume(): Promise<any>;
+        pause(): Promise<{ ok: boolean; affected?: number }>;
+        resume(): Promise<{ ok: boolean; pending?: number }>;
+        pauseTask(taskId: string): Promise<{ ok: boolean; affected?: number }>;
+        resumeTask(taskId: string): Promise<{ ok: boolean; pending?: number }>;
         cancel(): Promise<any>;
         clearDone(): Promise<any>;
         retryFailed(taskId?: string): Promise<any>;
-        getState(): Promise<any>;
+        getState(): Promise<{
+          queue: any[];
+          groups?: DownloadTaskGroup[];
+          pausedTasks?: string[];
+          allPaused?: boolean;
+        }>;
       };
       fs: {
         selectDirectory(title?: string): Promise<{ canceled: boolean; path?: string }>;
@@ -104,9 +226,14 @@ declare global {
       /** v5.5 M0：任务运行时快照（状态机 + 心跳/停滞），渲染层初始化恢复用 */
       task: {
         getState(): Promise<{
-          task?: { taskId?: string | null; state?: string; pausedReason?: string | null; modules?: string[] };
+          task?: { taskId?: string | null; state?: string; phase?: string; pausedReason?: string | null; modules?: string[]; flags?: TaskFlags };
+          snapshot?: TaskSnapshot;
           runtime?: { lastHeartbeatAt?: number | null; stalled?: boolean; msSinceHeartbeat?: number | null; lastHeartbeat?: { module?: string; phase?: string } | null };
+          recoverable?: RecoverableTask[];
+          legacyCheckpoints?: any[];
         }>;
+        resume(taskId: string): Promise<{ ok: boolean; taskId?: string; runId?: string; error?: string }>;
+        abandon(taskId: string): Promise<{ ok: boolean; error?: string }>;
       };
       on(channel: string, cb: (payload: any) => void): () => void;
     };

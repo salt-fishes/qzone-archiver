@@ -53,6 +53,8 @@ const api = {
   download: {
     pause: () => invoke(Channels.download.pause),
     resume: () => invoke(Channels.download.resume),
+    pauseTask: (taskId) => invoke(Channels.download.pauseTask, { taskId }),
+    resumeTask: (taskId) => invoke(Channels.download.resumeTask, { taskId }),
     cancel: () => invoke(Channels.download.cancel),
     clearDone: () => invoke(Channels.download.clearDone),
     retryFailed: (taskId) => invoke(Channels.download.retryFailed, { taskId }),
@@ -81,8 +83,11 @@ const api = {
     open: (backupPath) => invoke(Channels.viewer.open, { backupPath }),
   },
   // v5.5 M0：任务运行时快照（状态机 + 心跳/停滞）
+  // v6：恢复卡片继续/放弃
   task: {
     getState: () => invoke(Channels.task.getState),
+    resume: (taskId) => invoke(Channels.task.resume, { taskId }),
+    abandon: (taskId) => invoke(Channels.task.abandon, { taskId }),
   },
   /** 订阅主进程推送事件，返回取消订阅函数 */
   on(channel, cb) {

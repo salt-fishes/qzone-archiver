@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { session } from 'electron';
 import { windows } from '../windows.js';
 import { ENGINE_DIR } from '../paths.js';
-import { stateStore } from './state-store.js';
 import { assertWithin } from './path-guard.js';
 import { logger } from './logger.js';
 import { PushChannels } from '../../shared/ipc-contract.mjs';
+import { TASK_TIMEOUTS } from '../../shared/task-protocol.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +41,13 @@ function execInEngine(wc, code, opts = {}) {
 
 /** v5.5 M0：pause/resume/cancel 等控制命令的执行超时——引擎节流/挂死时命令不能无限等 ack */
 const COMMAND_TIMEOUT_MS = 15_000;
+/** v6：协议里的 ack 超时真正生效（pause 2s / resume 2s / cancel 3s） */
+function commandTimeout(name) {
+  if (name === 'pause') return TASK_TIMEOUTS.pauseMs;
+  if (name === 'resume') return TASK_TIMEOUTS.resumeMs;
+  if (name === 'cancel') return TASK_TIMEOUTS.cancelMs;
+  return COMMAND_TIMEOUT_MS;
+}
 
 /** 注入顺序（依赖关系：适配器 → 运行时库 → 基础工具 → 五层 → runner） */export const ENGINE_SCRIPTS = [
   'desktop-adapters.js',
@@ -243,7 +250,7 @@ export const engineBridge = {
     }
     return this.exec(
       `window.__engineCommands ? window.__engineCommands.${name}(${argJson}) : (() => { throw new Error('引擎任务层未就绪（__engineCommands 缺失），请确认已登录 QQ 空间') })()`,
-      { returnValue: true, timeoutMs: COMMAND_TIMEOUT_MS }
+      { returnValue: true, timeoutMs: commandTimeout(name) }
     );
   },
 
@@ -318,8 +325,4 @@ export function pushEngineStatus(state, reason) {
   logger.info(`[engine] 引擎状态：${state}${reason ? `（${reason}）` : ''}`);
 }
 
-/** 检查点持久化（供 backup IPC 调用） */
-export function saveCheckpoint(taskId, data) {
-  const file = stateStore.saveCheckpoint(taskId, data);
-  return file;
-}
+

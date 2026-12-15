@@ -177,7 +177,12 @@
 
     download: {
       enqueue(task) {
-        return bridge.invoke('engine:download-enqueue', { task });
+        // v6：把任务归属随下载请求带上，主进程可拒绝旧任务的迟到入队
+        const taskId =
+          (window.__engineExportState && window.__engineExportState.taskId) || null;
+        return bridge.invoke('engine:download-enqueue', {
+          task: { ...(task || {}), taskId },
+        });
       },
       pause() {
         return bridge.invoke('download:pause');

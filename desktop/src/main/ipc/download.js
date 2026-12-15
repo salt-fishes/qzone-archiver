@@ -10,15 +10,29 @@ import { Channels } from '../../shared/ipc-contract.mjs';
 export function registerDownloadIpc() {
   ipcMain.handle(Channels.download.pause, async () => {
     // v4.9.2：页面暂停此前完全无日志——队列静默冻结时无从排查是否有人按过暂停
-    await downloadManager.pause();
-    logger.info('[download] 下载队列已暂停（下载页操作）');
-    return { ok: true };
+    // v6：下载页「暂停全部」必须真正覆盖所有任务，并返回中断数量
+    const affected = await downloadManager.pauseAll();
+    logger.info(`[download] 下载队列已暂停（下载页操作，中断 ${affected} 项）`);
+    return { ok: true, affected };
   });
 
   ipcMain.handle(Channels.download.resume, async () => {
-    await downloadManager.resume();
-    logger.info('[download] 下载队列已恢复（下载页操作）');
-    return { ok: true };
+    const pending = await downloadManager.resumeAll();
+    logger.info(`[download] 下载队列已恢复（下载页操作，待调度 ${pending} 项）`);
+    return { ok: true, pending };
+  });
+
+  // v6：下载中心按任务暂停/恢复（当前任务与历史任务都可用）
+  ipcMain.handle(Channels.download.pauseTask, async (event, { taskId } = {}) => {
+    const affected = await downloadManager.pauseTask(taskId);
+    logger.info(`[download] 任务 ${taskId || '当前'} 下载已暂停（中断 ${affected} 项）`);
+    return { ok: true, affected };
+  });
+
+  ipcMain.handle(Channels.download.resumeTask, async (event, { taskId } = {}) => {
+    const pending = await downloadManager.resumeTask(taskId);
+    logger.info(`[download] 任务 ${taskId || '当前'} 下载已恢复（待调度 ${pending} 项）`);
+    return { ok: true, pending };
   });
 
   ipcMain.handle(Channels.download.cancel, async () => {

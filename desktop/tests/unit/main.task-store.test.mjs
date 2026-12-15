@@ -52,7 +52,7 @@ describe('创建与 journal', () => {
       appVersion: '5.5.0',
     });
     expect(first.taskId).toBe('task-1');
-    expect(first.protocol).toBe(2);
+    expect(first.protocol).toBe(3);
     expect(first.createdAt).toBe(clock);
 
     const again = store.createTask({ taskId: 'task-1', targetDir: 'X:/other' });
@@ -103,6 +103,27 @@ describe('创建与 journal', () => {
 });
 
 describe('checkpoint 与 summary', () => {
+  it('patchCheckpoint 合并生命周期与模块阶段，不互相覆盖', () => {
+    store.saveCheckpoint('task-merge', { state: 'running', productPhase: 'running', runId: 'r1' });
+    store.patchCheckpoint('task-merge', { module: 'Photos', phase: 'Photos_Albums' });
+    expect(store.loadCheckpoint('task-merge')).toMatchObject({
+      state: 'running',
+      productPhase: 'running',
+      runId: 'r1',
+      module: 'Photos',
+      phase: 'Photos_Albums',
+    });
+  });
+
+  it('abandon 写终态 summary，scan 不再标记 recoverable', () => {
+    store.createTask({ taskId: 'task-abandon', targetDir: 'D:/bk', modules: ['Messages'] });
+    store.saveCheckpoint('task-abandon', { state: 'paused', runId: 'r1', module: 'Messages' });
+    expect(store.scan().find((t) => t.taskId === 'task-abandon').recoverable).toBe(true);
+    store.abandon('task-abandon', 'user');
+    expect(store.loadSummary('task-abandon')).toMatchObject({ state: 'cancelled', abandoned: true });
+    expect(store.scan().find((t) => t.taskId === 'task-abandon').recoverable).toBe(false);
+  });
+
   it('saveCheckpoint 原子写入并可读回，模块/阶段字段完整', () => {
     store.createTask({ taskId: 'task-1' });
     store.saveCheckpoint('task-1', {

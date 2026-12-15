@@ -1,126 +1,129 @@
 <script setup lang="ts">
 /**
- * 下载中心（v5.5 M1）：媒体下载独立页面
+ * v6 下载中心：任务级卡片 + 失败分组 + 按需明细。
  *
- * 任务完成不再等待下载；这里展示队列剩余、失败重试与目标目录入口。
- * 数据来自 backup store（事件驱动）+ 一次性 getState（补 taskId/targetDir 映射）。
+ * 设计目标（用户只需要回答五个问题）：
+ *  - 哪个任务在下载、还剩多少、还要多久、失败了多少、文件在哪
+ *  - 默认不渲染逐文件列表；明细抽屉用虚拟滚动，1 万条也不拖垮页面
  */
 import { computed, onMounted, ref } from 'vue';
-import { NButton, NCard, NEmpty, NProgress, NSelect, NTag, useMessage } from 'naive-ui';
+import { useRoute } from 'vue-router';
+import { NButton, NDrawer, NDrawerContent, NEmpty, NSelect, NTag, useMessage } from 'naive-ui';
 import { DL_STATES, useBackupStore } from '../stores/backup';
 import { MODULE_META } from '../stores/config';
+import DownloadTaskCard from '../components/download/DownloadTaskCard.vue';
+import VirtualList from '../components/common/VirtualList.vue';
 
 const bk = useBackupStore();
+const route = useRoute();
 const message = useMessage();
 
-const taskOf = ref<Record<string, string>>({});
-const dirOf = ref<Record<string, string>>({});
-const filter = computed({
-  get: () => bk.downloadFilter,
-  set: (v: string) => (bk.downloadFilter = v),
-});
-const moduleFilter = computed({
-  get: () => bk.downloadModule,
-  set: (v: string) => (bk.downloadModule = v),
-});
-const taskFilter = computed({
-  get: () => bk.downloadTask,
-  set: (v: string) => (bk.downloadTask = v),
-});
+const detailsGroup = ref<DownloadTaskGroup | null>(null);
+const detailState = ref('all');
+const detailModule = ref('all');
 
-/** v5.5 M1：备份任务筛选项（本次任务排在最前） */
-const taskOptions = computed(() => {
-  const ids = new Set<string>();
-  for (const d of bk.mediaDownloads) {
-    const id = d.ownerTaskId || taskOf.value[d.id];
-    if (id) ids.add(id);
+const groups = computed(() => bk.downloadGroups);
+const primary = computed(
+  () =>
+    groups.value.find((g) => g.active && !g.legacyOnly) ||
+    groups.value.find((g) => !g.legacyOnly && g.pending + g.running > 0) ||
+    groups.value.find((g) => !g.legacyOnly) ||
+    null
+);
+const history = computed(() =>
+  groups.value.filter((g) => g !== primary.value && !g.legacyOnly)
+);
+const legacy = computed(() => groups.value.filter((g) => g.legacyOnly));
+
+const totals = computed(() => {
+  const list = groups.value.filter((g) => !g.legacyOnly);
+  return {
+    left: list.reduce((s, g) => s + g.pending + g.running, 0),
+    failed: list.reduce((s, g) => s + g.failed, 0),
+    done: list.reduce((s, g) => s + g.done + g.failed, 0),
+  };
+});
+const headerTip = computed(() => {
+  if (!primary.value) return '暂无正在下载的任务';
+  const g = primary.value;
+  if (g.pending + g.running === 0) {
+    return g.failed > 0 ? `「${g.label}」已结束，${g.failed} 项失败` : `「${g.label}」已全部落盘`;
   }
-  if (bk.currentTaskId) ids.add(bk.currentTaskId);
-  return [
-    { label: '全部任务', value: 'all' },
-    ...[...ids].map((id) => ({
-      label: `${shortTask(id)}${id === bk.currentTaskId ? '（本次）' : ''}`,
-      value: id,
-    })),
-  ];
+  return `「${g.label}」剩余 ${g.pending + g.running} 项 · ${g.percent}%${g.etaSec ? ` · 约 ${Math.ceil(g.etaSec / 60)} 分钟` : ''}`;
 });
 
-const moduleOptions = computed(() => {
-  const set = new Set(bk.mediaDownloads.map((d) => d.module).filter(Boolean) as string[]);
+const detailItems = computed(() => {
+  const g = detailsGroup.value;
+  if (!g) return [];
+  const key = g.taskId || null;
+  return Object.values(bk.downloads)
+    .filter((d) => (d.ownerTaskId || null) === key)
+    .filter((d) => detailState.value === 'all' || d.state === detailState.value)
+    .filter((d) => detailModule.value === 'all' || d.module === detailModule.value)
+    .reverse();
+});
+const detailModules = computed(() => {
+  const g = detailsGroup.value;
+  if (!g) return [];
+  const set = new Set(
+    Object.values(bk.downloads)
+      .filter((d) => (d.ownerTaskId || null) === (g.taskId || null))
+      .map((d) => d.module)
+      .filter(Boolean) as string[]
+  );
   return [
     { label: '全部模块', value: 'all' },
     ...[...set].map((m) => ({ label: MODULE_META[m]?.label || m, value: m })),
   ];
 });
 
-const summary = computed(() => {
-  const list = bk.mediaDownloads;
-  // v5.5 M1 补：卡片按本地队列实时重算；主进程 summary 仅在没有本地记录时兜底
-  if (!list.length && bk.downloadSummary) return bk.downloadSummary;
-  return {
-    pending: list.filter((d) => d.state === 'pending').length,
-    running: list.filter((d) => d.state === 'running').length,
-    done: list.filter((d) => d.state === 'done').length,
-    failed: list.filter((d) => d.state === 'failed').length,
-    total: list.length,
-  };
-});
-
-const left = computed(() => summary.value.pending + summary.value.running);
-
-async function refreshQueue() {
-  try {
-    const st = await window.api.download.getState();
-    const tasks: Record<string, string> = {};
-    const dirs: Record<string, string> = {};
-    for (const q of st?.queue || []) {
-      if (q.id) {
-        tasks[q.id] = q.taskId || '';
-        dirs[q.id] = q.targetDir || '';
-      }
-    }
-    taskOf.value = tasks;
-    dirOf.value = dirs;
-  } catch (e: any) {
-    console.warn('读取下载队列失败', e);
-  }
+function openDetails(g: DownloadTaskGroup) {
+  detailsGroup.value = g;
+  detailState.value = 'all';
+  detailModule.value = 'all';
 }
-
-onMounted(refreshQueue);
-
+function closeDetails() {
+  detailsGroup.value = null;
+}
+function openFolder(g: DownloadTaskGroup) {
+  if (g.targetDir) window.api.fs.showInFolder(g.targetDir);
+}
+async function pauseGroup(g: DownloadTaskGroup) {
+  if (!g.taskId) return;
+  await bk.pauseDownloadTask(g.taskId);
+  message.info('该任务下载已暂停');
+}
+async function resumeGroup(g: DownloadTaskGroup) {
+  if (!g.taskId) return;
+  await bk.resumeDownloadTask(g.taskId);
+  message.success('该任务下载已恢复');
+}
+async function retryGroup(g: DownloadTaskGroup) {
+  if (!g.taskId) return;
+  const r = await bk.retryFailedDownloads(g.taskId);
+  const n = r?.count || 0;
+  if (!n) message.info('该任务没有可重试的失败项');
+  else message.success(`已重新入队 ${n} 项`);
+}
 async function pauseAll() {
   await window.api.download.pause();
-  bk.pushLog('info', '下载队列已暂停');
-  message.info('下载已暂停');
+  await bk.loadDownloadState();
+  message.info('下载已全部暂停');
 }
-
 async function resumeAll() {
   await window.api.download.resume();
-  bk.pushLog('info', '下载队列已恢复');
+  await bk.loadDownloadState();
   message.success('下载已恢复');
 }
 
-/** v5.5 M1：失败条目重新入队（.part 断点保留，下一轮续传） */
-async function retryFailed() {
-  const r = await window.api.download.retryFailed();
-  const n = r?.count || 0;
-  if (!n) {
-    message.info('没有失败的下载');
-    return;
+onMounted(async () => {
+  await bk.loadDownloadState();
+  const focus = String(route.query.task || '');
+  if (focus) {
+    const g = bk.downloadGroups.find((x) => x.taskId === focus);
+    if (g) openDetails(g);
   }
-  message.success(`已重新入队 ${n} 项`);
-  await refreshQueue();
-}
-
-function openFolder(id: string) {
-  const dir = dirOf.value[id];
-  if (dir) window.api.fs.showInFolder(dir);
-}
-
-function shortTask(taskId?: string) {
-  if (!taskId) return '';
-  return taskId.length > 18 ? `${taskId.slice(0, 18)}…` : taskId;
-}
+});
 </script>
 
 <template>
@@ -128,13 +131,13 @@ function shortTask(taskId?: string) {
     <header class="dl-head">
       <div>
         <h2>下载中心</h2>
-        <p>任务完成后媒体仍在后台下载；这里可以查看剩余、暂停或打开目录。</p>
+        <p>{{ headerTip }}</p>
       </div>
       <div class="dl-actions">
         <NButton
           size="small"
           round
-          :disabled="left === 0"
+          :disabled="totals.left === 0"
           @click="pauseAll"
         >
           暂停全部
@@ -143,155 +146,124 @@ function shortTask(taskId?: string) {
           size="small"
           round
           type="primary"
-          :disabled="left === 0"
+          :disabled="totals.left === 0"
           @click="resumeAll"
         >
-          恢复
-        </NButton>
-        <NButton
-          size="small"
-          round
-          quaternary
-          @click="refreshQueue"
-        >
-          刷新
+          恢复全部
         </NButton>
       </div>
     </header>
 
-    <div class="dl-cards">
-      <NCard
-        size="small"
-        class="dl-card"
-      >
-        <span class="k">排队</span><b>{{ summary.pending }}</b>
-      </NCard>
-      <NCard
-        size="small"
-        class="dl-card"
-      >
-        <span class="k">下载中</span><b>{{ summary.running }}</b>
-      </NCard>
-      <NCard
-        size="small"
-        class="dl-card"
-      >
-        <span class="k">完成</span><b>{{ summary.done }}</b>
-      </NCard>
-      <NCard
-        size="small"
-        class="dl-card"
-      >
-        <span class="k">失败</span><b class="fail">{{ summary.failed }}</b>
-      </NCard>
-      <NCard
-        size="small"
-        class="dl-card"
-      >
-        <span class="k">总计</span><b>{{ summary.total }}</b>
-      </NCard>
-    </div>
-
-    <div class="dl-toolbar">
-      <NSelect
-        v-model:value="filter"
-        size="small"
-        :options="DL_STATES.map((s) => ({ label: s.label, value: s.key }))"
-        style="width: 120px"
-      />
-      <NSelect
-        v-model:value="moduleFilter"
-        size="small"
-        :options="moduleOptions"
-        style="width: 150px"
-      />
-      <NSelect
-        v-model:value="taskFilter"
-        size="small"
-        :options="taskOptions"
-        style="width: 190px"
-      />
-      <span class="flex1" />
-      <NButton
-        size="small"
-        round
-        :disabled="summary.failed === 0"
-        @click="retryFailed"
-      >
-        重试失败{{ summary.failed ? ` (${summary.failed})` : '' }}
-      </NButton>
-      <NButton
-        size="small"
-        quaternary
-        @click="bk.clearDoneDownloads()"
-      >
-        清除完成/失败
-      </NButton>
-    </div>
-
     <div
-      v-if="!bk.filteredDownloads.length"
+      v-if="!groups.length"
       class="dl-empty"
     >
       <NEmpty description="暂无下载记录" />
     </div>
 
-    <div
-      v-else
-      class="dl-list"
-    >
+    <template v-else>
+      <DownloadTaskCard
+        v-if="primary"
+        :group="primary"
+        @pause="pauseGroup(primary)"
+        @resume="resumeGroup(primary)"
+        @retry="retryGroup(primary)"
+        @open="openFolder(primary)"
+        @details="openDetails(primary)"
+      />
+
       <div
-        v-for="d in bk.filteredDownloads"
-        :key="d.id"
-        class="dl-row"
+        v-if="history.length"
+        class="dl-section"
       >
-        <div class="dl-main">
-          <div class="dl-title">
-            <span class="dl-name">{{ bk.downloadLabel(d) }}</span>
-            <NTag
-              size="tiny"
-              :type="d.state === 'failed' ? 'error' : d.state === 'done' ? 'success' : 'default'"
-            >
-              {{ bk.stateLabel(d.state) }}
-            </NTag>
-            <NTag
-              v-if="d.ownerTaskId || taskOf[d.id]"
-              size="tiny"
-              :bordered="false"
-            >
-              {{ shortTask(d.ownerTaskId || taskOf[d.id]) }}
-            </NTag>
-          </div>
-          <NProgress
-            v-if="d.state === 'running' || d.state === 'pending'"
-            type="line"
-            :percentage="d.percent || 0"
-            :height="4"
-            :show-indicator="false"
-          />
-          <div
-            v-if="d.error"
-            class="dl-error"
-          >
-            {{ d.error }}
-          </div>
-        </div>
-        <div class="dl-side">
-          <span
-            v-if="d.total"
-            class="dl-size"
-          >{{ bk.formatBytes(d.received) }} / {{ bk.formatBytes(d.total) }}</span>
-          <NButton
-            v-if="dirOf[d.id]"
-            size="tiny"
-            quaternary
-            @click="openFolder(d.id)"
-          >
-            打开目录
-          </NButton>
-        </div>
+        <h3>其他任务</h3>
+        <DownloadTaskCard
+          v-for="g in history"
+          :key="g.taskId || 'unassigned'"
+          :group="g"
+          @pause="pauseGroup(g)"
+          @resume="resumeGroup(g)"
+          @retry="retryGroup(g)"
+          @open="openFolder(g)"
+          @details="openDetails(g)"
+        />
       </div>
-    </div>
+
+      <details
+        v-if="legacy.length"
+        class="dl-legacy"
+      >
+        <summary>旧版本下载记录（{{ legacy.length }} 个任务，只读）</summary>
+        <DownloadTaskCard
+          v-for="g in legacy"
+          :key="g.taskId || 'legacy'"
+          :group="g"
+          @details="openDetails(g)"
+        />
+      </details>
+    </template>
+
+    <NDrawer
+      :show="!!detailsGroup"
+      :width="680"
+      placement="right"
+      @update:show="(v) => { if (!v) closeDetails(); }"
+    >
+      <NDrawerContent
+        :title="detailsGroup ? `下载明细 · ${detailsGroup.label}` : '下载明细'"
+        closable
+      >
+        <div class="dl-detail-toolbar">
+          <NSelect
+            v-model:value="detailState"
+            size="small"
+            :options="DL_STATES.map((s) => ({ label: s.label, value: s.key }))"
+            style="width: 120px"
+          />
+          <NSelect
+            v-model:value="detailModule"
+            size="small"
+            :options="detailModules"
+            style="width: 160px"
+          />
+          <span class="flex1" />
+          <span class="dl-detail-count">{{ detailItems.length }} 项</span>
+        </div>
+        <div class="dl-detail-list app-scroll">
+          <VirtualList
+            v-if="detailItems.length"
+            :items="detailItems"
+            :item-height="34"
+          >
+            <template #default="{ item: d }">
+              <div class="dl-detail-row">
+                <span
+                  class="dl-detail-name"
+                  :title="bk.downloadLabel(d)"
+                >{{ bk.downloadLabel(d) }}</span>
+                <NTag
+                  size="tiny"
+                  round
+                  :bordered="false"
+                  :type="d.state === 'failed' ? 'error' : d.state === 'done' ? 'success' : 'default'"
+                >
+                  {{ bk.stateLabel(d.state) }}
+                </NTag>
+                <span
+                  v-if="d.error"
+                  class="dl-detail-error"
+                  :title="d.error"
+                >{{ d.error }}</span>
+              </div>
+            </template>
+          </VirtualList>
+          <NEmpty
+            v-else
+            description="没有符合条件的明细"
+          />
+        </div>
+      </NDrawerContent>
+    </NDrawer>
   </section>
 </template>
 
@@ -314,91 +286,76 @@ function shortTask(taskId?: string) {
 .dl-head p {
   margin: 0;
   font-size: 13px;
-  opacity: 0.55;
+  opacity: 0.6;
 }
-.dl-actions,
-.dl-toolbar {
+.dl-actions {
   display: flex;
-  align-items: center;
   gap: 8px;
-}
-.dl-cards {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-}
-.dl-card :deep(.n-card__content) {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 12px 14px;
-}
-.dl-card b {
-  font-size: 20px;
-}
-.dl-card .fail {
-  color: #b5432a;
-}
-.dl-card .k {
-  font-size: 12px;
-  opacity: 0.55;
-}
-.dl-toolbar {
-  padding: 2px 0;
-}
-.flex1 {
-  flex: 1;
 }
 .dl-empty {
   padding: 60px 0;
 }
-.dl-list {
+.dl-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.dl-row {
+.dl-section h3,
+.dl-legacy summary {
+  margin: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.dl-legacy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.dl-legacy summary {
+  cursor: pointer;
+}
+.dl-detail-toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--surface-border);
-  border-radius: 10px;
-  background: var(--surface);
+  gap: 8px;
+  padding-bottom: 8px;
 }
-.dl-main {
+.dl-detail-count {
+  font-size: 12px;
+  opacity: 0.55;
+  font-family: var(--mono-font);
+}
+.dl-detail-list {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 190px);
+  min-height: 240px;
+}
+.dl-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.dl-detail-name {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.dl-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.dl-name {
-  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dl-error {
-  font-size: 12px;
+.dl-detail-error {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #b5432a;
-  word-break: break-all;
+  opacity: 0.75;
 }
-.dl-side {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-.dl-size {
-  font-size: 12px;
-  opacity: 0.55;
-  font-family: var(--mono-font);
+.flex1 {
+  flex: 1;
 }
 </style>

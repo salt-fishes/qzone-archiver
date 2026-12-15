@@ -171,6 +171,23 @@ export function createTaskStore(opts = {}) {
     return checkpoint;
   }
 
+  /**
+   * 合并写入检查点：状态机写生命周期字段，TaskRunner 写 module/phase，
+   * 两边不能互相覆盖（v6 单一 checkpoint）。
+   */
+  function patchCheckpoint(taskId, patch = {}) {
+    const id = sanitizeTaskId(taskId);
+    const prev = readJson(checkpointFile(id), {}) || {};
+    const checkpoint = {
+      ...prev,
+      ...patch,
+      taskId: id,
+      updatedAt: patch.updatedAt || now(),
+    };
+    writeJsonAtomic(checkpointFile(id), checkpoint);
+    return checkpoint;
+  }
+
   function loadCheckpoint(taskId) {
     return readJson(checkpointFile(taskId), null);
   }
@@ -267,6 +284,25 @@ export function createTaskStore(opts = {}) {
     return loadCheckpoint(id);
   }
 
+  /**
+   * 放弃一个可恢复任务：写终态 summary（保留 checkpoint/journal 供只读诊断，
+   * 不再出现在恢复卡片里）。
+   */
+  function abandon(taskId, reason = 'user') {
+    const id = sanitizeTaskId(taskId);
+    const cp = loadCheckpoint(id) || {};
+    saveSummary(id, {
+      state: 'cancelled',
+      abandoned: true,
+      reason,
+      runId: cp.runId || null,
+      module: cp.module || null,
+      phase: cp.phase || null,
+    });
+    appendJournal(id, { type: 'abandoned', data: { reason } });
+    return loadSummary(id);
+  }
+
   /** 读取 journal 末尾 N 条（诊断用；损坏行跳过） */
   function readJournal(taskId, limit = 200) {
     const file = journalFile(taskId);
@@ -324,6 +360,7 @@ export function createTaskStore(opts = {}) {
     createTask,
     appendJournal,
     saveCheckpoint,
+    patchCheckpoint,
     loadCheckpoint,
     saveSummary,
     loadSummary,
@@ -331,6 +368,7 @@ export function createTaskStore(opts = {}) {
     listTasks,
     scan,
     markInterrupted,
+    abandon,
     readJournal,
     prune,
   };

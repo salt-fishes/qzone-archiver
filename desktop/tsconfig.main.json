@@ -16,6 +16,7 @@
     "src/main/**/*.js",
     "src/preload/*.mjs",
     "src/shared/*.mjs",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "types/electron.d.ts"
   ]
 }

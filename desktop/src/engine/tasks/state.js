@@ -26,7 +26,13 @@
   window.__engineExportState = {
     running: false,
     paused: false,
+    // v6：暂停命令已收到、但还没到达检查点（主进程保持 pausing，不谎报 paused）
+    pausing: false,
+    pauseNotified: false,
+    // 到达第一个暂停检查点时回调（orchestrator 用它发 state=paused）
+    onPaused: null,
     cancelled: false,
+    taskId: null,
     pauseToken: null, // 兼容保留（pauseWaiters 为主）
     pauseWaiters: [], // 暂停时挂起的所有等待者（并发检查点会同时挂起，须全部唤醒）
     currentModule: null,
@@ -50,9 +56,18 @@
       throw cancelledError();
     }
     if (s.paused) {
+      // v6：只有真正到达检查点才通知主进程 paused（此前 pause() 立即回 ack，
+      // UI 显示已暂停但引擎还在跑在途请求）。
+      if (!s.pauseNotified) {
+        s.pauseNotified = true;
+        try {
+          if (typeof s.onPaused === 'function') s.onPaused();
+        } catch (_) { /* 通知失败不阻断暂停 */ }
+      }
       await new Promise((resolve) => {
         s.pauseWaiters.push(resolve);
       });
+      s.pauseNotified = false;
       // v5.5 M0：唤醒后必须重查取消——暂停中取消由 cancel() 唤醒等待者，
       // 此处不抛错的话流程会从暂停点继续跑（等于取消失效）
       if (s.cancelled) {

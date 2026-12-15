@@ -58,9 +58,25 @@ const MEDIA_EXT = new Set([
 /** 是否多媒体文件（按后缀判定；无后缀视为非媒体） */
 function isMediaFile(name) {
   const n = String(name || '');
+  // 引擎对部分 CDN 图片使用 `<hash>.image/jpeg` 这类 MIME 命名（斜杠不是扩展名），
+  // 需要单独识别，否则图片会被当成非媒体，下载中心明细也会少一大半。
+  if (/\.(image|video|audio)\/[a-z0-9.+-]+$/i.test(n)) return true;
   const dot = n.lastIndexOf('.');
   if (dot < 0 || dot === n.length - 1) return false;
   return MEDIA_EXT.has(n.slice(dot + 1).toLowerCase());
+}
+
+/**
+ * 下载文件名清洗：`<hash>.image/jpeg` 直接 path.join 会创建 `<hash>.image` 子目录、
+ * 落盘文件没有扩展名（归档查看器无法按图片加载）。转成 `<hash>.jpeg`，
+ * 并去掉任何路径分隔符，只保留纯文件名（目录由 task.dir 负责）。
+ */
+function sanitizeDownloadName(raw) {
+  let name = String(raw || 'file');
+  const mime = /^(.*)\.(image|video|audio)\/([a-z0-9.+-]+)$/i.exec(name);
+  if (mime) name = `${mime[1]}.${mime[3].replace(/\+.*$/, '')}`;
+  name = path.basename(name.replace(/\\/g, '/'));
+  return name || 'file';
 }
 
 let queue = [];
@@ -73,6 +89,10 @@ const STANDALONE_PAUSE = '__standalone__'; // 无活跃备份时的独立暂停�
 let pausedTaskId = null;
 // v5.5 M1：任务级暂停集合——新任务启动时暂停旧任务；当前任务完成后 FIFO 恢复旧任务。
 const pausedTaskIds = new Set();
+/** v6：下载页「暂停全部」——与单任务暂停正交；旧数据（legacy）不参与 */
+let allPaused = false;
+/** v6：任务级汇总采样（速度/ETA） */
+const summarySamples = new Map();
 
 /** 当前暂停位应绑定的任务标识：活跃备份 taskId，无则独立暂停哨兵 */
 function pauseKey() {
@@ -85,6 +105,7 @@ function taskKeyOf(record) {
 
 /** 某任务是否处于暂停（当前任务位 + 旧任务集合） */
 function isTaskPaused(taskId) {
+  if (allPaused) return true;
   const key = taskId || STANDALONE_PAUSE;
   return pausedTaskIds.has(key) || (!!pausedTaskId && pausedTaskId === key);
 }
@@ -143,7 +164,34 @@ function pushSummary(force) {
   sendToUi(PushChannels.downloadStateChanged, {
     state: 'summary',
     summary: { ...counts, total: queue.length },
+    // v6：下载中心按任务卡片渲染；500ms 节流，避免渲染层自己从 1 万条记录聚合
+    groups: downloadManager.getTaskGroups(),
+    allPaused,
   });
+}
+
+/** v6：下载失败原因归类（下载中心按原因分组，而不是展示原始 HTTP 文本） */
+function errorReason(error) {
+  const msg = String(error || '');
+  if (/磁盘|ENOSPC|空间不足|EACCES|EPERM/i.test(msg)) return 'disk';
+  if (/403|404|过期|expired|失效|拒绝访问/i.test(msg)) return 'expired';
+  if (/超时|timeout|aborted|中止|空闲/i.test(msg)) return 'timeout';
+  if (/网络|ECONN|ENOTFOUND|EAI_AGAIN|socket|fetch|连接/i.test(msg)) return 'network';
+  return 'other';
+}
+
+/** v6：任务级速度/ETA 采样（key 为 taskId 或 __all__） */
+function speedSample(key, doneBytes, totalBytes) {
+  const now = Date.now();
+  const prev = summarySamples.get(key);
+  let speed = 0;
+  if (prev && now > prev.at && doneBytes >= prev.doneBytes) {
+    speed = Math.round(((doneBytes - prev.doneBytes) * 1000) / (now - prev.at));
+  }
+  if (!prev || now - prev.at >= 1000) summarySamples.set(key, { at: now, doneBytes });
+  const remaining = Math.max(0, totalBytes - doneBytes);
+  const etaSec = speed > 0 ? Math.ceil(remaining / speed) : null;
+  return { speed, etaSec };
 }
 
 function persist() {
@@ -207,7 +255,7 @@ function toHttps(url) {
 function resolveTarget(task) {
   // task.dir 为 Filer 相对路径（如 'Messages/images'）
   const dir = String(task.dir || '').replace(/^\/+/, '');
-  const name = task.name || 'file';
+  const name = sanitizeDownloadName(task.name);
   return path.join(task.targetDir || '', dir, name);
 }
 
@@ -217,14 +265,19 @@ function isBig(record) {
 
 export const downloadManager = {
   load() {
-    const { queue: saved } = stateStore.loadDownloads();
-    queue = Array.isArray(saved) ? saved : [];
-    // 重启后：残留 running/pending 统一回 pending，断点续传；
-    // 按真实后缀重算媒体标志（v4.7：旧记录沿用目录口径会把非媒体算进来）
+    const saved = stateStore.loadDownloads();
+    queue = Array.isArray(saved?.queue) ? saved.queue : [];
+    // v6：旧 downloads.json 没有 schemaVersion → 全部标记 legacy，只读展示，不自动续传。
+    const legacyFile = !saved?.schemaVersion || Number(saved.schemaVersion) < 2;
     for (const q of queue) {
       if (q.state === 'running') q.state = 'pending';
       q.media = isMediaFile(q.name);
       if (!Number.isFinite(q.retries)) q.retries = 0;
+      if (q.legacy === undefined) q.legacy = legacyFile;
+    }
+    // 新格式且存在非 legacy 的未完成项 → 启动即续传（修复“下次启动继续”假承诺）
+    if (!legacyFile && queue.some((q) => !q.legacy && q.state === 'pending')) {
+      this.pump();
     }
   },
 
@@ -259,8 +312,8 @@ export const downloadManager = {
     while (true) {
       const big = bigRunning < BIG_CONCURRENCY;
       const reg = running < thread;
-      // 大文件占专用槽位，常规任务占常规槽位；跳过被暂停任务（旧任务/当前任务）
-      const eligible = (q) => q.state === 'pending' && !isTaskPaused(q.taskId);
+      // 大文件占专用槽位，常规任务占常规槽位；跳过被暂停任务（旧任务/当前任务）与 legacy 旧数据
+      const eligible = (q) => q.state === 'pending' && !q.legacy && !isTaskPaused(q.taskId);
       const candidate =
         (big && queue.find((q) => eligible(q) && isBig(q))) ||
         (reg && queue.find((q) => eligible(q) && !isBig(q)));
@@ -275,7 +328,15 @@ export const downloadManager = {
       else running += 1;
       dispatched += 1;
       persistSoon(); // v5.5 M0：派发高频路径合并写盘
-      sendToUi(PushChannels.downloadStateChanged, { taskId: candidate.id, ownerTaskId: candidate.taskId || null, state: 'running', module: candidate.module, media: candidate.media });
+      sendToUi(PushChannels.downloadStateChanged, {
+        taskId: candidate.id,
+        ownerTaskId: candidate.taskId || null,
+        state: 'running',
+        module: candidate.module,
+        media: candidate.media,
+        url: candidate.url,
+        name: candidate.name,
+      });
       pushSummary();
       this._run(candidate)
         .catch((e) => {
@@ -284,7 +345,15 @@ export const downloadManager = {
             candidate.pauseInterrupted = false;
             candidate.cancelRequested = false;
             candidate.state = 'pending';
-            sendToUi(PushChannels.downloadStateChanged, { taskId: candidate.id, ownerTaskId: candidate.taskId || null, state: 'pending', module: candidate.module, media: candidate.media });
+            sendToUi(PushChannels.downloadStateChanged, {
+              taskId: candidate.id,
+              ownerTaskId: candidate.taskId || null,
+              state: 'pending',
+              module: candidate.module,
+              media: candidate.media,
+              url: candidate.url,
+              name: candidate.name,
+            });
           } else {
             candidate.state = 'failed';
             candidate.error = e.message;
@@ -293,7 +362,15 @@ export const downloadManager = {
               'error',
               `媒体下载最终放弃（已重试 ${MAX_RETRY} 次）：${candidate.url}（${e.message}）→ ${resolveTarget(candidate)}`
             );
-            sendToUi(PushChannels.downloadItemFailed, { taskId: candidate.id, ownerTaskId: candidate.taskId || null, url: candidate.url, error: e.message, module: candidate.module, media: candidate.media });
+            sendToUi(PushChannels.downloadItemFailed, {
+              taskId: candidate.id,
+              ownerTaskId: candidate.taskId || null,
+              url: candidate.url,
+              name: candidate.name,
+              error: e.message,
+              module: candidate.module,
+              media: candidate.media,
+            });
           }
           persist();
         })
@@ -386,22 +463,31 @@ export const downloadManager = {
   },
 
   async enqueue(task) {
-    const active = getActiveTaskContext();
+    // v6：任务收尾/取消后 dropContext，引擎尾部入队仍应能落到原 task.targetDir
+    const active = getActiveTaskContext() || {};
+    // 旧任务/迟到引擎入队不得混入当前任务
+    if (task.taskId && active.taskId && task.taskId !== active.taskId) {
+      throw new Error(`TASK_MISMATCH：下载归属 ${task.taskId}，当前任务 ${active.taskId}`);
+    }
     const record = {
       id: task.id || `dl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       url: toHttps(task.url),
-      name: task.name,
+      name: sanitizeDownloadName(task.name),
       dir: task.dir,
       module: task.module,
       targetDir: active.targetDir || task.targetDir || null,
       // v5.0：归属任务（新备份启动时据此清理历史任务的已完成/失败记录）
-      taskId: active.taskId || null,
+      taskId: active.taskId || task.taskId || null,
+      // v6：下载中心按任务卡展示时的人话标签
+      taskLabel: active.label || task.taskLabel || '',
       state: 'pending',
       createdAt: Date.now(),
       totalBytes: task.totalBytes || 0,
       retries: 0,
       // 媒体标志（v4.7）：按真实文件后缀判定，只有多媒体文件进下载列表
-      media: isMediaFile(task.name),
+      media: isMediaFile(sanitizeDownloadName(task.name)),
+      // v6：新格式记录；旧 downloads.json 加载的记录会标 legacy=true 只读
+      legacy: false,
     };
     if (!record.targetDir) {
       throw new Error('备份目标目录未设置');
@@ -414,7 +500,15 @@ export const downloadManager = {
     queue.push(record);
     if (record.taskId) drainedTasks.delete(record.taskId);
     persistSoon(); // v5.5 M0：入队高频路径合并写盘（派发/进度仍即时可见，落盘合并 500ms）
-    sendToUi(PushChannels.downloadStateChanged, { taskId: record.id, ownerTaskId: record.taskId || null, state: 'pending', module: record.module, media: record.media });
+    sendToUi(PushChannels.downloadStateChanged, {
+      taskId: record.id,
+      ownerTaskId: record.taskId || null,
+      state: 'pending',
+      module: record.module,
+      media: record.media,
+      url: record.url,
+      name: record.name,
+    });
     pushSummary();
     this.pump();
     return record.id;
@@ -445,7 +539,14 @@ export const downloadManager = {
           `媒体下载重试 ${attempt}/${MAX_RETRY}：${record.url}（${e && e.message}），${delay}ms 后重试`
         );
         sendToUi(PushChannels.downloadStateChanged, {
-          taskId: record.id, ownerTaskId: record.taskId || null, state: 'pending', module: record.module, media: record.media, retry: attempt,
+          taskId: record.id,
+          ownerTaskId: record.taskId || null,
+          state: 'pending',
+          module: record.module,
+          media: record.media,
+          url: record.url,
+          name: record.name,
+          retry: attempt,
         });
         // v5.5 M0：退避 sleep 可被 pause()/cancel() 立即唤醒（record._wakeSleep）
         await interruptibleSleep(record, delay);
@@ -470,7 +571,16 @@ export const downloadManager = {
       record.doneAt = Date.now();
       record.skipped = true;
       persist();
-      sendToUi(PushChannels.downloadStateChanged, { taskId: record.id, ownerTaskId: record.taskId || null, state: 'done', module: record.module, media: record.media, skipped: true });
+      sendToUi(PushChannels.downloadStateChanged, {
+        taskId: record.id,
+        ownerTaskId: record.taskId || null,
+        state: 'done',
+        module: record.module,
+        media: record.media,
+        url: record.url,
+        name: record.name,
+        skipped: true,
+      });
       return;
     }
 
@@ -572,50 +682,260 @@ export const downloadManager = {
     record.retries = record.retries || 0;
     persist();
     sendToUi(PushChannels.downloadProgress, { taskId: record.id, ownerTaskId: record.taskId || null, done: total, total, currentUrl: record.url, media: record.media, module: record.module });
-    sendToUi(PushChannels.downloadStateChanged, { taskId: record.id, ownerTaskId: record.taskId || null, state: 'done', module: record.module, media: record.media });
+    sendToUi(PushChannels.downloadStateChanged, {
+      taskId: record.id,
+      ownerTaskId: record.taskId || null,
+      state: 'done',
+      module: record.module,
+      media: record.media,
+      url: record.url,
+      name: record.name,
+    });
   },
 
   getState() {
     const done = queue.filter((q) => q.state === 'done');
     const failed = queue.filter((q) => q.state === 'failed');
     const inProgress = queue.filter((q) => q.state === 'running' || q.state === 'pending');
-    return { queue, done, failed, inProgress, pausedTasks: [...pausedTaskIds] };
+    return {
+      queue,
+      done,
+      failed,
+      inProgress,
+      groups: this.getTaskGroups(),
+      pausedTasks: [...pausedTaskIds],
+      allPaused,
+    };
   },
 
   /** v5.5 M1：按任务统计下载数量（完成页/下载中心用） */
   getTaskCounts(taskId) {
-    const counts = { pending: 0, running: 0, done: 0, failed: 0, total: 0 };
+    const { pending, running, done, failed, total } = this.getTaskSummary(taskId);
+    return { pending, running, done, failed, total };
+  },
+
+  /**
+   * v6：任务级下载汇总（数量 + 字节 + 速度/ETA + 档案就绪）。
+   * archiveReady = 没有 pending/running；failed 单独计数，由 UI 决定“就绪（N 项失败）”。
+   */
+  getTaskSummary(taskId) {
+    let pending = 0;
+    let running = 0;
+    let done = 0;
+    let failed = 0;
+    let total = 0;
+    let legacy = 0;
+    let totalBytes = 0;
+    let doneBytes = 0;
     for (const q of queue) {
       if (taskId && q.taskId !== taskId) continue;
-      counts.total += 1;
-      if (counts[q.state] !== undefined) counts[q.state] += 1;
+      total += 1;
+      if (q.legacy) legacy += 1;
+      if (q.state === 'pending') pending += 1;
+      else if (q.state === 'running') running += 1;
+      else if (q.state === 'done') done += 1;
+      else if (q.state === 'failed') failed += 1;
+      const size = Number(q.totalBytes) || 0;
+      const received = Number(q.receivedBytes) || 0;
+      if (q.state === 'done') {
+        totalBytes += size || received;
+        doneBytes += size || received;
+      } else {
+        totalBytes += size;
+        doneBytes += received;
+      }
     }
-    return counts;
+    const { speed, etaSec } = speedSample(taskId || '__all__', doneBytes, totalBytes);
+    return {
+      pending,
+      running,
+      done,
+      failed,
+      total,
+      legacy,
+      totalBytes,
+      doneBytes,
+      speed,
+      etaSec,
+      archiveReady: pending === 0 && running === 0,
+    };
+  },
+
+  /**
+   * v6：下载中心的任务级分组（一次遍历聚合，避免渲染层按 1 万条记录自己算）。
+   * 当前任务置顶；其余按「有进行中 → 最近活动」排序。
+   */
+  getTaskGroups() {
+    const activeId = getActiveTaskContext()?.taskId || null;
+    const map = new Map();
+    for (const q of queue) {
+      const key = q.taskId || '__unassigned__';
+      let g = map.get(key);
+      if (!g) {
+        g = {
+          taskId: q.taskId || null,
+          // 旧记录没有 taskLabel：用目标目录名兜底，避免直接展示 task-xxxx 这类内部 ID
+          label: q.taskLabel || (q.targetDir ? path.basename(q.targetDir) : '') || q.taskId || '未归属任务',
+          targetDir: q.targetDir || null,
+          pending: 0,
+          running: 0,
+          done: 0,
+          failed: 0,
+          total: 0,
+          legacyCount: 0,
+          legacyOnly: true,
+          totalBytes: 0,
+          doneBytes: 0,
+          firstAt: q.createdAt || 0,
+          lastAt: q.createdAt || 0,
+          modules: new Map(),
+          failures: new Map(),
+        };
+        map.set(key, g);
+      }
+      if (!g.targetDir && q.targetDir) g.targetDir = q.targetDir;
+      if (q.taskLabel && (!g.label || g.label === q.taskId)) g.label = q.taskLabel;
+      g.total += 1;
+      if (q.legacy) g.legacyCount += 1;
+      else g.legacyOnly = false;
+      if (q.createdAt) {
+        if (!g.firstAt || q.createdAt < g.firstAt) g.firstAt = q.createdAt;
+        if (q.createdAt > g.lastAt) g.lastAt = q.createdAt;
+      }
+      if (q.state === 'pending') g.pending += 1;
+      else if (q.state === 'running') g.running += 1;
+      else if (q.state === 'done') g.done += 1;
+      else if (q.state === 'failed') g.failed += 1;
+      const size = Number(q.totalBytes) || 0;
+      const received = Number(q.receivedBytes) || 0;
+      if (q.state === 'done') {
+        g.totalBytes += size || received;
+        g.doneBytes += size || received;
+      } else {
+        g.totalBytes += size;
+        g.doneBytes += received;
+      }
+
+      const modKey = q.module || '未分类';
+      let m = g.modules.get(modKey);
+      if (!m) {
+        m = { module: modKey, pending: 0, running: 0, done: 0, failed: 0, total: 0, totalBytes: 0, doneBytes: 0 };
+        g.modules.set(modKey, m);
+      }
+      m.total += 1;
+      if (q.state === 'pending') m.pending += 1;
+      else if (q.state === 'running') m.running += 1;
+      else if (q.state === 'done') m.done += 1;
+      else if (q.state === 'failed') m.failed += 1;
+      m.totalBytes += q.state === 'done' ? size || received : size;
+      m.doneBytes += q.state === 'done' ? size || received : received;
+
+      if (q.state === 'failed') {
+        const reason = errorReason(q.error);
+        let f = g.failures.get(reason);
+        if (!f) {
+          f = { reason, count: 0, samples: [] };
+          g.failures.set(reason, f);
+        }
+        f.count += 1;
+        if (f.samples.length < 3) {
+          f.samples.push({ name: q.name || '', module: q.module || '', error: q.error || '' });
+        }
+      }
+    }
+
+    const groups = [];
+    for (const [key, g] of map) {
+      const { speed, etaSec } = speedSample(g.taskId || key, g.doneBytes, g.totalBytes);
+      const percent =
+        g.totalBytes > 0
+          ? Math.min(100, Math.round((g.doneBytes / g.totalBytes) * 100))
+          : g.total > 0
+            ? Math.min(100, Math.round(((g.done + g.failed) / g.total) * 100))
+            : 0;
+      groups.push({
+        ...g,
+        modules: [...g.modules.values()].sort((a, b) => b.total - a.total),
+        failures: [...g.failures.values()]
+          .sort((a, b) => b.count - a.count)
+          .map((f) => ({ ...f, samples: f.samples.slice(0, 3) })),
+        speed,
+        etaSec,
+        percent,
+        archiveReady: g.pending === 0 && g.running === 0,
+        paused: isTaskPaused(g.taskId || STANDALONE_PAUSE),
+        active: !!g.taskId && g.taskId === activeId,
+      });
+    }
+    groups.sort((a, b) => {
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      const aLive = a.pending + a.running > 0 ? 1 : 0;
+      const bLive = b.pending + b.running > 0 ? 1 : 0;
+      if (aLive !== bLive) return bLive - aLive;
+      return (b.lastAt || 0) - (a.lastAt || 0);
+    });
+    return groups;
   },
 
   /** 暂停：停止调度 + 中断运行中任务（.part 保留断点，恢复后续传）——用户暂停期望立刻停止工作。
    * P3-2：暂停位绑定当前活跃任务（§5.2），新任务启动后自动失效 */
   async pause() {
-    const key = pauseKey();
+    return this.pauseTask(pauseKey());
+  },
+
+  /** v6：按任务暂停（当前任务与历史任务都可用） */
+  async pauseTask(taskId) {
+    const key = taskId || pauseKey();
     pausedTaskId = key;
     pausedTaskIds.add(key);
+    let affected = 0;
     for (const q of queue) {
+      if (q.legacy) continue;
       if (q.state === 'running' && taskKeyOf(q) === key) {
         q.pauseInterrupted = true;
         q.cancelRequested = true;
         // v5.5 M0：立即中断在途请求 + 唤醒退避 sleep（秒级生效，不再等下一个 data 事件）
         try { q.abortController?.abort(); } catch (_) { /* ignore */ }
         if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        affected += 1;
       }
     }
+    return affected;
   },
 
   /** 恢复：清当前任务暂停位，继续调度 */
   async resume() {
-    const key = pauseKey();
+    return this.resumeTask(pauseKey());
+  },
+
+  /** v6：按任务恢复（当前任务与历史任务都可用） */
+  async resumeTask(taskId) {
+    const key = taskId || pauseKey();
     pausedTaskIds.delete(key);
     if (pausedTaskId === key) pausedTaskId = null;
     this.pump();
+    return queue.filter((q) => !q.legacy && q.taskId === key && q.state === 'pending').length;
+  },
+
+  /**
+   * v6：下载页「暂停全部」——真正覆盖所有任务（旧实现只暂停当前 taskKey，
+   * 任务完成后调用可能一个都没暂停却返回 ok）。
+   */
+  async pauseAll() {
+    allPaused = true;
+    let affected = 0;
+    for (const q of queue) {
+      if (q.legacy) continue;
+      if (q.state === 'running') {
+        q.pauseInterrupted = true;
+        q.cancelRequested = true;
+        try { q.abortController?.abort(); } catch (_) { /* ignore */ }
+        if (typeof q._wakeSleep === 'function') q._wakeSleep();
+        affected += 1;
+      }
+    }
+    logger.info(`[download-manager] 已暂停全部下载（中断在途 ${affected} 项）`);
+    return affected;
   },
 
   /**
@@ -652,11 +972,13 @@ export const downloadManager = {
     return [...pausedTaskIds];
   },
 
-  /** 测试/清理用：解除所有任务暂停 */
+  /** v6：下载页「恢复全部」/测试清理——解除单任务与全局暂停，重新调度 */
   async resumeAll() {
+    allPaused = false;
     pausedTaskIds.clear();
     pausedTaskId = null;
     this.pump();
+    return queue.filter((q) => !q.legacy && q.state === 'pending').length;
   },
 
   /**
@@ -670,7 +992,7 @@ export const downloadManager = {
     let changed = 0;
     for (const q of queue) {
       const owner = q.taskId || STANDALONE_PAUSE;
-      if (owner !== key) continue;
+      if (q.legacy || owner !== key) continue;
       if (q.state === 'pending') {
         q.state = 'failed';
         q.error = '已取消';
@@ -681,6 +1003,8 @@ export const downloadManager = {
           state: 'failed',
           module: q.module,
           media: q.media,
+          url: q.url,
+          name: q.name,
           error: '已取消',
         });
       } else if (q.state === 'running') {
@@ -695,6 +1019,12 @@ export const downloadManager = {
       persist();
       pushSummary();
     }
+    // v6：任务级取消事件让 UI 只清该任务的下载项（旧的全局 cancelled 会误清其他任务）
+    sendToUi(PushChannels.downloadStateChanged, {
+      state: 'task-cancelled',
+      ownerTaskId: key,
+      changed,
+    });
     if (changed) logger.info(`[download-manager] 任务 ${key} 取消：${changed} 条待下载标记为已取消`);
     return changed;
   },
@@ -740,7 +1070,9 @@ export const downloadManager = {
    */
   async retryFailed(taskId) {
     const owner = taskId ? String(taskId) : null;
-    const targets = queue.filter((q) => q.state === 'failed' && (!owner || q.taskId === owner));
+    const targets = queue.filter(
+      (q) => !q.legacy && q.state === 'failed' && (!owner || q.taskId === owner)
+    );
     if (!targets.length) return 0;
     for (const q of targets) {
       q.state = 'pending';
@@ -756,6 +1088,8 @@ export const downloadManager = {
         state: 'pending',
         module: q.module,
         media: q.media,
+        url: q.url,
+        name: q.name,
         retry: 0,
         // 清空渲染层残留的失败原因（合并更新不会自动删除旧字段）
         error: null,

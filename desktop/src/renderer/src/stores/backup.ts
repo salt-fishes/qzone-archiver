@@ -24,6 +24,7 @@ export type TaskState =
 export type BackupModuleError = { module: string; message?: string };
 
 export type BackupResult = {
+  taskId?: string | null;
   completedAt?: number;
   targetDir?: string;
   name?: string;
@@ -35,7 +36,14 @@ export type BackupResult = {
   /** 采集目标（v4.6：他人模式档案展示；缺省/旧记录 = 本人） */
   target?: { uin: string; nickname?: string };
   /** v5.5 M1：完成时仍在后台下载的媒体计数（完成页提示；下载中心有完整队列） */
-  downloads?: DownloadSummary;
+  downloads?: DownloadSummary & {
+    totalBytes?: number;
+    doneBytes?: number;
+    archiveReady?: boolean;
+  };
+  /** v6：采集完成 ≠ 档案就绪（媒体全部落盘/失败已处理） */
+  archiveReady?: boolean;
+  archiveReadyAt?: number | null;
 };
 
 export type DownloadItem = {
@@ -45,6 +53,8 @@ export type DownloadItem = {
   received?: number; total?: number; percent?: number; skipped?: boolean; media?: boolean;
   /** v4.7：已重试次数（主进程重试中回置 pending 时携带） */
   retry?: number;
+  /** v6：旧 downloads.json 记录，只读展示，不参与续传/重试 */
+  legacy?: boolean;
 };
 
 /** v4.7：下载队列汇总（主进程 download:state-changed state=summary 推送） */
@@ -63,6 +73,27 @@ export type FinalizeState = {
   total: number;
 };
 
+/** 内部状态 → 产品阶段（主进程 v6 会直接带 phase；旧推送兜底） */
+function phaseFromState(state?: string): TaskPhase {
+  switch (state) {
+    case 'preparing':
+    case 'running':
+    case 'paused':
+    case 'finalizing':
+    case 'completed':
+    case 'cancelled':
+    case 'failed':
+      return state;
+    case 'pausing':
+    case 'stalled':
+      return 'running';
+    case 'resuming':
+      return 'paused';
+    default:
+      return 'idle';
+  }
+}
+
 export const DL_STATES: { key: string; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'pending', label: '排队' },
@@ -77,6 +108,14 @@ export const useBackupStore = defineStore('backup', () => {
   /* -------- 运行状态 -------- */
 
   const taskState = ref<TaskState>('idle');
+  /** v6：产品级任务快照（唯一读模型）；taskState 保留给旧组件过渡 */
+  const snapshot = ref<TaskSnapshot | null>(null);
+  /** v6：应用重启后可继续/放弃的任务 */
+  const recoverable = ref<RecoverableTask[]>([]);
+  /** v6：旧版本 state/checkpoints（只读展示，不提供恢复） */
+  const legacyCheckpoints = ref<
+    { taskId?: string; state?: string; module?: string; startedAt?: number }[]
+  >([]);
   /** v5.5 M1：当前（最近一次）备份任务 id——下载中心据此区分「本次任务 / 历史任务」 */
   const currentTaskId = ref('');
   /** v5.5 M1：活跃态包含暂停中/恢复中/收尾中/停滞——界面不得在 ack 窗口内跳回向导 */
@@ -86,6 +125,12 @@ export const useBackupStore = defineStore('backup', () => {
     )
   );
   const paused = computed(() => taskState.value === 'paused');
+  /** v6：产品阶段/标志——新组件优先读这两个 */
+  const phase = computed<TaskPhase>(() => snapshot.value?.phase || (taskState.value as TaskPhase));
+  const flags = computed<TaskFlags>(() => snapshot.value?.flags || {});
+  const pausing = computed(() => !!flags.value.pausing);
+  const resuming = computed(() => !!flags.value.resuming);
+  const cancelling = computed(() => !!flags.value.cancelling);
   /**
    * v5.5 M0：paused 原因（主进程 backup:state-changed 携带）——
    * user=手动暂停；engine_lost=引擎窗口丢失；auth_lost=登录态失效；rate_limited=限流保护。
@@ -188,7 +233,10 @@ export const useBackupStore = defineStore('backup', () => {
   let tickStart = 0;  // 当前运行段起点时间戳
   let tickTimer: number | undefined;
   function tickStop() {
-    window.clearInterval(tickTimer);
+    // SSR/测试环境（auth.render/typewriter）没有 window 定时器，直接跳过
+    if (tickTimer != null && typeof window !== 'undefined' && typeof window.clearInterval === 'function') {
+      window.clearInterval(tickTimer);
+    }
     tickTimer = undefined;
     if (tickStart) {
       tickBase += Math.floor((Date.now() - tickStart) / 1000);
@@ -196,6 +244,7 @@ export const useBackupStore = defineStore('backup', () => {
     }
   }
   function tickStartRun() {
+    if (typeof window === 'undefined' || typeof window.setInterval !== 'function') return;
     tickStart = Date.now();
     tickTimer = window.setInterval(() => {
       elapsedSec.value = tickBase + Math.floor((Date.now() - tickStart) / 1000);
@@ -262,6 +311,8 @@ export const useBackupStore = defineStore('backup', () => {
   const downloadTask = ref('all');
   /** v4.7：队列汇总（排队/下载中/完成/失败 + 总数），用于「下载中 x / 共 y」 */
   const downloadSummary = ref<DownloadSummary | null>(null);
+  /** v6：任务级下载分组（下载中心卡片） */
+  const downloadGroups = ref<DownloadTaskGroup[]>([]);
 
   /** 取消备份后置位：中断任务的失败事件不再重建列表（否则取消后残留失败条目） */
   let ignoreAfterCancel = false;
@@ -350,8 +401,27 @@ export const useBackupStore = defineStore('backup', () => {
    * 主进程在进度/状态事件中回传 module；这里只做展示拼接，未知模块回退文件名。
    */
   function downloadLabel(d: DownloadItem) {
-    const file = d.name || downloadName(d.url);
+    const raw = d.name || downloadName(d.url);
+    // 引擎部分 CDN 图片名为 `<hash>.image/jpeg`：展示时还原成 `<hash>.jpeg`
+    const file = raw.replace(/^(.*)\.(image|video|audio)\/([a-z0-9.+-]+)$/i, '$1.$3');
     const mod = d.module ? MODULE_META[d.module]?.label || d.module : '';
+    // QQ 相册/视频 CDN 的文件名多为哈希或 psc 路径，直接展示没有意义；
+    // 用「模块 + 媒体类型」代替，可读文件名才保留原名。
+    const hashLike =
+      !file ||
+      /^[a-f0-9]{16,}$/i.test(file) ||
+      /^\d{6,}$/.test(file) ||
+      file.length > 48 ||
+      /^ps[cdb][-_]/i.test(file);
+    if (hashLike) {
+      const ext = (file.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+      const kind = /^(mp4|m4v|mov|avi|mkv|flv|wmv|webm|ts|3gp|mpg|mpeg|rmvb)$/.test(ext)
+        ? '视频'
+        : /^(jpg|jpeg|png|gif|webp|bmp|heic|heif|avif|tif|tiff|svg)$/.test(ext)
+          ? '图片'
+          : '媒体';
+      return mod ? `${mod}${kind}` : kind;
+    }
     return mod ? `${file}（${mod}）` : file;
   }
 
@@ -359,6 +429,9 @@ export const useBackupStore = defineStore('backup', () => {
     const prev = downloads.value[item.id];
     const merged: DownloadItem = { ...(prev || {}), ...item };
     if (item.module && !prev?.module) merged.module = item.module;
+    // v6：完成/失败事件可能不带 url/name，不能用空串覆盖已有值
+    if (!item.url && prev?.url) merged.url = prev.url;
+    if (!item.name && prev?.name) merged.name = prev.name;
     // 节流合并：立即记录到待刷表，200ms 内统一提交
     pendingDownloadPatch.set(item.id, merged);
     if (!downloadFlushTimer) {
@@ -387,6 +460,34 @@ export const useBackupStore = defineStore('backup', () => {
     return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
   }
 
+  /** v6：拉取任务级下载分组（下载中心初始化/操作后刷新） */
+  async function loadDownloadState() {
+    try {
+      const st = await window.api.download.getState();
+      downloadGroups.value = Array.isArray(st?.groups) ? st.groups : [];
+    } catch (e) {
+      console.warn('读取下载分组失败', e);
+    }
+  }
+
+  async function pauseDownloadTask(taskId: string) {
+    const r = await window.api.download.pauseTask(taskId);
+    await loadDownloadState();
+    return r;
+  }
+
+  async function resumeDownloadTask(taskId: string) {
+    const r = await window.api.download.resumeTask(taskId);
+    await loadDownloadState();
+    return r;
+  }
+
+  async function retryFailedDownloads(taskId?: string) {
+    const r = await window.api.download.retryFailed(taskId);
+    await loadDownloadState();
+    return r;
+  }
+
   function clearDoneDownloads() {
     // 同步清除主进程持久化队列（否则重启后残留）
     window.api.download
@@ -402,9 +503,112 @@ export const useBackupStore = defineStore('backup', () => {
     pushLog('info', '已清除完成/失败的下载记录');
   }
 
+  /* -------- 任务快照（v6） -------- */
+
+  /**
+   * 能力位兜底：状态事件只带 phase/flags 时，渲染层用同一规则推导按钮可用性；
+   * 主进程已给出 can* 时以其为准（保持单一事实源）。
+   */
+  function deriveCapabilities(
+    phase: TaskPhase,
+    flags: TaskFlags,
+    pausedReason: string | null,
+    source?: Pick<TaskSnapshot, 'canPause' | 'canResume' | 'canCancel'>
+  ) {
+    const cancelling = !!flags.cancelling;
+    const resumable =
+      pausedReason == null || pausedReason === 'user' || pausedReason === 'rate_limited';
+    const derived = {
+      canPause: phase === 'running' && !flags.pausing && !cancelling,
+      canResume: phase === 'paused' && resumable && !flags.resuming && !cancelling,
+      canCancel:
+        ['preparing', 'running', 'paused', 'finalizing'].includes(phase) && !cancelling,
+    };
+    return {
+      canPause: source?.canPause ?? derived.canPause,
+      canResume: source?.canResume ?? derived.canResume,
+      canCancel: source?.canCancel ?? derived.canCancel,
+    };
+  }
+
+  /** 应用主进程快照：状态/标志/结果全部以它为准，旧字段只做过渡 */
+  function applySnapshot(s: TaskSnapshot | null | undefined) {
+    if (!s) return;
+    // 兼容旧主进程快照（只有 state，没有 phase/flags）
+    const legacyState = (s as unknown as { state?: string }).state;
+    const phase = (s.phase || phaseFromState(legacyState)) as TaskPhase;
+    const flags: TaskFlags = {
+      ...(s.flags || {}),
+      stalled: s.flags?.stalled ?? legacyState === 'stalled',
+      pausing: s.flags?.pausing ?? legacyState === 'pausing',
+      resuming: s.flags?.resuming ?? legacyState === 'resuming',
+    };
+    snapshot.value = {
+      ...s,
+      phase,
+      flags,
+      pausedReason: phase === 'paused' ? s.pausedReason || 'user' : null,
+      // 老主进程快照可能没有能力位：按阶段/标志兜底，避免恢复按钮凭空消失
+      ...deriveCapabilities(phase, flags, phase === 'paused' ? s.pausedReason || 'user' : null, s),
+    };
+    if (s.taskId) currentTaskId.value = s.taskId;
+    if (phase) taskState.value = phase as TaskState;
+    pausedReason.value = phase === 'paused' ? s.pausedReason || 'user' : null;
+    stalled.value = !!flags.stalled;
+    if (Array.isArray(s.modules) && s.modules.length) activeModules.value = [...s.modules];
+  }
+
+  /** 拉取完整任务状态 + 可恢复任务（启动/重载/恢复后） */
+  async function loadTaskState() {
+    try {
+      const st = await window.api.task.getState();
+      if (st?.snapshot) applySnapshot(st.snapshot);
+      else if (st?.task) applySnapshot(st.task as unknown as TaskSnapshot);
+      recoverable.value = Array.isArray(st?.recoverable) ? st.recoverable : [];
+      legacyCheckpoints.value = Array.isArray(st?.legacyCheckpoints) ? st.legacyCheckpoints : [];
+      if (st?.runtime) {
+        stalled.value = !!st.runtime.stalled;
+        stalledInfo.value = st.runtime.stalled
+          ? {
+              silentMs: st.runtime.msSinceHeartbeat || 0,
+              lastModule: st.runtime.lastHeartbeat?.module || '',
+              lastPhase: st.runtime.lastHeartbeat?.phase || '',
+            }
+          : null;
+      }
+    } catch (e) {
+      console.warn('读取任务快照失败', e);
+    }
+  }
+
+  /** v6：继续一个未完成任务（应用重启后的恢复卡片） */
+  async function resumeTask(taskId: string) {
+    const r = await window.api.task.resume(taskId);
+    if (!r?.ok) {
+      pushLog('warn', `恢复任务失败：${r?.error || '未知原因'}`);
+      return false;
+    }
+    pushLog('info', '已继续上次未完成的任务');
+    recoverable.value = recoverable.value.filter((t) => t.taskId !== taskId);
+    await loadTaskState();
+    return true;
+  }
+
+  /** v6：放弃一个未完成任务（保留文件，只标记结束） */
+  async function abandonTask(taskId: string) {
+    const r = await window.api.task.abandon(taskId);
+    if (!r?.ok) {
+      pushLog('warn', `放弃任务失败：${r?.error || '未知原因'}`);
+      return false;
+    }
+    recoverable.value = recoverable.value.filter((t) => t.taskId !== taskId);
+    await loadTaskState();
+    return true;
+  }
+
   /* -------- 备份控制 -------- */
 
-  async function startBackup(targetUin?: string) {
+  async function startBackup(targetUin?: string, targetNickname?: string) {
     const modules = cfg.selectedModules;
     if (!cfg.targetDir) {
       pushLog('warn', '请先选择备份目标目录');
@@ -412,6 +616,7 @@ export const useBackupStore = defineStore('backup', () => {
     }
     // P3-1：不再乐观置位 busy——状态由主进程 backup:state-changed 派生
     progress.value = { module: modules[0] || '', phase: '启动', percent: 0 };
+    snapshot.value = null;
     doneModules.value = [];
     activeModules.value = []; // 新任务清单以主进程推送为准（prepare 推送立即携带所选模块）
     moduleOverall.value = 0;
@@ -430,11 +635,21 @@ export const useBackupStore = defineStore('backup', () => {
     pushLog('info', `开始备份：${targetLabel} · ${modules.map((m) => MODULE_META[m]?.label || m).join('、')} → ${cfg.targetDir}`);
     try {
       // v4.6：targetUin 为可选他人模式参数，缺省 undefined 时引擎行为与旧版一致
-      const r = await window.api.backup.start({ taskId, modules, targetDir: cfg.targetDir, config: cfg.buildEngineConfig(), targetUin });
+      const r = await window.api.backup.start({
+        taskId,
+        modules,
+        targetDir: cfg.targetDir,
+        config: cfg.buildEngineConfig(),
+        targetUin,
+        targetNickname: targetNickname || '',
+        targetLabel: targetUin ? `QQ ${targetUin}` : '我的空间',
+      });
       if (!r.ok) {
         pushLog('error', `启动失败：${r.error}`);
         return false;
       }
+      // 拉一次完整快照，补齐 label/target/下载汇总（state-changed 是轻量增量）
+      await loadTaskState();
       return true;
     } catch (e: any) {
       console.error('startBackup 异常', e);
@@ -446,9 +661,12 @@ export const useBackupStore = defineStore('backup', () => {
   async function pause() {
     // P3-1：状态机 guard 在主进程侧，非法转移直接返回拒绝；不再乐观置位
     try {
-      const r = await window.api.backup.pause();
-      if (r?.ok) pushLog('info', '已暂停');
-      else pushLog('warn', `暂停被拒绝：${r?.error || '未知原因'}`);
+      const r = await window.api.backup.pause(currentTaskId.value || undefined);
+      if (r?.ok) {
+        pushLog('info', r.pausing ? '暂停中：等待当前请求结束' : '已暂停');
+      } else {
+        pushLog('warn', `暂停被拒绝：${r?.error || '未知原因'}`);
+      }
     } catch (e: any) {
       console.error('暂停请求失败', e);
       pushLog('error', `暂停失败：${e?.message || e}`);
@@ -456,8 +674,8 @@ export const useBackupStore = defineStore('backup', () => {
   }
   async function resume() {
     try {
-      const r = await window.api.backup.resume();
-      if (r?.ok) pushLog('info', '已恢复');
+      const r = await window.api.backup.resume(currentTaskId.value || undefined);
+      if (r?.ok) pushLog('info', r.resuming ? '恢复中…' : '已恢复');
       else pushLog('warn', `恢复被拒绝：${r?.error || '未知原因'}`);
     } catch (e: any) {
       console.error('恢复请求失败', e);
@@ -466,7 +684,13 @@ export const useBackupStore = defineStore('backup', () => {
   }
   async function cancel() {
     try {
-      const r = await window.api.backup.cancel();
+      if (snapshot.value) {
+        snapshot.value = {
+          ...snapshot.value,
+          flags: { ...(snapshot.value.flags || {}), cancelling: true },
+        };
+      }
+      const r = await window.api.backup.cancel(currentTaskId.value || undefined);
       if (r?.ok) pushLog('info', '已取消');
       else pushLog('warn', `取消被拒绝：${r?.error || '未知原因'}`);
     } catch (e: any) {
@@ -494,6 +718,37 @@ export const useBackupStore = defineStore('backup', () => {
         }
         // P3-1：状态机快照是唯一事实源，渲染层只派生（idle 之外全量采纳）
         if (p.state) taskState.value = p.state;
+        // v6：同步产品级快照（phase/flags 由主进程直接给；旧事件兜底映射）
+        if (p.state && p.state !== 'engine-ready') {
+          const phase = (p.phase || phaseFromState(p.state)) as TaskPhase;
+          const nextFlags: TaskFlags = {
+            ...(snapshot.value?.flags || {}),
+            ...(p.flags || {}),
+            // 进入终态/暂停态时清掉停留的取消标志
+            cancelling: ['completed', 'cancelled', 'failed'].includes(phase)
+              ? false
+              : p.flags?.cancelling ?? snapshot.value?.flags?.cancelling ?? false,
+          };
+          const nextPausedReason = phase === 'paused' ? p.pausedReason || 'user' : null;
+          snapshot.value = {
+            ...(snapshot.value || {
+              taskId: null,
+              phase: 'idle',
+              flags: {},
+              target: {},
+              label: '',
+            }),
+            taskId: p.taskId ?? snapshot.value?.taskId ?? null,
+            phase,
+            flags: nextFlags,
+            pausedReason: nextPausedReason,
+            // v6 修复：状态事件此前丢弃 can*，暂停后「恢复」按钮不再渲染
+            ...deriveCapabilities(phase, nextFlags, nextPausedReason, p as TaskSnapshot),
+            modules: Array.isArray(p.modules)
+              ? p.modules
+              : snapshot.value?.modules || [],
+          };
+        }
         // v5.5 M0：paused 原因随状态机快照透传；离开 paused 即清
         pausedReason.value = p.state === 'paused' ? p.pausedReason || 'user' : null;
         // 模块清单以主进程推送为准（他人模式为引擎过滤后的实际执行清单）
@@ -562,6 +817,12 @@ export const useBackupStore = defineStore('backup', () => {
       // v5.5 M0：任务停滞告警（running 态 30s 无引擎心跳；心跳恢复时主进程会补推 running 解除）
       window.api.on('backup:stalled', (p) => {
         stalled.value = true;
+        if (snapshot.value) {
+          snapshot.value = {
+            ...snapshot.value,
+            flags: { ...(snapshot.value.flags || {}), stalled: true },
+          };
+        }
         stalledInfo.value = {
           silentMs: Number(p?.silentMs) || 0,
           lastModule: p?.lastModule || '',
@@ -626,6 +887,16 @@ export const useBackupStore = defineStore('backup', () => {
         // P3-1：busy/paused 复位已由 state-changed(completed) 派生，此处只处理结果数据
         // 收尾态随完成事件必然结束（finalizing:active=false 可能先到，这里再兜底一次）
         finalizing.value = null;
+        if (snapshot.value) {
+          snapshot.value = {
+            ...snapshot.value,
+            phase: 'completed',
+            flags: { ...(snapshot.value.flags || {}), cancelling: false, stalled: false },
+            downloads: p?.downloads || snapshot.value.downloads,
+            archiveReady: !!p?.archiveReady,
+            archiveReadyAt: p?.archiveReadyAt || null,
+          };
+        }
         // P0-3：模块失败不再静默——日志面板与成功页均显著可见
         const errs: BackupModuleError[] = Array.isArray(p?.errors) ? p.errors : [];
         if (errs.length) {
@@ -646,6 +917,9 @@ export const useBackupStore = defineStore('backup', () => {
             errors: errs,
             // v5.5 M1：完成与下载解耦，完成页据此提示后台下载剩余
             downloads: p?.downloads || p?.record?.downloads,
+            // v6：采集完成 / 档案就绪两个标签
+            archiveReady: p?.archiveReady ?? p?.record?.archiveReady,
+            archiveReadyAt: p?.archiveReadyAt ?? p?.record?.archiveReadyAt,
             // 目标以引擎完成事件为准（record.target 与其同源，兜底更稳）
             target: p.record.target || p?.target,
           };
@@ -668,9 +942,24 @@ export const useBackupStore = defineStore('backup', () => {
       window.api.on('download:state-changed', (p) => {
         // 全局状态事件（cleared/cancelled/summary）不带 taskId：同步本地列表或汇总
         if (!p.taskId) {
+          if (p.state === 'task-cancelled') {
+            // v6：只清该备份任务的下载项（旧的全局 cancelled 会误清其他任务）
+            flushDownloadsNow();
+            const next: Record<string, DownloadItem> = {};
+            for (const [k, d] of Object.entries(downloads.value)) {
+              if (d.ownerTaskId !== p.ownerTaskId) next[k] = d;
+            }
+            downloads.value = next;
+            if (p.ownerTaskId && p.ownerTaskId === currentTaskId.value) {
+              ignoreAfterCancel = true;
+            }
+            return;
+          }
           if (p.state === 'summary') {
             // v4.7：主进程队列汇总（排队/下载中/完成/失败 + 总数）
             if (p.summary) downloadSummary.value = p.summary;
+            // v6：任务级分组（下载中心卡片）
+            if (Array.isArray(p.groups)) downloadGroups.value = p.groups;
           } else if (p.state === 'cleared') {
             // 仅清除完成/失败（与主进程 clearDone 语义一致，保留排队/下载中）
             flushDownloadsNow();
@@ -689,8 +978,15 @@ export const useBackupStore = defineStore('backup', () => {
         if (ignoreAfterCancel) return;
         // 下载文件详情在「下载列表」展示，不写日志（避免刷屏）
         applyDownloadState({
-          id: p.taskId, state: p.state, url: p.url || '', module: p.module,
-          media: p.media, skipped: p.skipped, retry: p.retry, error: p.error,
+          id: p.taskId,
+          state: p.state,
+          url: p.url || '',
+          name: p.name,
+          module: p.module,
+          media: p.media,
+          skipped: p.skipped,
+          retry: p.retry,
+          error: p.error,
           ownerTaskId: p.ownerTaskId || null,
         });
       }),
@@ -709,7 +1005,16 @@ export const useBackupStore = defineStore('backup', () => {
       }),
       window.api.on('download:item-failed', (p) => {
         if (ignoreAfterCancel) return;
-        applyDownloadState({ id: p.taskId, ownerTaskId: p.ownerTaskId || null, url: p.url, state: 'failed', error: p.error, module: p.module, media: p.media });
+        applyDownloadState({
+          id: p.taskId,
+          ownerTaskId: p.ownerTaskId || null,
+          url: p.url,
+          name: p.name,
+          state: 'failed',
+          error: p.error,
+          module: p.module,
+          media: p.media,
+        });
         pushLog('error', `下载失败：${downloadName(p.url)} - ${p.error}`);
       })
     );
@@ -719,31 +1024,25 @@ export const useBackupStore = defineStore('backup', () => {
       .getState()
       .then((st) => {
         for (const q of st?.queue || []) {
-          applyDownloadState({ id: q.id, ownerTaskId: q.taskId || null, url: q.url, name: q.name, state: q.state, error: q.error, module: q.module, media: q.media });
+          applyDownloadState({
+            id: q.id,
+            ownerTaskId: q.taskId || null,
+            url: q.url,
+            name: q.name,
+            state: q.state,
+            error: q.error,
+            module: q.module,
+            media: q.media,
+            legacy: q.legacy === true,
+          });
         }
+        if (Array.isArray(st?.groups)) downloadGroups.value = st.groups;
         flushDownloadsNow();
       })
       .catch((e) => console.warn('读取下载队列失败', e));
 
-    // v5.5 M0：任务运行时快照——渲染层重载/启动后恢复任务态与停滞标记
-    // （此前渲染层重载后 taskState 回 idle，任务实际仍在跑，UI 与主进程脱节）
-    Promise.resolve(window.api.task?.getState?.() ?? null)
-      .then((snap) => {
-        if (!snap?.task?.state) return;
-        if (snap.task.taskId) currentTaskId.value = snap.task.taskId;
-        if (snap.task.state !== 'idle') taskState.value = snap.task.state as TaskState;
-        pausedReason.value =
-          snap.task.state === 'paused' ? snap.task.pausedReason || 'user' : null;
-        if (snap.runtime?.stalled && (snap.task.state === 'running' || snap.task.state === 'stalled')) {
-          stalled.value = true;
-          stalledInfo.value = {
-            silentMs: snap.runtime.msSinceHeartbeat ?? 0,
-            lastModule: snap.runtime.lastHeartbeat?.module || '',
-            lastPhase: snap.runtime.lastHeartbeat?.phase || '',
-          };
-        }
-      })
-      .catch((e) => console.warn('读取任务快照失败', e));
+    // v6：完整任务快照 + 可恢复任务（渲染层重载/启动后恢复任务态、停滞与恢复卡片）
+    loadTaskState();
   }
 
   function disposeBackup() {
@@ -754,15 +1053,19 @@ export const useBackupStore = defineStore('backup', () => {
 
   return {
     // 状态
-    taskState, busy, paused, pausedReason, engineReady, engineFailed, engineState, engineStateReason, progress, moduleOverall, elapsedSec, logs, downloads,
+    taskState, snapshot, phase, flags, pausing, resuming, cancelling, recoverable, legacyCheckpoints,
+    busy, paused, pausedReason, engineReady, engineFailed, engineState, engineStateReason, progress, moduleOverall, elapsedSec, logs, downloads,
     stalled, stalledInfo,
     lastResult, resetResult, doneModules, finalizing, finalizingActive, activeModules, moduleList,
     currentTaskId,
     downloadFilter, downloadModule, downloadTask, mediaDownloads, filteredDownloads,
-    dlCount, dlFilterCount, DL_STATES, downloadSummary, downloadingCount,
+    dlCount, dlFilterCount, DL_STATES, downloadSummary, downloadGroups, downloadingCount,
     // 函数
     retryEngine, pushLog, exportLogs, downloadName, downloadLabel, applyDownloadState, stateLabel,
-    formatBytes, clearDoneDownloads, startBackup, pause, resume, cancel,
+    formatBytes, clearDoneDownloads, loadDownloadState,
+    pauseDownloadTask, resumeDownloadTask, retryFailedDownloads,
+    startBackup, pause, resume, cancel,
+    loadTaskState, resumeTask, abandonTask,
     initBackup, disposeBackup,
   };
 });

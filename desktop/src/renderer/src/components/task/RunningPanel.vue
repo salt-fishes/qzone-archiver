@@ -16,15 +16,17 @@ const auth = useAuthStore();
 const dialog = useDialog();
 
 const paused = computed(() => bk.paused);
-/** v5.5 M1：ack 窗口的中间态（按钮禁用 + 文案，避免重复点击） */
-const pausing = computed(() => bk.taskState === 'pausing');
-const resuming = computed(() => bk.taskState === 'resuming');
+/** v6：产品级标志（来自单一快照，不再从 taskState 猜） */
+const pausing = computed(() => bk.pausing);
+const resuming = computed(() => bk.resuming);
+const cancelling = computed(() => bk.cancelling);
 /**
  * v5.5 M0 补：engine_lost/auth_lost 的引擎会话已失效（窗口重建/页面离开 qzone），
  * 新引擎里没有运行中的任务，直接“恢复”只会把状态误置回 running。
  * 这两种原因只展示处置卡（重连/登录 + 取消后重发），不提供通用恢复按钮。
  */
 const canResume = computed(() => {
+  if (bk.snapshot) return !!bk.snapshot.canResume;
   const r = bk.pausedReason;
   return !r || r === 'user' || r === 'rate_limited';
 });
@@ -84,7 +86,9 @@ const dlActive = computed(() => bk.downloadingCount);
 function onCancel() {
   dialog.warning({
     title: '取消备份？',
-    content: '正在进行的备份将被中止，本次进度不会保留；已下载的文件会留在目标目录。',
+    content: finalizingActive.value
+      ? '收尾会中止，已采集的内容与已下载文件会保留在目标目录。'
+      : '正在进行的备份将被中止，本次进度不会保留；已下载的文件会留在目标目录。',
     positiveText: '取消备份',
     negativeText: '继续备份',
     onPositiveClick: () => bk.cancel(),
@@ -109,7 +113,7 @@ const pauseReasonCard = computed(() => {
     return {
       type: 'error' as const,
       title: '引擎已断开（窗口被关闭或崩溃）',
-      text: '已采集的文件保留在目标目录。点击「重连引擎」恢复连接；本版本暂不支持断点续跑，请取消本任务后重新发起备份。',
+      text: '已采集的文件保留在目标目录。点击「重连引擎」恢复连接；如仍无法继续，可取消后重新发起，或重启应用后从首页的恢复卡片继续。',
       actionLabel: '重连引擎',
       action: () => bk.retryEngine(),
     };
@@ -118,7 +122,7 @@ const pauseReasonCard = computed(() => {
     return {
       type: 'warning' as const,
       title: '登录已失效',
-      text: 'QQ 空间页面已离开登录态，本次备份无法继续。请先取消本任务，再重新扫码登录并新建备份（已采集的文件保留）。',
+      text: 'QQ 空间页面已离开登录态，本次备份无法继续。请先取消本任务，重新扫码登录并新建备份；已采集的文件保留，重启应用后也可从首页恢复卡片继续。',
       actionLabel: '扫码登录',
       action: () => auth.login(),
     };
@@ -214,7 +218,7 @@ function fmtElapsed(sec?: number) {
       <div class="run-info">
         <div class="ri-current">
           <span class="ri-module">{{ finalizingActive ? '收尾整理' : currentLabel }}</span>
-          <span class="ri-tip">{{ finalizingActive ? finalizeTip : (bk.progress?.tip || bk.progress?.phase || '') }}</span>
+          <span class="ri-tip">{{ finalizingActive ? finalizeTip : pausing ? '正在等待当前请求结束，完成后进入暂停' : (bk.progress?.tip || bk.progress?.phase || '') }}</span>
           <span
             v-if="!finalizingActive"
             class="ri-modpct"
@@ -278,16 +282,27 @@ function fmtElapsed(sec?: number) {
             >
               恢复
             </NButton>
-            <NButton
-              size="small"
-              quaternary
-              type="error"
-              round
-              @click="onCancel"
-            >
-              取消
-            </NButton>
           </template>
+          <NButton
+            v-if="cancelling"
+            size="small"
+            quaternary
+            type="error"
+            round
+            disabled
+          >
+            取消中…
+          </NButton>
+          <NButton
+            v-else
+            size="small"
+            quaternary
+            type="error"
+            round
+            @click="onCancel"
+          >
+            取消
+          </NButton>
           <span class="flex1" />
           <NButton
             size="small"

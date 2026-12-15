@@ -74,6 +74,12 @@ describe('classifyModuleError', () => {
     expect(P.classifyModuleError(new Error('磁盘空间不足'))).toBe('fatal');
   });
 
+  it('WAF 403/风控 → rate_limited（不再误判 auth_lost）', () => {
+    expect(P.classifyModuleError(new Error('WAF 风控拦截（HTTP 403）'))).toBe('rate_limited');
+    expect(P.classifyModuleError(new Error('HTTP 403'))).toBe('rate_limited');
+    expect(P.classifyModuleError(new Error('401 Unauthorized'))).toBe('auth_lost');
+  });
+
   it('普通模块异常 → module（继续下一个模块）', () => {
     expect(P.classifyModuleError(new Error('解析失败'))).toBe('module');
     expect(P.classifyModuleError(null)).toBe('module');

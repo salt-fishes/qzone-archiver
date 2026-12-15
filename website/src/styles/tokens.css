@@ -1,0 +1,67 @@
+/* 官网设计令牌 —— 与桌面端 v5.2「时光档案」/ v5.4 C 端化共用同一套色板与字体链
+   （对齐 desktop/src/renderer/src/styles/tokens.scss 与 theme.ts） */
+
+:root {
+  /* ===== 色板 ===== */
+  --paper: #f6f1e7; /* 页面底色 */
+  --paper-raised: #fdf9ef; /* 卡面 / 浮层底 */
+  --paper-sunken: #efe7d5; /* 凹陷面（代码块 / 输入槽） */
+  --ink: #211d17; /* 主文字 */
+  --ink-muted: #8a8172; /* 次级文字 / 元数据 */
+  --ink-faint: rgba(33, 29, 23, 0.45); /* 极弱说明文字 */
+  --line: #d8cfbc; /* 分隔线 */
+  --line-soft: rgba(33, 29, 23, 0.14); /* 卡片描边 */
+  --vermilion: #b5432a; /* 唯一强调色 */
+  --vermilion-soft: rgba(181, 67, 42, 0.12); /* 强调底 */
+  --indigo: #3d5a80;
+  --moss: #6b7f5c;
+  --gold: #c9a227;
+
+  /* ===== 圆角 / 阴影 ===== */
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(33, 29, 23, 0.05);
+  --shadow: 0 2px 8px rgba(33, 29, 23, 0.08);
+  --shadow-lg: 0 18px 48px rgba(33, 29, 23, 0.12);
+
+  /* ===== 字体 ===== */
+  --font-serif-cn: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+  --font-display: 'Fraunces', Georgia, 'Songti SC', 'Noto Serif SC', serif;
+  --font-mono: 'JetBrains Mono', Consolas, 'SF Mono', monospace;
+
+  /* ===== 动效 ===== */
+  --dur-1: 120ms;
+  --dur-2: 240ms;
+  --dur-3: 320ms;
+  --dur-4: 560ms;
+  --stagger-step: 60ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-sweep: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* ===== 布局 ===== */
+  --container: 1180px;
+  --header-h: 62px;
+}
+
+/* ===== 深色：夜墨令牌组（与桌面端一致） ===== */
+html.dark {
+  --paper: #17140f;
+  --paper-raised: #201c15;
+  --paper-sunken: #15120d;
+  --ink: #e9e2d3;
+  --ink-muted: #a69d8c;
+  --ink-faint: rgba(233, 226, 211, 0.45);
+  --line: #3d372c;
+  --line-soft: rgba(233, 226, 211, 0.14);
+  --vermilion: #d2634a;
+  --vermilion-soft: rgba(210, 99, 74, 0.16);
+  --indigo: #6f8baa;
+  --moss: #8fa383;
+  --gold: #e3b34c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.55);
+}

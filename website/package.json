@@ -1,0 +1,24 @@
+{
+  "name": "qzone-archiver-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "空间档案（qzone-archiver）官网 —— Vue 3 + Vite 单页站点",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy.ps1",
+    "demo:archive": "python scripts/make-demo-archive.py",
+    "demo:capture": "node scripts/capture-demo.mjs",
+    "demo:optimize": "python scripts/optimize_demo_shots.py"
+  },
+  "dependencies": {
+    "vue": "^3.4.21"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.4",
+    "puppeteer-core": "^24.0.0",
+    "vite": "^5.2.6"
+  }
+}

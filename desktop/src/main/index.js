@@ -9,6 +9,8 @@ import { registerEngineIpc } from './ipc/engine.js';
 import { watchAuthStatus } from './ipc/auth.js';
 import { downloadManager } from './services/download-manager.js';
 import { taskRuntime } from './services/task-runtime.js';
+import { taskRunner } from './services/task-runner.js';
+import { taskStore } from './services/task-store.js';
 import { logger } from './services/logger.js';
 
 // stdout/stderr 断管保护（§K：日志失败不得打断主流程）——2026-09-22 实机踩到：
@@ -34,6 +36,15 @@ if (!gotLock) {
     Menu.setApplicationMenu(null);
     registerIpc();
     registerEngineIpc();
+    // v6：启动清理旧终态任务（活跃/可恢复任务永不删除），再加载下载队列
+    try {
+      const pruned = taskStore.prune();
+      if (pruned.removed.length) {
+        logger.info(`[main] 已清理 ${pruned.removed.length} 个过期任务记录`);
+      }
+    } catch (e) {
+      logger.warn(`[main] 任务记录清理失败（忽略）：${e?.message || e}`);
+    }
     downloadManager.load();
     createMainWindow();
 
@@ -51,7 +62,13 @@ if (!gotLock) {
   });
 
   // v5.5 M0：退出前冲刷下载队列的节流写（500ms 合并窗内的变更不能丢）
+  // v6：有活跃任务时标记 interrupted，下次启动恢复卡片可继续/放弃
   app.on('before-quit', () => {
+    try {
+      taskRunner.markInterrupted('app-exit');
+    } catch {
+      /* 中断标记失败不阻断退出 */
+    }
     try {
       downloadManager.flushPersist();
     } catch {

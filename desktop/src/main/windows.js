@@ -12,6 +12,7 @@ import { BrowserWindow, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { engineBridge, pushEngineStatus, getActiveTaskContext } from './services/engine-bridge.js';
+import { engineClient } from './services/engine-client.js';
 import { taskMachine } from './services/task-machine.js';
 import { logger } from './services/logger.js';
 import { capLog } from '../shared/log-cap.mjs';
@@ -205,7 +206,11 @@ function attachEngineLifecycle(engine) {
     if (wc.getURL().startsWith('https://user.qzone.qq.com')) {
       engineBridge
         .inject()
-        .then(() => pushEngineStatus('ready'))
+        .then(() => {
+          // v6：自动注入路径也要写入协议版本（此前只有手动重连才写，版本检查被跳过）
+          engineClient.setProtocolVersion(engineBridge.protocolVersion);
+          pushEngineStatus('ready');
+        })
         .catch((e) => {
           logger.error(`[main] 引擎注入失败 ${e?.stack || e}`);
           pushEngineStatus('crashed', `注入失败：${e?.message || e}`);
