@@ -104,12 +104,14 @@ beforeEach(() => {
 });
 
 describe('login-view 安全与边界工具', () => {
-  it('顶层导航白名单仅允许 https://qq.com 与子域', () => {
+  it('顶层导航白名单仅允许 http(s)://qq.com 与子域（QQ 官方链路含 http://i.qq.com 跳转）', () => {
     expect(isAllowedLoginUrl('https://user.qzone.qq.com/')).toBe(true);
     expect(isAllowedLoginUrl('https://xui.ptlogin2.qq.com/cgi-bin/xlogin')).toBe(true);
     expect(isAllowedLoginUrl('https://qq.com')).toBe(true);
-    expect(isAllowedLoginUrl('http://user.qzone.qq.com')).toBe(false);
+    expect(isAllowedLoginUrl('http://i.qq.com/')).toBe(true);
+    expect(isAllowedLoginUrl('http://user.qzone.qq.com')).toBe(true);
     expect(isAllowedLoginUrl('https://qq.com.evil.example/')).toBe(false);
+    expect(isAllowedLoginUrl('http://evil.example/qq.com')).toBe(false);
     expect(isAllowedLoginUrl('javascript:alert(1)')).toBe(false);
     expect(isAllowedLoginUrl('not a url')).toBe(false);
   });
@@ -177,6 +179,35 @@ describe('login-view 生命周期', () => {
     mgr.show({ x: 10, y: 10, width: 800, height: 500 });
     mgr.show({ x: 20, y: 20, width: 700, height: 400 });
     expect(created).toHaveLength(1);
+  });
+
+  it('waitForQzoneLanding：等登录页顶层回跳到 user.qzone.qq.com 才 resolve', async () => {
+    const { mgr } = makeManager();
+    mgr.show({ x: 0, y: 0, width: 800, height: 500 });
+    const wc = created[0].webContents;
+
+    wc.emit('did-navigate', {}, 'https://xui.ptlogin2.qq.com/cgi-bin/xlogin');
+    let settled = false;
+    const p = mgr.waitForQzoneLanding(1000).then((ok) => {
+      settled = true;
+      return ok;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    wc.emit('did-navigate', {}, 'https://user.qzone.qq.com/2630805516');
+    expect(await p).toBe(true);
+  });
+
+  it('waitForQzoneLanding：超时或视图销毁时返回 false', async () => {
+    const { mgr } = makeManager();
+    mgr.show({ x: 0, y: 0, width: 800, height: 500 });
+    expect(await mgr.waitForQzoneLanding(20)).toBe(false);
+
+    mgr.show({ x: 0, y: 0, width: 800, height: 500 });
+    const p = mgr.waitForQzoneLanding(1000);
+    mgr.hide();
+    expect(await p).toBe(false);
   });
 });
 

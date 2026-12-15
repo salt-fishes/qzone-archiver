@@ -37,13 +37,15 @@ describe('v5.6 主进程内嵌登录流程', () => {
     expect(auth).not.toContain('minimizeInSec');
   });
 
-  it('auth:show-login 走内嵌登录视图，且登录成功立即销毁视图', () => {
+  it('auth:show-login 走内嵌登录视图，登录成功等登录页回跳后再销毁视图', () => {
     expect(auth).toMatch(/Channels\.auth\.showLogin[\s\S]*loginViewManager\.show\(bounds\)/);
     expect(auth).toContain('Channels.auth.setLoginBounds');
     expect(auth).toContain('Channels.auth.hideLogin');
+    const idxWait = auth.indexOf('waitForQzoneLanding');
     const idxHide = auth.indexOf('loginViewManager.hide()');
     const idxJust = auth.indexOf('loginJustSucceeded');
-    expect(idxHide).toBeGreaterThan(0);
+    expect(idxWait).toBeGreaterThan(0);
+    expect(idxHide).toBeGreaterThan(idxWait);
     expect(idxJust).toBeGreaterThan(idxHide);
     expect(auth).toContain('loginRedirectSec');
     expect(auth).toContain('LOGIN_REDIRECT_DELAY_SEC');
@@ -64,8 +66,8 @@ describe('v5.6 主进程内嵌登录流程', () => {
     expect(view).not.toContain('preload:');
   });
 
-  it('登录视图：顶层导航白名单 *.qq.com，弹窗外链系统浏览器', () => {
-    expect(view).toContain("u.protocol === 'https:'");
+  it('登录视图：顶层导航白名单 *.qq.com（兼容官方 http 跳转），弹窗外链系统浏览器', () => {
+    expect(view).toContain("u.protocol === 'https:' || u.protocol === 'http:'");
     expect(view).toContain("u.hostname.endsWith('.qq.com')");
     expect(view).toContain("wc.on('will-navigate'");
     expect(view).toContain("wc.on('will-redirect'");

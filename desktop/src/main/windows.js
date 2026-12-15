@@ -191,32 +191,53 @@ function attachEngineLifecycle(engine) {
   });
 
   // ---- §B：状态事件统一广播 ----
+  let injectedUrl = '';
+  let injecting = false;
+  const isQzonePage = (url) => String(url || '').startsWith('https://user.qzone.qq.com');
+  /**
+   * 注入引擎脚本：同一文档只注入一次。
+   * v5.6：dom-ready 即注入（不再等图片/广告等全部资源加载完的 did-finish-load），
+   * 大幅缩短切换/登录后的「连接中」耗时；did-finish-load 作为兜底。
+   */
+  const injectCurrentPage = (stage) => {
+    const url = wc.getURL();
+    if (!isQzonePage(url)) return;
+    if (injecting || injectedUrl === url) return;
+    injecting = true;
+    engineBridge
+      .inject()
+      .then(() => {
+        injectedUrl = wc.getURL();
+        // v6：自动注入路径也要写入协议版本（此前只有手动重连才写，版本检查被跳过）
+        engineClient.setProtocolVersion(engineBridge.protocolVersion);
+        pushEngineStatus('ready');
+        logger.info(`[windows] 引擎注入完成（${stage}）：${injectedUrl}`);
+      })
+      .catch((e) => {
+        logger.error(`[main] 引擎注入失败 ${e?.stack || e}`);
+        pushEngineStatus('crashed', `注入失败：${e?.message || e}`);
+      })
+      .finally(() => {
+        injecting = false;
+      });
+  };
+
+  wc.on('did-start-navigation', (details, urlArg, isInPlaceArg, isMainFrameArg) => {
+    const isMain = details?.isMainFrame ?? isMainFrameArg;
+    const inPlace = details?.isInPlace ?? isInPlaceArg;
+    if (isMain && !inPlace) injectedUrl = '';
+  });
   wc.on('did-navigate', (_event, url) => {
-    // 离开 qzone 页面（如跳转登录页扫码）→ 引擎上下文失效，广播连接中（回 qzone 后重新注入）
-    if (!url.startsWith('https://user.qzone.qq.com') && engineBridge.ready) {
+    logger.info(`[windows] 引擎窗导航：${url}`);
+    // 离开 qzone 页面（如跳转登录页）→ 引擎上下文失效，广播连接中（回 qzone 后重新注入）
+    if (!isQzonePage(url) && engineBridge.ready) {
       pushEngineStatus('loading', '已离开 qzone 页面');
       // v5.5 M0：采集上下文失效（登录态丢失/跳登录页）→ 任务转 paused(auth_lost)
       noteAuthLost('已离开 qzone 页面（登录态失效或页面跳转）');
     }
   });
-  wc.on('did-finish-load', () => {
-    // v5.5 M1 补：按「每个新文档」注入，而不是只在 ready=false 时注入。
-    // 页面 reload（会话刷新/手动刷新）后旧脚本全部丢失，但 ready 仍为 true，
-    // 之前会跳过注入 → __engineCommands 消失、任务再也发不出去。
-    if (wc.getURL().startsWith('https://user.qzone.qq.com')) {
-      engineBridge
-        .inject()
-        .then(() => {
-          // v6：自动注入路径也要写入协议版本（此前只有手动重连才写，版本检查被跳过）
-          engineClient.setProtocolVersion(engineBridge.protocolVersion);
-          pushEngineStatus('ready');
-        })
-        .catch((e) => {
-          logger.error(`[main] 引擎注入失败 ${e?.stack || e}`);
-          pushEngineStatus('crashed', `注入失败：${e?.message || e}`);
-        });
-    }
-  });
+  wc.on('dom-ready', () => injectCurrentPage('dom-ready'));
+  wc.on('did-finish-load', () => injectCurrentPage('did-finish-load'));
   wc.on('render-process-gone', (_event, details) => {
     logger.error(`[windows] 引擎渲染进程崩溃：${details?.reason || 'unknown'}`);
     pushEngineStatus('crashed', `渲染进程崩溃（${details?.reason || 'unknown'}）`);
@@ -290,7 +311,8 @@ export function showEngineWindow() {
  */
 export function waitForEngineLoad(engine, timeoutMs = 15000) {
   const wc = engine.webContents;
-  if (!wc.isLoading() && String(wc.getURL() || '').startsWith('https://user.qzone.qq.com')) {
+  const isQzonePage = () => String(wc.getURL() || '').startsWith('https://user.qzone.qq.com');
+  if (!wc.isLoading() && isQzonePage()) {
     return Promise.resolve();
   }
   return new Promise((resolve, reject) => {
@@ -299,18 +321,23 @@ export function waitForEngineLoad(engine, timeoutMs = 15000) {
       reject(new Error(`引擎窗口加载超时（${Math.round(timeoutMs / 1000)}s）`));
     }, timeoutMs);
     const onOk = () => {
+      // 只有真正落在 user.qzone.qq.com 才算就绪（避免在 i.qq.com 登录页上注入）
+      if (!isQzonePage()) return;
       cleanup();
       resolve();
     };
-    const onFail = (_e, code, desc) => {
+    const onFail = (_e, code, desc, _url, isMainFrame) => {
+      if (isMainFrame === false) return;
       cleanup();
       reject(new Error(`页面加载失败（${code} ${desc}）`));
     };
     function cleanup() {
       clearTimeout(timer);
+      wc.removeListener('dom-ready', onOk);
       wc.removeListener('did-finish-load', onOk);
       wc.removeListener('did-fail-load', onFail);
     }
+    wc.on('dom-ready', onOk);
     wc.on('did-finish-load', onOk);
     wc.on('did-fail-load', onFail);
   });

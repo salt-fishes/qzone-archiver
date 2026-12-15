@@ -156,32 +156,51 @@ function scheduleNicknameRetry() {
 }
 
 /**
+ * §B/R2 按需创建隐藏引擎窗：仅在已登录且引擎窗不存在时创建；
+ * 用户手动关窗（isEngineDismissed）时不自动重开，尊重操作。
+ */
+function ensureEngineWindow() {
+  if (isEngineDismissed()) return;
+  if (windows.engine && !windows.engine.isDestroyed()) return;
+  logger.info('[auth] 检测到登录态且引擎窗不存在，按需创建引擎窗口');
+  createEngineWindow();
+}
+
+let authCheckPromise = null;
+
+/**
  * 检查一次登录态并按签名推送；轮询定时器与 p_skey Cookie 变化事件共用。
+ * 并发调用合并为一次（Cookie 事件与 5s 轮询可能同时命中）。
  * @returns {Promise<object|null>} 当前状态（异常时 null）
  */
-async function checkAuthStatusOnce() {
+function checkAuthStatusOnce() {
+  if (authCheckPromise) return authCheckPromise;
+  authCheckPromise = runAuthCheck().finally(() => {
+    authCheckPromise = null;
+  });
+  return authCheckPromise;
+}
+
+async function runAuthCheck() {
   try {
     const status = await getAuthStatus();
-    // §B/R2 按需创建（v5.5 M0 修复：移到签名早退之前）——冷启动已登录（持久化 session）
-    // 时签名首轮即建立，旧实现先 early-return，引擎窗永远不会被拉起。
-    // 用户手动关窗（isEngineDismissed）时不自动重开，尊重操作。
-    if (
-      status.loggedIn &&
-      !isEngineDismissed() &&
-      (!windows.engine || windows.engine.isDestroyed())
-    ) {
-      logger.info('[auth] 检测到登录态且引擎窗不存在，按需创建引擎窗口');
-      createEngineWindow();
-    }
     const sig = statusSignature(status);
-    if (sig === lastSignature) return status; // §A②：签名不变不重复推
+    if (sig === lastSignature) {
+      if (status.loggedIn) ensureEngineWindow();
+      return status; // §A②：签名不变不重复推
+    }
     const wasLoggedIn = lastSignature.startsWith('1|');
     const loggedIn = !!status.loggedIn;
-    lastSignature = sig;
-    sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
     if (loggedIn && !wasLoggedIn) {
-      // v5.6：登录成功立即关闭内嵌登录视图；不再有可见引擎窗的 3 秒隐藏倒计时
+      // v5.6：p_skey 出现可能早于登录页完成顶层回跳；等登录页回到 user.qzone.qq.com
+      // （Cookie 写全）后再销毁登录视图并创建隐藏引擎窗，否则引擎窗会停在登录页。
+      if (loginViewManager.isOpen()) {
+        await loginViewManager.waitForQzoneLanding(3000);
+      }
       loginViewManager.hide();
+      ensureEngineWindow();
+      lastSignature = sig;
+      sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
       sendToUi(PushChannels.authStatusChanged, {
         ...stripUndefined(status),
         loginJustSucceeded: true,
@@ -190,7 +209,11 @@ async function checkAuthStatusOnce() {
       sendToUi(PushChannels.authLoginNotice, { message: LOGIN_SUCCESS_NOTICE });
       // §A③：昵称仍为空 → 启动补齐重试
       if (!status.nickname) scheduleNicknameRetry();
+      return status;
     }
+    ensureEngineWindow();
+    lastSignature = sig;
+    sendToUi(PushChannels.authStatusChanged, stripUndefined(status));
     return status;
   } catch {
     // 引擎窗口未就绪等瞬时错误忽略，下轮重试

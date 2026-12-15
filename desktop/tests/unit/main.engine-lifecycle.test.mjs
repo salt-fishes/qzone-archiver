@@ -268,8 +268,21 @@ describe('§B③ 重连=重建', () => {
     pending._url = '';
     Object.defineProperty(pending.webContents, 'isLoading', { value: () => true });
     const p = waitForEngineLoad(pending, 500);
-    setTimeout(() => pending.webContents.emit('did-finish-load'), 10);
+    setTimeout(() => {
+      pending._url = 'https://user.qzone.qq.com/330';
+      pending.webContents.emit('dom-ready');
+    }, 10);
     await expect(p).resolves.toBeUndefined();
+  });
+
+  it('waitForEngineLoad：登录页 i.qq.com 不算就绪（避免在登录页注入引擎）', async () => {
+    const pending = createEngineWindow();
+    await new Promise((r) => setTimeout(r, 0));
+    pending._url = 'https://i.qq.com/';
+    Object.defineProperty(pending.webContents, 'isLoading', { value: () => true });
+    const p = waitForEngineLoad(pending, 40);
+    setTimeout(() => pending.webContents.emit('dom-ready'), 5);
+    await expect(p).rejects.toThrow(/加载超时/);
   });
 
   it('waitForEngineLoad：超时拒绝', async () => {

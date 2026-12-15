@@ -17,11 +17,16 @@ import { PushChannels } from '../../shared/ipc-contract.mjs';
 
 export const LOGIN_URL = 'https://user.qzone.qq.com';
 
-/** 顶层导航白名单：仅允许 https://qq.com 及其子域（QQ 登录/空间/Captcha 均在此域下） */
+/**
+ * 顶层导航白名单：仅允许 http(s)://qq.com 及其子域。
+ * 注意 user.qzone.qq.com 会先 302 到 http://i.qq.com/ 再进入登录页（QQ 官方链路本身含 http 跳转），
+ * 因此 http 也必须放行，但主机仍严格限定在 qq.com 域内。
+ */
 export function isAllowedLoginUrl(url) {
   try {
     const u = new URL(String(url || ''));
-    return u.protocol === 'https:' && (u.hostname === 'qq.com' || u.hostname.endsWith('.qq.com'));
+    const httpOk = u.protocol === 'https:' || u.protocol === 'http:';
+    return httpOk && (u.hostname === 'qq.com' || u.hostname.endsWith('.qq.com'));
   } catch {
     return false;
   }
@@ -51,16 +56,34 @@ export function createLoginViewManager(deps = {}) {
   const log = deps.log || logger;
   const loginUrl = deps.loginUrl || LOGIN_URL;
 
-  /** @type {{view: any, win: any, bounds: object, loaded: boolean, attached: boolean, closed: boolean} | null} */
+  /**
+   * @type {{
+   *   view: any, win: any, bounds: object, loaded: boolean, attached: boolean, closed: boolean,
+   *   qzoneLanded: boolean, waiters: Array<(ok: boolean) => void>
+   * } | null}
+   */
   let current = null;
 
   function pushState(state, reason) {
     push(PushChannels.authLoginState, { state, ...(reason ? { reason } : {}) });
   }
 
+  function settleWaiters(entry, ok) {
+    const waiters = entry?.waiters || [];
+    entry.waiters = [];
+    for (const finish of waiters) {
+      try {
+        finish(ok);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   function teardown(entry) {
     if (!entry || entry.closed) return;
     entry.closed = true;
+    settleWaiters(entry, false);
     if (entry.attached) {
       try {
         entry.win?.contentView?.removeChildView?.(entry.view);
@@ -103,7 +126,16 @@ export function createLoginViewManager(deps = {}) {
         backgroundThrottling: false,
       },
     });
-    const entry = { view, win, bounds: norm, loaded: false, attached: false, closed: false };
+    const entry = {
+      view,
+      win,
+      bounds: norm,
+      loaded: false,
+      attached: false,
+      closed: false,
+      qzoneLanded: false,
+      waiters: [],
+    };
     current = entry;
     const wc = view.webContents;
     try {
@@ -139,6 +171,17 @@ export function createLoginViewManager(deps = {}) {
       if (!isAllowedLoginUrl(url)) {
         event.preventDefault();
         log.warn(`[login-view] 已拦截非法重定向：${url}`);
+      }
+    });
+    // 扫码成功后 QQ 登录页会顶层跳回 user.qzone.qq.com；此时 Cookie 才真正写全，
+    // auth.js 等这一跳完成后再销毁登录视图并创建隐藏引擎窗（过早销毁会丢登录态）。
+    wc.on('did-navigate', (_event, url) => {
+      if (entry.closed || current !== entry) return;
+      const landed = /^https:\/\/user\.qzone\.qq\.com(?:\/|$)/.test(String(url || ''));
+      entry.qzoneLanded = landed;
+      if (landed) {
+        log.info(`[login-view] 登录页已回跳 QQ 空间：${url}`);
+        settleWaiters(entry, true);
       }
     });
     wc.on('did-finish-load', () => {
@@ -200,6 +243,25 @@ export function createLoginViewManager(deps = {}) {
     return { ok: true };
   }
 
+  /** 等待登录页顶层回跳到 user.qzone.qq.com（true=已回跳；false=超时/视图关闭） */
+  function waitForQzoneLanding(timeoutMs = 3000) {
+    const entry = current;
+    if (!entry || entry.closed || entry.qzoneLanded) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        const i = entry.waiters.indexOf(finish);
+        if (i >= 0) entry.waiters.splice(i, 1);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), Math.max(0, Number(timeoutMs) || 0));
+      entry.waiters.push(finish);
+    });
+  }
+
   function hide() {
     const entry = current;
     if (!entry) return { ok: true };
@@ -212,7 +274,7 @@ export function createLoginViewManager(deps = {}) {
     return !!current && !current.closed;
   }
 
-  return { show, setBounds, hide, isOpen };
+  return { show, setBounds, waitForQzoneLanding, hide, isOpen };
 }
 
 /** 生产单例 */
