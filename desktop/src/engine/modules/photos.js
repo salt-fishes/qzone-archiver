@@ -3,7 +3,6 @@
  * @author https://github.com/ShunCai/
  */
 
-
 /**
  * 导出相册数据
  */
@@ -64,146 +63,54 @@ API.Photos.export = async() => {
     indicator.complete();
 }
 
-/** 转换相片集合（P2：委托 collectors/Photos） */
-API.Photos.toImages = QZoneCollectors.Photos.toImages;
-
-/** 获取所有相片的详情（P2：委托 collectors/Photos） */
-API.Photos.getAllImagesInfos = QZoneCollectors.Photos.getAllImagesInfos;
-
-/** 刷新所有相片的相册、分类信息（P2：委托 collectors/Photos） */
-API.Photos.refreshAllPhotoAlbumInfo = QZoneCollectors.Photos.refreshAllPhotoAlbumInfo;
-
-/** 刷新相片的相册、分类信息（P2：委托 collectors/Photos） */
-API.Photos.refreshPhotoAlbumInfo = QZoneCollectors.Photos.refreshPhotoAlbumInfo;
-
-/** 获取单页的相册列表（P2：委托 collectors/Photos） */
-API.Photos.getAlbumPageList = QZoneCollectors.Photos.getAlbumPageList;
-
-/** 获取所有的相册列表（P2：委托 collectors/Photos） */
-API.Photos.getAllAlbumList = QZoneCollectors.Photos.getAllAlbumList;
-
-/** 获取单个相册的指定页相片列表（P2：委托 collectors/Photos） */
-API.Photos.getAlbumImagePageList = QZoneCollectors.Photos.getAlbumImagePageList;
-
-/** 获取单个相册的全部相片列表（P2：委托 collectors/Photos） */
-API.Photos.getAlbumImageAllList = QZoneCollectors.Photos.getAlbumImageAllList;
-
-/** 基于详情列表接口获取单个相册的全部相片列表（P2：委托 collectors/Photos） */
-API.Photos.getAlbumImageAllListByDetail = QZoneCollectors.Photos.getAlbumImageAllListByDetail;
-
-/** 获取指定相册的相片列表（P2：委托 collectors/Photos） */
-API.Photos.getAllAlbumImageList = QZoneCollectors.Photos.getAllAlbumImageList;
-
-/** 基于相片详情列表接口获取指定相册的相片列表（P2：委托 collectors/Photos） */
-API.Photos.getAllAlbumImageListByDetail = QZoneCollectors.Photos.getAllAlbumImageListByDetail;
-
-/** 获取指定相册的相片列表（P2：委托 collectors/Photos） */
-API.Photos.getAllAlbumImageListByListType = QZoneCollectors.Photos.getAllAlbumImageListByListType;
-
-/** 获取单个相册的所有评论（P2：委托 collectors/Photos） */
-API.Photos.getAlbumAllComments = QZoneCollectors.Photos.getAlbumAllComments;
-
-/** 获取所有的相册的评论（P2：委托 collectors/Photos） */
-API.Photos.getAllAlbumsComments = QZoneCollectors.Photos.getAllAlbumsComments;
-
-/** 获取单张相片的所有评论（P2：委托 collectors/Photos） */
-API.Photos.getImageAllComments = QZoneCollectors.Photos.getImageAllComments;
-
-/** 获取所有的相片的评论（P2：委托 collectors/Photos） */
-API.Photos.getAllImagesComments = QZoneCollectors.Photos.getAllImagesComments;
-
-/** 添加所有相册的相片下载任务（P2：委托 collectors/Photos） */
-API.Photos.addAlbumsDownloadTasks = QZoneCollectors.Photos.addAlbumsDownloadTasks;
-
-/** 添加相册预览图的下载任务（P2：委托 collectors/Photos） */
-API.Photos.addPreviewDownloadTasks = QZoneCollectors.Photos.addPreviewDownloadTasks;
-
-/** 添加评论的下载任务（P2：委托 collectors/Photos） */
-API.Photos.addCommentDownloadTasks = QZoneCollectors.Photos.addCommentDownloadTasks;
-
-/** 添加单个相册的相片下载任务（P2：委托 collectors/Photos） */
-API.Photos.addPhotosDownloadTasks = QZoneCollectors.Photos.addPhotosDownloadTasks;
-
-/** 导出相册与相片（P2：委托 exporters/Photos） */
-API.Photos.exportAllListToFiles = QZoneExporters.Photos.exportAllListToFiles;
-
-/** 导出相册（P2：委托 exporters/Photos） */
-API.Photos.exportAlbumsToFiles = QZoneExporters.Photos.exportAlbumsToFiles;
-
-/** 导出相册到HTML文件（P2：委托 exporters/Photos） */
-API.Photos.exportAlbumsToHtml = QZoneExporters.Photos.exportAlbumsToHtml;
-
-/** 导出相册到MD文件（P2：委托 exporters/Photos） */
-API.Photos.exportAlbumsToMarkdown = QZoneExporters.Photos.exportAlbumsToMarkdown;
-
-/** 获取相册的Markdown内容（P2：委托 exporters/Photos） */
-API.Photos.getAlbumsMarkdown = QZoneExporters.Photos.getAlbumsMarkdown;
-
-/** 导出相册到JSON文件（P2：委托 exporters/Photos） */
-API.Photos.exportAlbumsToJson = QZoneExporters.Photos.exportAlbumsToJson;
-
-/** 导出相片（P2：委托 exporters/Photos） */
-API.Photos.exportPhotosToFiles = QZoneExporters.Photos.exportPhotosToFiles;
-
-/** 导出相册与相片到 SPA（P2：委托 exporters/Photos） */
-API.Photos.exportToSpa = QZoneExporters.Photos.exportToSpa;
-
-/** 导出相片到HTML文件（P2：委托 exporters/Photos） */
-API.Photos.exportPhotosToHtml = QZoneExporters.Photos.exportPhotosToHtml;
-
-/** 导出相片到MD文件（P2：委托 exporters/Photos） */
-API.Photos.exportPhotosToMarkdown = QZoneExporters.Photos.exportPhotosToMarkdown;
-
-/** 获取相片的MD内容（P2：委托 exporters/Photos） */
-API.Photos.getPhotosMarkdownContents = QZoneExporters.Photos.getPhotosMarkdownContents;
-
-/** 导出相片到JSON文件（P2：委托 exporters/Photos） */
-API.Photos.exportPhotosToJson = QZoneExporters.Photos.exportPhotosToJson;
-
-/** 导出类型是否为文件夹或文件（P2：委托 collectors/Photos） */
-API.Photos.isFile = QZoneCollectors.Photos.isFile;
-
-/** 根据相册ID获取相册列表中的相册（P2-3：委托 repos/modules/photos） */
-API.Photos.getAlbumById = QZoneRepo.Photos.getAlbumById;
-
-/** 根据相册ID获取相册列表中的相片列表（P2-3：委托 repos/modules/photos） */
-API.Photos.getPhotosByAlbumId = QZoneRepo.Photos.getPhotosByAlbumId;
-
-/** 是否增量条目（P2-3：委托 repos/modules/photos） */
-API.Photos.isNewAlbum = QZoneRepo.Photos.isNewAlbum;
-
-/** 是否增量条目（P2-3：委托 repos/modules/photos） */
-API.Photos.isNewItem = QZoneRepo.Photos.isNewItem;
-
-/** 初始化相册列表（P2：委托 collectors/Photos） */
-API.Photos.initAlbums = QZoneCollectors.Photos.initAlbums;
-
-/** 获取相册赞记录（P2：委托 collectors/Photos） */
-API.Photos.getAlbumsLikeList = QZoneCollectors.Photos.getAlbumsLikeList;
-
-/** 获取相片赞记录（P2：委托 collectors/Photos） */
-API.Photos.getPhotosLikeList = QZoneCollectors.Photos.getPhotosLikeList;
-
-/** 转换数据（P2：委托 collectors/Photos） */
-API.Photos.addPhotoUniKey = QZoneCollectors.Photos.addPhotoUniKey;
-
-/** 获取单条全部最近访问（P2：委托 collectors/Photos） */
-API.Photos.getItemAllVisitorsList = QZoneCollectors.Photos.getItemAllVisitorsList;
-
-/** 获取最近访问（P2：委托 collectors/Photos） */
-API.Photos.getAllVisitorList = QZoneCollectors.Photos.getAllVisitorList;
-
-/** 获取相册的文件夹（P2：委托 collectors/Photos） */
-API.Photos.getAlbumFolderPath = QZoneCollectors.Photos.getAlbumFolderPath;
-
-/** 重新排序（P2：委托 collectors/Photos） */
-API.Photos.sortAlbums = QZoneCollectors.Photos.sortAlbums;
-
-/** 重置相册排序号（P2：委托 collectors/Photos） */
-API.Photos.resetAlbumOrderNumber = QZoneCollectors.Photos.resetAlbumOrderNumber;
-
-/** 获取相片名称（P2：委托 collectors/Photos） */
-API.Photos.getImageFileName = QZoneCollectors.Photos.getImageFileName;
-
-/** 添加下载表情任务（P2：委托 collectors/Photos） */
-API.Photos.addDownloadEmoticonTasks = QZoneCollectors.Photos.addDownloadEmoticonTasks;
+/** 五层实现别名：collectors / exporters / repos / packagers（保持方法引用全等） */
+Object.assign(API.Photos, {
+    toImages: QZoneCollectors.Photos.toImages,
+    getAllImagesInfos: QZoneCollectors.Photos.getAllImagesInfos,
+    refreshAllPhotoAlbumInfo: QZoneCollectors.Photos.refreshAllPhotoAlbumInfo,
+    refreshPhotoAlbumInfo: QZoneCollectors.Photos.refreshPhotoAlbumInfo,
+    getAlbumPageList: QZoneCollectors.Photos.getAlbumPageList,
+    getAllAlbumList: QZoneCollectors.Photos.getAllAlbumList,
+    getAlbumImagePageList: QZoneCollectors.Photos.getAlbumImagePageList,
+    getAlbumImageAllList: QZoneCollectors.Photos.getAlbumImageAllList,
+    getAlbumImageAllListByDetail: QZoneCollectors.Photos.getAlbumImageAllListByDetail,
+    getAllAlbumImageList: QZoneCollectors.Photos.getAllAlbumImageList,
+    getAllAlbumImageListByDetail: QZoneCollectors.Photos.getAllAlbumImageListByDetail,
+    getAllAlbumImageListByListType: QZoneCollectors.Photos.getAllAlbumImageListByListType,
+    getAlbumAllComments: QZoneCollectors.Photos.getAlbumAllComments,
+    getAllAlbumsComments: QZoneCollectors.Photos.getAllAlbumsComments,
+    getImageAllComments: QZoneCollectors.Photos.getImageAllComments,
+    getAllImagesComments: QZoneCollectors.Photos.getAllImagesComments,
+    addAlbumsDownloadTasks: QZoneCollectors.Photos.addAlbumsDownloadTasks,
+    addPreviewDownloadTasks: QZoneCollectors.Photos.addPreviewDownloadTasks,
+    addCommentDownloadTasks: QZoneCollectors.Photos.addCommentDownloadTasks,
+    addPhotosDownloadTasks: QZoneCollectors.Photos.addPhotosDownloadTasks,
+    exportAllListToFiles: QZoneExporters.Photos.exportAllListToFiles,
+    exportAlbumsToFiles: QZoneExporters.Photos.exportAlbumsToFiles,
+    exportAlbumsToHtml: QZoneExporters.Photos.exportAlbumsToHtml,
+    exportAlbumsToMarkdown: QZoneExporters.Photos.exportAlbumsToMarkdown,
+    getAlbumsMarkdown: QZoneExporters.Photos.getAlbumsMarkdown,
+    exportAlbumsToJson: QZoneExporters.Photos.exportAlbumsToJson,
+    exportPhotosToFiles: QZoneExporters.Photos.exportPhotosToFiles,
+    exportToSpa: QZoneExporters.Photos.exportToSpa,
+    exportPhotosToHtml: QZoneExporters.Photos.exportPhotosToHtml,
+    exportPhotosToMarkdown: QZoneExporters.Photos.exportPhotosToMarkdown,
+    getPhotosMarkdownContents: QZoneExporters.Photos.getPhotosMarkdownContents,
+    exportPhotosToJson: QZoneExporters.Photos.exportPhotosToJson,
+    isFile: QZoneCollectors.Photos.isFile,
+    getAlbumById: QZoneRepo.Photos.getAlbumById,
+    getPhotosByAlbumId: QZoneRepo.Photos.getPhotosByAlbumId,
+    isNewAlbum: QZoneRepo.Photos.isNewAlbum,
+    isNewItem: QZoneRepo.Photos.isNewItem,
+    initAlbums: QZoneCollectors.Photos.initAlbums,
+    getAlbumsLikeList: QZoneCollectors.Photos.getAlbumsLikeList,
+    getPhotosLikeList: QZoneCollectors.Photos.getPhotosLikeList,
+    addPhotoUniKey: QZoneCollectors.Photos.addPhotoUniKey,
+    getItemAllVisitorsList: QZoneCollectors.Photos.getItemAllVisitorsList,
+    getAllVisitorList: QZoneCollectors.Photos.getAllVisitorList,
+    getAlbumFolderPath: QZoneCollectors.Photos.getAlbumFolderPath,
+    sortAlbums: QZoneCollectors.Photos.sortAlbums,
+    resetAlbumOrderNumber: QZoneCollectors.Photos.resetAlbumOrderNumber,
+    getImageFileName: QZoneCollectors.Photos.getImageFileName,
+    addDownloadEmoticonTasks: QZoneCollectors.Photos.addDownloadEmoticonTasks,
+});

@@ -75,7 +75,7 @@ export function useMotion(): Motion {
 }
 
 /** 非 composable 场景（纯函数/工具内）读取降级状态；模块加载时同步一次 */
-export function prefersReducedMotion(): boolean {
+function prefersReducedMotion(): boolean {
   ensureMedia()
   return reduced.value
 }

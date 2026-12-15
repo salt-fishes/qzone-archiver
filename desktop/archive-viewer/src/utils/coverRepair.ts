@@ -15,7 +15,7 @@ const coverFrameCache = new Map<string, string>()
 /**
  * 采样检测图片是否为纯黑帧（缩到 24x24 后统计亮度）
  */
-export function isBlackImage(img: HTMLImageElement): boolean {
+function isBlackImage(img: HTMLImageElement): boolean {
   const size = 24
   const canvas = document.createElement('canvas')
   canvas.width = size
@@ -42,7 +42,7 @@ export function isBlackImage(img: HTMLImageElement): boolean {
  * 从本地 mp4 提取一帧封面（跳到 0.1s 跳过可能黑的首帧）
  * @returns JPEG dataURL，失败返回 null
  */
-export function extractVideoFrame(src: string): Promise<string | null> {
+function extractVideoFrame(src: string): Promise<string | null> {
   return new Promise(resolve => {
     const video = document.createElement('video')
     video.muted = true

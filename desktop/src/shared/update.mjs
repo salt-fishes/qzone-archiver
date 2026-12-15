@@ -57,7 +57,7 @@ const HTML_ENTITIES = {
 };
 
 /** 轻量 HTML 实体解码（GitHub Atom content 是转义后的 HTML） */
-export function decodeHtmlEntities(value) {
+function decodeHtmlEntities(value) {
   return String(value ?? '')
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))

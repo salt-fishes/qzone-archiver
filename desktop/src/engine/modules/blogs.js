@@ -49,137 +49,27 @@ API.Blogs.export = async() => {
     indicator.complete();
 }
 
-/**
- * 获取所有日志的内容（P2：委托 collectors/Blogs）
- * @param {Array} items 日志列表
- */
-API.Blogs.getAllContents = QZoneCollectors.Blogs.getAllContents;
-
-
-/**
- * 获取单页的日志列表（P2：委托 collectors/Blogs）
- * @param {integer} pageIndex 指定页的索引
- * @param {StatusIndicator} indicator 状态更新器
- */
-API.Blogs.getList = QZoneCollectors.Blogs.getList;
-
-
-/**
- * 获取所有日志列表（P2：委托 collectors/Blogs）
- */
-API.Blogs.getAllList = QZoneCollectors.Blogs.getAllList;
-
-
-/**
- * 获取所有日志的评论列表（P2：委托 collectors/Blogs）
- * @param {string} item 日志
- */
-API.Blogs.getItemsAllCommentList = QZoneCollectors.Blogs.getItemsAllCommentList;
-
-/**
- * 获取单条日志的单页评论列表（P2：委托 collectors/Blogs）
- * @param {object} item 日志
- * @param {integer} pageIndex 页数索引
- */
-API.Blogs.getItemCommentList = QZoneCollectors.Blogs.getItemCommentList;
-
-/**
- * 获取单条日志的全部评论列表（P2：委托 collectors/Blogs）
- * @param {object} item 日志
- */
-API.Blogs.getItemAllCommentList = QZoneCollectors.Blogs.getItemAllCommentList;
-
-
-/**
- * 所有日志转换成导出文件
- * @param {Array} items 日志列表
- */
-API.Blogs.exportAllListToFiles = QZoneExporters.Blogs.exportAllListToFiles;
-
-/**
- * 导出日志到 SPA（P2：委托 exporters/Blogs，文件结构说明见 exporters/blogs.js）
- * @param {Array} items 日志列表
- */
-API.Blogs.exportToSpa = QZoneExporters.Blogs.exportToSpa;
-
-/**
- * 导出日志到HTML文件
- * @param {Array} items 日志列表
- */
-API.Blogs.exportToHtml = QZoneExporters.Blogs.exportToHtml;
-
-
-/**
- * 导出日志到HTML文件（P2：委托 exporters/Blogs）
- * @param {Array} items 日志列表
- */
-API.Blogs.exportToPDF = QZoneExporters.Blogs.exportToPDF;
-
-/**
- * 导出日志到MarkDown文件
- * @param {Array} items 日志列表
- */
-API.Blogs.exportToMarkdown = QZoneExporters.Blogs.exportToMarkdown;
-
-/**
- * 获取单篇日志的MD内容（P2：委托 exporters/Blogs）
- * @param {object} item 日志信息
- */
-API.Blogs.getMarkdown = QZoneExporters.Blogs.getMarkdown;
-
-/**
- * 处理日志列表的图片（P2：委托 collectors/Blogs）
- * @param {Array} items 日志列表
- */
-API.Blogs.handerListImages = QZoneCollectors.Blogs.handerListImages;
-
-/**
- * 处理日志内容的图片（P2：委托 collectors/Blogs）
- * @param {object} item 日志
- * @param {Array} images 图片元素列表
- */
-API.Blogs.handerContentImages = QZoneCollectors.Blogs.handerContentImages;
-
-/**
- * 处理视频信息（简单处理，没仔细研究）（P2：委托 collectors/Blogs）
- * @param {object} item 日志
- * @param {Array} embeds 图片元素列表
- */
-API.Blogs.handerMedias = QZoneCollectors.Blogs.handerMedias;
-
-/**
- * 导出日志到JSON文件
- * @param {Array} items 日志列表
- */
-API.Blogs.exportToJson = QZoneExporters.Blogs.exportToJson;
-
-/**
- * 日志自定义排序（置顶排前，同是置顶最新发表在前，非置顶最新发表在前）（P2：委托 collectors/Blogs）
- * @param {Array} items 列表
- */
-API.Blogs.sort = QZoneCollectors.Blogs.sort;
-
-/**
- * 获取日志赞记录（P2：委托 collectors/Blogs）
- * @param {Array} items 日志列表
- */
-API.Blogs.getAllLikeList = QZoneCollectors.Blogs.getAllLikeList;
-
-
-/**
- * 获取单条日志的全部最近访问（P2：委托 collectors/Blogs）
- * @param {object} item 说说
- */
-API.Blogs.getItemAllVisitorsList = QZoneCollectors.Blogs.getItemAllVisitorsList;
-
-/**
- * 获取日志最近访问（P2：委托 collectors/Blogs）
- * @param {Array} items 日志列表
- */
-API.Blogs.getAllVisitorList = QZoneCollectors.Blogs.getAllVisitorList;
-
-/**
- * 获取日志阅读数（P2：委托 collectors/Blogs）
- * @param {Array} items 日志列表
- */
-API.Blogs.getAllReadCount = QZoneCollectors.Blogs.getAllReadCount;
+/** 五层实现别名：collectors / exporters / repos / packagers（保持方法引用全等） */
+Object.assign(API.Blogs, {
+    getAllContents: QZoneCollectors.Blogs.getAllContents,
+    getList: QZoneCollectors.Blogs.getList,
+    getAllList: QZoneCollectors.Blogs.getAllList,
+    getItemsAllCommentList: QZoneCollectors.Blogs.getItemsAllCommentList,
+    getItemCommentList: QZoneCollectors.Blogs.getItemCommentList,
+    getItemAllCommentList: QZoneCollectors.Blogs.getItemAllCommentList,
+    exportAllListToFiles: QZoneExporters.Blogs.exportAllListToFiles,
+    exportToSpa: QZoneExporters.Blogs.exportToSpa,
+    exportToHtml: QZoneExporters.Blogs.exportToHtml,
+    exportToPDF: QZoneExporters.Blogs.exportToPDF,
+    exportToMarkdown: QZoneExporters.Blogs.exportToMarkdown,
+    getMarkdown: QZoneExporters.Blogs.getMarkdown,
+    handerListImages: QZoneCollectors.Blogs.handerListImages,
+    handerContentImages: QZoneCollectors.Blogs.handerContentImages,
+    handerMedias: QZoneCollectors.Blogs.handerMedias,
+    exportToJson: QZoneExporters.Blogs.exportToJson,
+    sort: QZoneCollectors.Blogs.sort,
+    getAllLikeList: QZoneCollectors.Blogs.getAllLikeList,
+    getItemAllVisitorsList: QZoneCollectors.Blogs.getItemAllVisitorsList,
+    getAllVisitorList: QZoneCollectors.Blogs.getAllVisitorList,
+    getAllReadCount: QZoneCollectors.Blogs.getAllReadCount,
+});

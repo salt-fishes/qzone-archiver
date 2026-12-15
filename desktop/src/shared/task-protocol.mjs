@@ -33,24 +33,6 @@ export const TASK_LIFECYCLE_STATES = Object.freeze([
 ]);
 
 /**
- * 产品级任务阶段（v6 任务收口）。
- * pausing / resuming / stalled / cancelling 不再是阶段，而是 TASK_FLAGS。
- */
-export const TASK_PHASES = Object.freeze([
-  'idle',
-  'preparing',
-  'running',
-  'paused',
-  'finalizing',
-  'completed',
-  'cancelled',
-  'failed',
-]);
-
-/** 产品级标志（与阶段正交，可同时出现） */
-export const TASK_FLAGS = Object.freeze(['pausing', 'resuming', 'stalled', 'cancelling']);
-
-/**
  * 内部状态 → 产品阶段。
  * - pausing / stalled 仍属于 running（前者是按钮 ack，后者是活性告警）
  * - resuming 仍属于 paused（恢复还没真正开始）
@@ -86,14 +68,10 @@ export function toTaskFlags(state) {
   };
 }
 
-export function isTaskPhase(value) {
-  return TASK_PHASES.includes(value);
-}
-
-export const TERMINAL_TASK_STATES = Object.freeze(['completed', 'cancelled', 'failed']);
+const TERMINAL_TASK_STATES = Object.freeze(['completed', 'cancelled', 'failed']);
 
 /** 非终态且需要恢复/展示的状态 */
-export const ACTIVE_TASK_STATES = Object.freeze([
+const ACTIVE_TASK_STATES = Object.freeze([
   'preparing',
   'running',
   'pausing',
@@ -103,15 +81,12 @@ export const ACTIVE_TASK_STATES = Object.freeze([
   'stalled',
 ]);
 
-/** paused 原因（与 M0 task-machine 保持一致） */
-export const PAUSED_REASONS = Object.freeze(['user', 'engine_lost', 'auth_lost', 'rate_limited']);
-
 /**
  * 可直接 resume 的暂停原因：
  * engine_lost / auth_lost 时引擎会话已失效，新引擎里没有运行中的任务，
  * 直接 resume 只会把状态误置回 running。
  */
-export const RESUMABLE_PAUSED_REASONS = Object.freeze(['user', 'rate_limited']);
+const RESUMABLE_PAUSED_REASONS = Object.freeze(['user', 'rate_limited']);
 
 export function canResumePaused(reason) {
   return reason == null || RESUMABLE_PAUSED_REASONS.includes(reason);
@@ -144,25 +119,6 @@ export function isActiveTaskState(state) {
   return ACTIVE_TASK_STATES.includes(state);
 }
 
-/** 命令（main → engine） */
-export const TASK_COMMANDS = Object.freeze({
-  prepare: 'prepare',
-  start: 'start',
-  pause: 'pause',
-  resume: 'resume',
-  cancel: 'cancel',
-});
-
-/** 事实（engine → main） */
-export const TASK_FACTS = Object.freeze({
-  started: 'started',
-  heartbeat: 'heartbeat',
-  phase: 'phase',
-  step: 'step',
-  finished: 'finished',
-  aborted: 'aborted',
-});
-
 /** 超时/节奏（RFC D1–D24 的默认值） */
 export const TASK_TIMEOUTS = Object.freeze({
   /** prepare 命令 ack 上限 */
@@ -189,41 +145,3 @@ export const TASK_TIMEOUTS = Object.freeze({
   /** stalled 硬阈值（UI 强提示，不自动取消） */
   stallHardMs: 600_000,
 });
-
-/** journal 事件类型（TaskStore appendJournal 的 type） */
-export const TASK_EVENT_TYPES = Object.freeze([
-  'task-created',
-  'run-started',
-  'prepare-start',
-  'prepare-ok',
-  'engine-started',
-  'phase-start',
-  'phase-end',
-  'step-start',
-  'step-end',
-  'heartbeat',
-  'retry',
-  'pause-request',
-  'paused',
-  'resume-request',
-  'resumed',
-  'cancel-request',
-  'cancelled',
-  'stall',
-  'engine-lost',
-  'finalize-start',
-  'finalize-end',
-  'finished',
-  'interrupted',
-  'abandoned',
-]);
-
-/** 命令信封（便于以后主进程/引擎统一序列化） */
-export function commandEnvelope({ taskId, cmd, seq, args }) {
-  return { v: TASK_PROTOCOL_VERSION, taskId, cmd, seq, args: args || {} };
-}
-
-/** 事实信封 */
-export function factEnvelope({ taskId, type, seq, data }) {
-  return { v: TASK_PROTOCOL_VERSION, taskId, type, seq, data: data || {} };
-}

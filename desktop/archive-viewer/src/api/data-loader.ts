@@ -40,7 +40,7 @@ const PHOTOS_BASE = DEV ? '/Albums/' : '../../Albums/'
  * @param src 相对路径或绝对路径
  * @param varName 数据挂在 window 上的变量名
  */
-export function loadScript<T>(src: string, varName?: string): Promise<T> {
+function loadScript<T>(src: string, varName?: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const target = (window as any)[varName || '']
     if (loadedScripts.has(src) && target !== undefined) {

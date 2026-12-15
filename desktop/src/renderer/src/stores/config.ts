@@ -50,7 +50,7 @@ export const MODULE_KEYS: string[] = MODULE_DEFS.filter((m) => m.exportable).map
 /* ============ 纯工具 ============ */
 
 /** 深度合并（默认结构 + 已保存覆盖），普通对象 */
-export function deepMerge(base: any, over: any): any {
+function deepMerge(base: any, over: any): any {
   const out: any = Array.isArray(base) ? [...base] : { ...base };
   if (!over || typeof over !== 'object' || Array.isArray(over)) return out;
   for (const k of Object.keys(over)) {
@@ -80,7 +80,7 @@ export function setPath(obj: any, key: string, val: any) {
 }
 
 /** 转纯对象（reactive proxy 跨 IPC 会 DataCloneError，必须深拷贝） */
-export function toPlain<T>(obj: T): T {
+function toPlain<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 }
 

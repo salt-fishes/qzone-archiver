@@ -13,33 +13,18 @@ import { sendToUi } from './engine-bridge.js';
 import { logger } from './logger.js';
 import { PushChannels } from '../../shared/ipc-contract.mjs';
 import {
-  PAUSED_REASONS,
+  TASK_LIFECYCLE_STATES,
   canResumePaused,
   taskCapabilities,
   toTaskPhase,
   toTaskFlags,
 } from '../../shared/task-protocol.mjs';
 
-export const TASK_STATES = [
-  'idle',
-  'preparing',
-  'running',
-  'pausing',
-  'paused',
-  'resuming',
-  'finalizing',
-  'stalled',
-  'completed',
-  'cancelled',
-  'failed',
-];
+/** 生命周期状态清单复用协议单一来源（保留原导出名给状态机调用方/单测） */
+export const TASK_STATES = TASK_LIFECYCLE_STATES;
 
-/**
- * paused 原因与恢复判定（v5.5 M1 起收敛到 shared/task-protocol.mjs）：
- *  user / engine_lost / auth_lost / rate_limited；engine_lost/auth_lost 不可直接 resume。
- * 这里 re-export 保持 M0 调用方（ipc/backup.js、单测）的 import 路径不变。
- */
-export { PAUSED_REASONS, canResumePaused };
+/** 恢复判定 re-export（保持 M0 调用方/单测的 import 路径不变） */
+export { canResumePaused };
 
 /**
  * 事件转移表：event → { from[], to }

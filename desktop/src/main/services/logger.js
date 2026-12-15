@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 
-export const LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
+const LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
 
 /**
  * stdout 镜像（§K 同源保护）：启动它的终端已断开时写入会抛 EPIPE。
@@ -37,8 +37,8 @@ const MAIN_MAX_ARCHIVES = 3;
 const TASK_MAX_BYTES = 5 * 1024 * 1024; // §K6：任务日志轮转 5MB × 2
 const TASK_MAX_ARCHIVES = 2;
 /** v5.0：日志保留天数（应用日志与任务日志同口径）与任务日志保留个数上限 */
-export const LOG_RETENTION_DAYS = 14;
-export const TASK_LOG_KEEP = 20;
+const LOG_RETENTION_DAYS = 14;
+const TASK_LOG_KEEP = 20;
 
 /**
  * 文件落地器：惰性目录由调用方保证 + 追加 + 轮转 + 降级可见（main 与任务日志共用）

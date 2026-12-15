@@ -57,71 +57,29 @@ API.Messages.export = async() => {
     indicator.complete();
 }
 
-/** 获取单页的说说列表（P2：委托 collectors/Messages） */
-API.Messages.getList = QZoneCollectors.Messages.getList;
-
-/** 获取所有说说列表（P2：委托 collectors/Messages） */
-API.Messages.getAllList = QZoneCollectors.Messages.getAllList;
-
-/** 获取所有说说的全文内容（P2：委托 collectors/Messages） */
-API.Messages.getAllFullContent = QZoneCollectors.Messages.getAllFullContent;
-
-/** 获取单条说说的单页评论列表（P2：委托 collectors/Messages） */
-API.Messages.getItemCommentList = QZoneCollectors.Messages.getItemCommentList;
-
-/** 获取单条说说的全部评论列表（P2：委托 collectors/Messages） */
-API.Messages.getItemAllCommentList = QZoneCollectors.Messages.getItemAllCommentList;
-
-/** 获取所有说说的评论列表（P2：委托 collectors/Messages） */
-API.Messages.getItemsAllCommentList = QZoneCollectors.Messages.getItemsAllCommentList;
-
-/** 所有说说转换成导出文件（P2：委托 exporters/Messages） */
-API.Messages.exportAllListToFiles = QZoneExporters.Messages.exportAllListToFiles;
-
-/** 导出说说到HTML文件（P2：委托 exporters/Messages） */
-API.Messages.exportToHtml = QZoneExporters.Messages.exportToHtml;
-
-/** 导出说说到Markdown文件（P2：委托 exporters/Messages） */
-API.Messages.exportToMarkdown = QZoneExporters.Messages.exportToMarkdown;
-
-/** 导出说说到JSON文件（P2：委托 exporters/Messages） */
-API.Messages.exportToJson = QZoneExporters.Messages.exportToJson;
-
-/** 导出说说到 SPA（P2：委托 exporters/Messages，数据策略说明见 exporters/messages.js） */
-API.Messages.exportToSpa = QZoneExporters.Messages.exportToSpa;
-
-/** 获取说说的MD内容（P2：委托 exporters/Messages） */
-API.Messages.getMarkdown = QZoneExporters.Messages.getMarkdown;
-
-/** 添加说说的多媒体下载任务（P2：委托 collectors/Messages） */
-API.Messages.addMediaToTasks = QZoneCollectors.Messages.addMediaToTasks;
-
-/** 获取所有图片（超9张需单独获取）（P2：委托 collectors/Messages） */
-API.Messages.getAllImages = QZoneCollectors.Messages.getAllImages;
-
-/** 处理数据（P2：委托 repo/Messages） */
-API.Messages.convert = QZoneRepo.Messages.convert;
-
-/** 说说内容是否包含指定屏蔽词（P2：委托 collectors/Messages） */
-API.Messages.isMatchFilterKey = QZoneCollectors.Messages.isMatchFilterKey;
-
-/** 过滤含屏蔽词的说说（P2：委托 collectors/Messages） */
-API.Messages.filterKeyWords = QZoneCollectors.Messages.filterKeyWords;
-
-/** 获取说说赞记录（P2：委托 collectors/Messages） */
-API.Messages.getAllLikeList = QZoneCollectors.Messages.getAllLikeList;
-
-/** 获取单条说说的全部最近访问（P2：委托 collectors/Messages） */
-API.Messages.getItemAllVisitorsList = QZoneCollectors.Messages.getItemAllVisitorsList;
-
-/** 获取说说最近访问（P2：委托 collectors/Messages） */
-API.Messages.getAllVisitorList = QZoneCollectors.Messages.getAllVisitorList;
-
-/** 处理特殊坐标（P2：委托 collectors/Messages） */
-API.Messages.dealLbs = QZoneCollectors.Messages.dealLbs;
-
-/** 刷新微信同步说说的坐标信息（P2：委托 collectors/Messages） */
-API.Messages.refreshWeChatLbsInfo = QZoneCollectors.Messages.refreshWeChatLbsInfo;
-
-/** 添加下载表情任务（P2：委托 collectors/Messages） */
-API.Messages.addDownloadEmoticonTasks = QZoneCollectors.Messages.addDownloadEmoticonTasks;
+/** 五层实现别名：collectors / exporters / repos / packagers（保持方法引用全等） */
+Object.assign(API.Messages, {
+    getList: QZoneCollectors.Messages.getList,
+    getAllList: QZoneCollectors.Messages.getAllList,
+    getAllFullContent: QZoneCollectors.Messages.getAllFullContent,
+    getItemCommentList: QZoneCollectors.Messages.getItemCommentList,
+    getItemAllCommentList: QZoneCollectors.Messages.getItemAllCommentList,
+    getItemsAllCommentList: QZoneCollectors.Messages.getItemsAllCommentList,
+    exportAllListToFiles: QZoneExporters.Messages.exportAllListToFiles,
+    exportToHtml: QZoneExporters.Messages.exportToHtml,
+    exportToMarkdown: QZoneExporters.Messages.exportToMarkdown,
+    exportToJson: QZoneExporters.Messages.exportToJson,
+    exportToSpa: QZoneExporters.Messages.exportToSpa,
+    getMarkdown: QZoneExporters.Messages.getMarkdown,
+    addMediaToTasks: QZoneCollectors.Messages.addMediaToTasks,
+    getAllImages: QZoneCollectors.Messages.getAllImages,
+    convert: QZoneRepo.Messages.convert,
+    isMatchFilterKey: QZoneCollectors.Messages.isMatchFilterKey,
+    filterKeyWords: QZoneCollectors.Messages.filterKeyWords,
+    getAllLikeList: QZoneCollectors.Messages.getAllLikeList,
+    getItemAllVisitorsList: QZoneCollectors.Messages.getItemAllVisitorsList,
+    getAllVisitorList: QZoneCollectors.Messages.getAllVisitorList,
+    dealLbs: QZoneCollectors.Messages.dealLbs,
+    refreshWeChatLbsInfo: QZoneCollectors.Messages.refreshWeChatLbsInfo,
+    addDownloadEmoticonTasks: QZoneCollectors.Messages.addDownloadEmoticonTasks,
+});
