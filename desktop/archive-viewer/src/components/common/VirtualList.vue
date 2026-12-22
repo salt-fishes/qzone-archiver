@@ -418,25 +418,25 @@ defineExpose({ scrollToItem })
     white-space: nowrap;
   }
   .vl-current-count { font-size: 0.58rem; flex: none; }
-  .vl-current .seg-density-btn { font-size: 0.58rem; padding: 2px 2px; }
+  .vl-current .seg-density-btn { font-size: 0.56rem; padding: 2px 5px; }
 }
 
-/* 网格密度（§4.2）：分段头通栏，卡片 2~3 列随宽度自适应 */
+/* 网格密度（§4.2）：独立纸卡 + 分段头通栏，卡片 2~3 列随宽度自适应 */
 .vl-grid {
   height: 100%;
   overflow-y: auto;
-  border: var(--line-1);
-  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  background: transparent;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
-  gap: var(--sp-2);
-  padding: var(--sp-2);
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0 var(--sp-4);
   align-content: start;
 }
 
 .vl-grid-seg {
   grid-column: 1 / -1;
-  margin: calc(var(--sp-2) * -1) calc(var(--sp-2) * -1) 0;
+  margin: 0;
 }
 
 .vl-grid-cell {

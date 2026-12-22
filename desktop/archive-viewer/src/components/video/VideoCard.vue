@@ -1,6 +1,6 @@
 <template>
   <div class="video-card">
-    <!-- 网格形态（视频列表铺开）：小封面 + 标题 + 紧凑统计 -->
+    <!-- 网格形态（视频列表铺开）：封面 + 标题 + 日期 / 紧凑统计 -->
     <button
       v-if="variant === 'grid'"
       type="button"
@@ -18,11 +18,17 @@
         />
         <span v-else class="video-grid-thumb-empty">▶</span>
         <span v-if="!index.hasLocalVideo" class="video-grid-ext" title="外部视频无本地文件">外链</span>
+        <span class="video-grid-play" aria-hidden="true">▶</span>
       </span>
-      <span class="video-grid-title" :title="displayTitle">{{ displayTitle }}</span>
-      <span class="video-grid-stats">
-        <span v-if="index.commentCount > 0" class="video-grid-stat">✎ {{ index.commentCount }}</span>
-        <span v-if="index.likeCount > 0" class="video-grid-stat">♡ {{ index.likeCount }}</span>
+      <span class="video-grid-body">
+        <span class="video-grid-title" :class="{ 'is-empty': !index.title }" :title="displayTitle">{{ displayTitle }}</span>
+        <span class="video-grid-meta">
+          <span class="video-grid-date">{{ dateLabel }}</span>
+          <span class="video-grid-stats">
+            <span v-if="index.commentCount > 0" class="video-grid-stat">✎ {{ index.commentCount }}</span>
+            <span v-if="index.likeCount > 0" class="video-grid-stat">♡ {{ index.likeCount }}</span>
+          </span>
+        </span>
       </span>
     </button>
 
@@ -99,6 +105,8 @@ const MODULE = 'Videos'
 const displayTitle = computed(() => props.index.title || '(无标题)')
 // 摘要去格式化后展示
 const displayDesc = computed(() => stripFormatting(props.index.desc || ''))
+// 网格卡日期：YYYY-MM-DD
+const dateLabel = computed(() => (props.index.time || '').slice(0, 10) || '——')
 
 /** 封面图地址：本地路径优先（经 resolveModulePath 转换），远程 URL 原样返回 */
 const coverSrc = computed(() => {
@@ -118,26 +126,18 @@ function handleClick() {
 </script>
 
 <style scoped>
-/* Video 模块的类型标签用深色背景（与 Share 保持一致） */
-.archive-entry :deep(.entry-type-tag) {
-  color: var(--ink);
-  background: var(--paper-raised);
-  border-color: var(--ink-muted);
-  padding: 1px 8px;
-}
-
 /* 外部视频警告徽章：琥珀色 */
 .archive-entry :deep(.entry-badge-external) {
-  color: #b8860b;
-  border-color: #b8860b;
-  background: rgba(184, 134, 11, 0.1);
+  color: var(--gold);
+  border-color: var(--gold);
+  background: transparent;
 }
 
 /* ============ 网格形态 ============ */
 .video-grid-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sp-1);
   width: 100%;
   padding: 0;
   background: transparent;
@@ -145,6 +145,8 @@ function handleClick() {
   cursor: pointer;
   text-align: left;
   font-family: inherit;
+  color: inherit;
+  scroll-margin-top: 96px;
 }
 
 .video-grid-thumb {
@@ -155,7 +157,13 @@ function handleClick() {
   overflow: hidden;
   background: var(--paper-2);
   border: var(--rule);
-  transition: border-color 0.15s;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.video-grid-thumb :deep(.video-cover),
+.video-grid-thumb :deep(.video-cover-fallback) {
+  border: 0;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .video-grid-thumb-empty {
@@ -164,9 +172,9 @@ function handleClick() {
   justify-content: center;
   width: 100%;
   height: 100%;
-  color: var(--ink-3);
+  color: var(--ink-muted);
   font-size: 1.2rem;
-  opacity: 0.5;
+  opacity: 0.55;
 }
 
 /* 外链角标：覆盖在封面右上角 */
@@ -175,41 +183,92 @@ function handleClick() {
   top: 6px;
   right: 6px;
   z-index: 1;
-  color: #b8860b;
-  background: rgba(242, 239, 231, 0.85);
-  border: 1px solid #b8860b;
-  padding: 0 5px;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1px solid var(--ink-muted);
+  padding: 0 6px;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
-  line-height: 1.4;
+  font-size: 0.58rem;
+  line-height: 1.5;
+}
+
+/* 播放角标：封面左下，静止时低调、悬停时朱砂点亮 */
+.video-grid-play {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  line-height: 1;
+  opacity: 0.82;
+  transition: opacity var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.video-grid-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 2px;
 }
 
 .video-grid-title {
   font-family: var(--font-serif-cn);
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   color: var(--ink);
-  line-height: 1.4;
+  line-height: 1.45;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  transition: color 0.15s;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.video-grid-title.is-empty {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.video-grid-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 1em;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
 }
 
 .video-grid-stats {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 1em;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  color: var(--ink-3);
+  gap: 8px;
 }
 
 .video-grid-card:hover .video-grid-thumb {
   border-color: var(--vermilion);
 }
 
+.video-grid-card:hover .video-grid-thumb :deep(.video-cover),
+.video-grid-card:hover .video-grid-thumb :deep(.video-cover-fallback) {
+  transform: scale(1.03);
+}
+
 .video-grid-card:hover .video-grid-title {
   color: var(--vermilion);
+}
+
+.video-grid-card:hover .video-grid-play {
+  opacity: 1;
+  background: var(--vermilion);
 }
 </style>

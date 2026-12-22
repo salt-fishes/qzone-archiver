@@ -1,128 +1,175 @@
 <template>
   <section ref="homeRef" class="home-view">
-    <!-- 章节标题 -->
-    <div class="section-head">
-      <span class="section-num">§ 01</span>
-      <h2 class="section-title"><WipeTitle>个人中心</WipeTitle></h2>
-      <span class="section-meta">{{ userStore.isReady ? '已就绪' : '加载中…' }}</span>
-    </div>
-
-    <!-- 加载状态：骨架占位（数据到达前的中间态，避免空白/内容闪现） -->
+    <!-- 加载状态：骨架占位（数据到达前的中间态） -->
     <div v-if="userStore.loading" class="app-loading-skeleton">
-      <div class="skeleton-list" style="max-width: 560px;">
+      <div class="skeleton-list home-skeleton">
         <div class="skeleton skeleton-card"></div>
         <div class="skeleton-grid">
           <div v-for="i in 6" :key="i" class="skeleton skeleton-block"></div>
         </div>
       </div>
     </div>
-    <div v-else-if="userStore.error" class="error-tip">
-      <p>{{ userStore.error }}</p>
-      <p class="hint">提示：请先通过扩展导出 SPA 备份，再双击 index.html 打开。</p>
-    </div>
 
-    <!-- 用户信息卡（数据就绪后颜色扫过显现） -->
-    <div v-else-if="userStore.isReady" class="user-card">
-      <div class="user-avatar">
-        <img v-if="userStore.avatar" :src="userStore.avatar" :alt="userStore.nickname" />
-        <span v-else class="avatar-placeholder">{{ (userStore.nickname || '档')[0] }}</span>
-      </div>
-      <div class="user-info">
-        <h3 class="user-name">{{ userStore.nickname || '匿名' }}</h3>
-        <div class="user-meta">
-          <span class="meta">№ {{ userStore.uin }}</span>
-          <span v-if="userStore.isOwner" class="tag tag-vermilion" style="margin-left: 8px;">本人</span>
+    <!-- 错误状态 -->
+    <StatePanel
+      v-else-if="userStore.error"
+      kind="error"
+      kicker="档案未就绪 · Offline"
+      :title="userStore.error"
+      description="提示：请先通过扩展导出 SPA 备份，再双击 index.html 打开。"
+    />
+
+    <template v-else-if="userStore.isReady">
+      <!-- 卷首：身份 + 馆藏跨度 + 核心数字 -->
+      <section class="hero">
+        <div class="hero-top">
+          <span class="hero-kicker">§ 01 · 卷首</span>
+          <span class="hero-kicker">Personal Archive · 馆藏总览</span>
         </div>
-      </div>
-    </div>
 
-    <!-- 档案起点：第一条说说 -->
-    <div class="section-head" v-if="userStore.isReady">
-      <span class="section-num">§ 02</span>
-      <h2 class="section-title"><WipeTitle>档案起点</WipeTitle></h2>
-      <span class="section-meta">第一条说说</span>
-    </div>
+        <div class="hero-main">
+          <div class="hero-identity">
+            <div class="user-avatar">
+              <img v-if="userStore.avatar" :src="userStore.avatar" :alt="userStore.nickname" />
+              <span v-else class="avatar-placeholder">{{ (userStore.nickname || '档')[0] }}</span>
+            </div>
+            <div class="user-info">
+              <h1 class="user-name">{{ userStore.nickname || '匿名' }}</h1>
+              <div class="hero-meta">
+                <span class="meta">№ {{ userStore.uin || '——' }}</span>
+                <span v-if="userStore.isOwner" class="tag tag-vermilion">本人</span>
+              </div>
+            </div>
+          </div>
 
-    <section v-if="firstMessage" class="first-card">
-      <div class="first-date">
-        <span class="first-date-day">{{ firstDay }}</span>
-        <span class="first-date-rest">{{ firstYear }} 年 {{ firstMonth }} 月</span>
-      </div>
-      <div class="first-body">
-        <p class="first-text">{{ firstText }}</p>
-        <div class="first-stats">
-          <span v-if="firstMessage.imgCount > 0" class="first-stat">图 {{ firstMessage.imgCount }}</span>
-          <span v-if="firstMessage.commentCount > 0" class="first-stat">评 {{ firstMessage.commentCount }}</span>
-          <span v-if="firstMessage.likeCount > 0" class="first-stat">赞 {{ firstMessage.likeCount }}</span>
-          <span v-if="!firstMessage.imgCount && !firstMessage.commentCount && !firstMessage.likeCount" class="first-stat muted">无互动 · 安静的开始</span>
+          <div class="hero-span">
+            <span class="hero-span-kicker">Archive Span · 馆藏跨度</span>
+            <div class="hero-span-years">{{ spanLabel }}</div>
+            <div class="hero-span-note">{{ spanNote }}</div>
+          </div>
         </div>
-      </div>
-    </section>
-    <section v-else-if="userStore.isReady" class="first-card first-card-empty">
-      <p class="first-text">还没有找到第一条说说——<em>起点未至，故事待写。</em></p>
-    </section>
 
-    <!-- QQ空间报告：年度报告独立入口 -->
-    <RouterLink to="/report" class="report-entry" v-if="userStore.isReady" title="查看 QQ 空间年度报告">
-      <span class="report-entry-mark">◈</span>
-      <span class="report-entry-text">
-        <span class="report-entry-kicker">Annual Archive · 年度档案</span>
-        <span class="report-entry-title">QQ空间报告</span>
-      </span>
-      <span class="report-entry-arrow">→</span>
-    </RouterLink>
+        <div class="hero-stats">
+          <div v-for="stat in heroStats" :key="stat.label" class="hero-stat">
+            <div class="hero-stat-num" v-html="formatStatNum(stat.value)"></div>
+            <div class="hero-stat-label">{{ stat.label }}</div>
+          </div>
+        </div>
+      </section>
 
-    <!-- 入口提示 -->
-    <div class="section-head" v-if="userStore.isReady">
-      <span class="section-num">§ 03</span>
-      <h2 class="section-title"><WipeTitle>入口</WipeTitle></h2>
-      <span class="section-meta">Modules</span>
-    </div>
-
-    <div v-if="userStore.isReady" class="entry-grid">
-      <RouterLink
-        v-for="m in moduleEntries"
-        :key="m.path"
-        :to="m.path"
-        class="entry-cell"
-        :class="{ 'entry-cell-empty': !m.count }"
-      >
-        <div class="entry-num" v-html="formatStatNum(m.count || 0)"></div>
-        <div class="entry-label">{{ m.label }}</div>
-        <div class="entry-desc">{{ m.desc }}</div>
+      <!-- QQ空间报告：年度报告独立入口 -->
+      <RouterLink to="/report" class="report-entry" title="查看 QQ 空间年度报告">
+        <span class="report-entry-mark" aria-hidden="true">◈</span>
+        <span class="report-entry-text">
+          <span class="report-entry-kicker">Annual Archive · 年度档案</span>
+          <span class="report-entry-title">QQ空间报告</span>
+          <span class="report-entry-desc">把这一年的说说、人物与足迹，装订成一本可以慢慢翻阅的年度册。</span>
+        </span>
+        <span class="report-entry-action">
+          翻开年度报告 <span class="report-entry-arrow" aria-hidden="true">→</span>
+        </span>
       </RouterLink>
-    </div>
 
-    <!-- 页脚 -->
-    <div class="colophon">
-      QQ空间<em>档案</em> · Editorial Archive Style<br>
-      Fraunces · Noto Serif SC · JetBrains Mono
-    </div>
+      <!-- 档案起点：第一条说说 -->
+      <PageHeader num="§ 02" title="档案起点" meta="第一条说说" />
+
+      <RouterLink
+        v-if="firstMessage"
+        :to="{ path: '/messages', query: { tid: firstMessage.tid } }"
+        class="first-card"
+        title="查看第一条说说"
+      >
+        <div class="first-date">
+          <span class="first-date-day">{{ firstDay }}</span>
+          <span class="first-date-rest">{{ firstYear }} 年 {{ firstMonth }} 月</span>
+        </div>
+        <div class="first-body">
+          <p class="first-text">{{ firstText }}</p>
+          <div class="first-foot">
+            <div class="first-stats">
+              <span v-if="firstMessage.imgCount > 0" class="first-stat">图 {{ firstMessage.imgCount }}</span>
+              <span v-if="firstMessage.commentCount > 0" class="first-stat">评 {{ firstMessage.commentCount }}</span>
+              <span v-if="firstMessage.likeCount > 0" class="first-stat">赞 {{ firstMessage.likeCount }}</span>
+              <span v-if="!firstMessage.imgCount && !firstMessage.commentCount && !firstMessage.likeCount" class="first-stat muted">无互动 · 安静的开始</span>
+            </div>
+            <span class="first-cta">查看原说说 →</span>
+          </div>
+        </div>
+      </RouterLink>
+      <StatePanel
+        v-else
+        kind="empty"
+        title="还没有找到第一条说说"
+        description="起点未至，故事待写。"
+      />
+
+      <!-- 卷目入口：按文字 / 影像 / 收藏与足迹分组 -->
+      <PageHeader num="§ 03" title="卷目" meta="Modules" />
+
+      <div class="module-groups">
+        <section v-for="group in moduleGroups" :key="group.key" class="module-group">
+          <div class="module-group-head">
+            <h3 class="module-group-title">{{ group.label }}</h3>
+            <span class="module-group-kicker">{{ group.kicker }}</span>
+            <span class="module-group-rule" aria-hidden="true"></span>
+          </div>
+          <div class="entry-grid">
+            <RouterLink
+              v-for="m in group.items"
+              :key="m.path"
+              :to="m.path"
+              class="entry-cell"
+              :class="{ 'entry-cell-empty': !m.count }"
+            >
+              <div class="entry-cell-top">
+                <span class="entry-glyph" aria-hidden="true">{{ m.glyph }}</span>
+                <span class="entry-label">{{ m.label }}</span>
+              </div>
+              <div class="entry-num" v-html="formatStatNum(m.count)"></div>
+              <div class="entry-desc">{{ m.desc }}</div>
+            </RouterLink>
+          </div>
+        </section>
+      </div>
+
+      <!-- 页脚 -->
+      <footer class="colophon">
+        QQ空间<em>档案</em> · Editorial Archive Style<br>
+        Fraunces · Noto Serif SC · JetBrains Mono
+      </footer>
+    </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import WipeTitle from '@/components/common/WipeTitle.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useMessagesStore } from '@/stores/messages'
+import { ARCHIVE_MODULE_GROUPS, ARCHIVE_MODULES, moduleCount } from '@/config/modules'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 
 const userStore = useUserStore()
 const messagesStore = useMessagesStore()
 
 const homeRef = ref<HTMLElement | null>(null)
 
-/** 首页挂载时加载说说索引（首条说说展示） */
+/** 首页挂载时加载说说索引（首条说说与馆藏跨度） */
 onMounted(() => {
   messagesStore.init()
 })
 
-/** 第一条说说（时间升序最早的一条） */
-const firstMessage = computed(() => {
+/** 按时间升序的带日期说说 */
+const sortedMessages = computed(() => {
   const list = messagesStore.index
-  if (!list.length) return null
-  return [...list].sort((a, b) => (a.time || '').localeCompare(b.time || ''))[0]
+  return [...list]
+    .filter(m => !!m.time)
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
 })
+
+/** 第一条说说（时间升序最早的一条） */
+const firstMessage = computed(() => sortedMessages.value[0] || null)
+const lastMessage = computed(() => sortedMessages.value[sortedMessages.value.length - 1] || null)
 
 /** 首条说说时间解析：'YYYY-MM-DD HH:mm:ss' */
 const firstDate = computed(() => {
@@ -133,26 +180,47 @@ const firstDate = computed(() => {
 const firstYear = computed(() => firstDate.value?.y || '')
 const firstMonth = computed(() => firstDate.value?.mo || '')
 const firstDay = computed(() => firstDate.value?.d || '')
+
 /** 首条说说内容（去除 QQ 表情标记） */
 const firstText = computed(() => {
   const t = firstMessage.value?.title || ''
   return t.replace(/\[em\]e\d+\[\/em\]/g, '').replace(/\[em\]\[\/em\]/g, '').trim() || '（这条说说没有文字）'
 })
 
-const moduleEntries = computed(() => {
+/** 馆藏跨度：首尾说说年份 */
+const spanStart = computed(() => (firstMessage.value?.time || '').slice(0, 4))
+const spanEnd = computed(() => (lastMessage.value?.time || '').slice(0, 4))
+const spanLabel = computed(() => {
+  if (!spanStart.value || !spanEnd.value) return '——'
+  return spanStart.value === spanEnd.value ? spanStart.value : `${spanStart.value} — ${spanEnd.value}`
+})
+const spanNote = computed(() => {
+  if (!spanStart.value) return '暂无带日期的说说'
+  const years = Number(spanEnd.value) - Number(spanStart.value) + 1
+  const count = messagesStore.index.length
+  return `横跨 ${years} 年 · ${count.toLocaleString()} 条说说`
+})
+
+/** 卷首核心数字 */
+const heroStats = computed(() => {
   const s = userStore.stats
   return [
-    { path: '/messages', label: '说说', count: s.messages, desc: '时间线动态' },
-    { path: '/blogs', label: '日志', count: s.blogs, desc: '长篇文章' },
-    { path: '/diaries', label: '日记', count: s.diaries, desc: '私密记录' },
-    { path: '/photos', label: '相册', count: s.photos, desc: '影像档案' },
-    { path: '/videos', label: '视频', count: s.videos, desc: '动态影像' },
-    { path: '/boards', label: '留言', count: s.boards, desc: '访客留言' },
-    { path: '/favorites', label: '收藏', count: s.favorites, desc: '收藏内容' },
-    { path: '/shares', label: '分享', count: s.shares, desc: '转发分享' },
-    { path: '/friends', label: '好友', count: s.friends, desc: '好友档案' },
-    { path: '/visitors', label: '访客', count: s.visitors, desc: '访问足迹' }
+    { label: '记录总数', value: userStore.totalRecords },
+    { label: '说说', value: s.messages },
+    { label: '影像', value: s.photos + s.videos },
+    { label: '访客', value: s.visitors }
   ]
+})
+
+/** 首页卷目分组：配置派生，带各卷计数 */
+const moduleGroups = computed(() => {
+  const stats = userStore.stats as Record<string, number | undefined>
+  return ARCHIVE_MODULE_GROUPS.map(group => ({
+    ...group,
+    items: ARCHIVE_MODULES
+      .filter(m => m.group === group.key)
+      .map(m => ({ ...m, count: moduleCount(stats, m.path) }))
+  }))
 })
 
 function formatStatNum(n: number): string {
@@ -168,36 +236,63 @@ function formatStatNum(n: number): string {
 </script>
 
 <style scoped>
-.error-tip {
-  padding: var(--sp-5);
-  border: var(--rule);
-  background: rgba(200, 68, 42, 0.04);
-  font-family: var(--font-serif-cn);
-}
-.error-tip .hint {
-  margin-top: var(--sp-2);
-  font-size: 0.85rem;
-  color: var(--ink-3);
+.home-skeleton {
+  width: 100%;
+  max-width: 640px;
 }
 
-.user-card {
+/* ============ 卷首 Hero ============ */
+.hero {
+  border: var(--rule);
+  border-top: var(--rule-double);
+  background: var(--paper-raised);
+}
+
+.hero-top {
   display: flex;
   align-items: center;
-  gap: var(--sp-5);
-  padding: var(--sp-5);
-  border: var(--rule);
-  background: rgba(255, 255, 255, 0.3);
-  margin: var(--sp-5) 0;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--rule-dot);
+}
+
+.hero-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.hero-kicker:first-child {
+  color: var(--vermilion);
+}
+
+.hero-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+
+.hero-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
 }
 
 .user-avatar {
-  width: 72px;
-  height: 72px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
   border: var(--rule);
   overflow: hidden;
   flex-shrink: 0;
-  background: var(--paper-3);
+  background: var(--paper-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -211,30 +306,196 @@ function formatStatNum(n: number): string {
 
 .avatar-placeholder {
   font-family: var(--font-display);
-  font-size: 2rem;
-  color: var(--ink-2);
+  font-size: 2.2rem;
+  color: var(--ink-muted);
+}
+
+.user-info {
+  min-width: 0;
 }
 
 .user-name {
   font-family: var(--font-display);
-  font-size: 1.5rem;
-  margin-bottom: var(--sp-2);
+  font-size: clamp(1.9rem, 3.6vw, 2.8rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  word-break: break-word;
 }
 
-.user-meta {
+.hero-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
 }
 
-/* 档案起点：首条说说卡片 */
+.hero-span {
+  text-align: right;
+  margin-left: auto;
+}
+
+.hero-span-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.hero-span-years {
+  margin-top: var(--sp-1);
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.8vw, 2.2rem);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.hero-span-note {
+  margin-top: var(--sp-1);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border-top: var(--rule);
+}
+
+.hero-stat {
+  background: var(--paper-raised);
+  padding: var(--sp-3) var(--sp-4);
+  min-width: 0;
+}
+
+.hero-stat-num {
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.hero-stat-num :deep(em) {
+  font-style: normal;
+  color: var(--vermilion);
+}
+
+.hero-stat-label {
+  margin-top: var(--sp-1);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* ============ 年度报告入口 ============ */
+.report-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--rule-double);
+  background: var(--paper-raised);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.report-entry:hover {
+  background: var(--paper-2);
+  border-color: var(--vermilion);
+  color: var(--ink);
+}
+
+.report-entry-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--vermilion);
+  color: var(--vermilion);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.report-entry-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.report-entry-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.report-entry-title {
+  font-family: var(--font-serif-cn);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.report-entry-desc {
+  font-family: var(--font-serif-cn);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+.report-entry-action {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: var(--vermilion);
+  white-space: nowrap;
+}
+
+.report-entry-arrow {
+  display: inline-block;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.report-entry:hover .report-entry-arrow {
+  transform: translateX(4px);
+}
+
+/* ============ 档案起点：首条说说卡片 ============ */
 .first-card {
   display: flex;
   align-items: stretch;
-  gap: var(--sp-5);
-  padding: var(--sp-5);
+  gap: var(--sp-3);
+  padding: var(--sp-4);
   border: var(--rule);
-  background: linear-gradient(180deg, rgba(234, 224, 197, 0.2), rgba(200, 68, 42, 0.04));
-  margin: var(--sp-5) 0;
+  background: var(--paper-raised);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.first-card:hover {
+  border-color: var(--vermilion);
+  color: var(--ink);
 }
 
 .first-date {
@@ -243,8 +504,8 @@ function formatStatNum(n: number): string {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 88px;
-  padding-right: var(--sp-5);
+  min-width: 84px;
+  padding-right: var(--sp-3);
   border-right: var(--rule-dot);
 }
 
@@ -258,9 +519,9 @@ function formatStatNum(n: number): string {
 
 .first-date-rest {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-  color: var(--ink-3);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
   margin-top: var(--sp-2);
   white-space: nowrap;
 }
@@ -286,158 +547,139 @@ function formatStatNum(n: number): string {
   overflow: hidden;
 }
 
-.first-text em {
-  color: var(--ink-3);
-  font-style: normal;
+.first-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 
 .first-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
 }
 
 .first-stat {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-  border: 1px solid var(--rule);
-  padding: 1px 7px;
-  border-radius: 2px;
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  border: var(--line-1);
+  padding: 1px 8px;
 }
 
 .first-stat.muted {
   border-style: dotted;
 }
 
-.first-card-empty .first-text {
-  -webkit-line-clamp: unset;
-}
-
-/* QQ空间报告：年度报告独立入口 */
-.report-entry {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  margin: var(--sp-5) 0;
-  padding: var(--sp-4) var(--sp-5);
-  border: var(--rule-double);
-  background: linear-gradient(180deg, rgba(234, 224, 197, 0.35), rgba(200, 68, 42, 0.05));
-  color: var(--ink);
-  text-decoration: none;
-  transition: all 0.15s;
-}
-
-.report-entry:hover {
-  background: var(--paper-2);
-  border-color: var(--vermilion);
-}
-
-.report-entry-mark {
-  font-size: 1.2rem;
-  line-height: 1;
-  color: var(--vermilion);
-}
-
-.report-entry-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-.report-entry-kicker {
+.first-cta {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.report-entry-title {
-  font-family: var(--font-serif-cn);
-  font-size: 1.15rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.report-entry-arrow {
-  font-family: var(--font-mono);
-  font-size: 1.1rem;
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
   color: var(--vermilion);
-  transition: transform 0.15s;
+  white-space: nowrap;
+  transition: transform var(--dur-1) var(--ease-out);
 }
 
-.report-entry:hover .report-entry-arrow {
+.first-card:hover .first-cta {
   transform: translateX(3px);
 }
 
-@media (max-width: 720px) {
-  .first-card {
-    flex-direction: column;
-    gap: var(--sp-4);
-  }
-  .first-date {
-    flex-direction: row;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-width: 0;
-    padding-right: 0;
-    padding-bottom: var(--sp-3);
-    border-right: none;
-    border-bottom: var(--rule-dot);
-  }
-  .first-date-day {
-    font-size: 1.8rem;
-  }
-  .first-date-rest {
-    margin-top: 0;
-  }
+/* ============ 卷目入口 ============ */
+.module-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
 }
 
-.colophon {
-  margin-top: var(--sp-9);
-  padding-top: var(--sp-5);
-  border-top: var(--rule-double);
-  text-align: center;
+.module-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.module-group-title {
+  font-family: var(--font-serif-cn);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.module-group-kicker {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
+  font-size: 0.56rem;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--ink-muted);
 }
 
-/* 模块入口网格 —— gap+背景色方案，任意列数下分界线均稳定 */
+.module-group-rule {
+  flex: 1;
+  border-top: var(--rule-dot);
+}
+
 .entry-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 1px;
-  background: var(--ink);
-  border: 1px solid var(--ink);
-  margin: var(--sp-5) 0;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  gap: var(--sp-1);
 }
 
 .entry-cell {
-  display: block;
-  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-3);
   background: var(--paper);
+  border: var(--line-1);
   color: var(--ink);
-  transition: background 0.2s ease;
+  text-decoration: none;
+  border-bottom: var(--line-1);
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 
 .entry-cell:hover {
-  background: var(--paper-2);
+  background: var(--paper-raised);
+  border-color: var(--ink-muted);
+  color: var(--ink);
 }
 
-.entry-cell-empty {
-  opacity: 0.45;
+.entry-cell-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-2);
+}
+
+.entry-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: var(--line-1);
+  background: var(--paper-raised);
+  font-family: var(--font-serif-cn);
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+
+.entry-label {
+  font-family: var(--font-serif-cn);
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.entry-cell:hover .entry-label {
+  color: var(--vermilion);
 }
 
 .entry-num {
   font-family: var(--font-display);
-  font-size: 1.8rem;
+  font-size: 1.7rem;
   font-weight: 800;
   line-height: 1;
   color: var(--ink);
@@ -448,25 +690,115 @@ function formatStatNum(n: number): string {
   font-style: normal;
 }
 
-.entry-label {
-  font-family: var(--font-serif-cn);
-  font-size: 1rem;
-  margin-top: var(--sp-2);
-  color: var(--ink);
+.entry-desc {
+  margin-top: var(--sp-1);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
 }
 
-.entry-desc {
+.entry-cell-empty {
+  border-style: dotted;
+  border-color: var(--line);
+  color: var(--ink-muted);
+}
+
+.entry-cell-empty .entry-num,
+.entry-cell-empty .entry-label {
+  color: var(--ink-muted);
+}
+
+.entry-cell-empty:hover {
+  border-style: solid;
+  border-color: var(--ink-muted);
+}
+
+/* ============ 页脚 ============ */
+.colophon {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: var(--rule-double);
+  text-align: center;
   font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.15em;
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--ink-3);
-  margin-top: var(--sp-1);
+  color: var(--ink-muted);
 }
 
 .colophon :deep(em) {
   color: var(--vermilion);
   font-style: italic;
   letter-spacing: 0.05em;
+}
+
+/* ============ 响应式 ============ */
+@media (max-width: 900px) {
+  .hero-main {
+    align-items: flex-start;
+  }
+  .hero-span {
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero-top {
+    padding: var(--sp-2) var(--sp-3);
+    flex-wrap: wrap;
+  }
+  .hero-main {
+    padding: var(--sp-3);
+  }
+  .user-avatar {
+    width: 64px;
+    height: 64px;
+  }
+  .hero-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .hero-stat {
+    padding: var(--sp-2) var(--sp-3);
+  }
+  .report-entry {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--sp-3);
+  }
+  .report-entry-action {
+    grid-column: 2;
+  }
+  .first-card {
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+  }
+  .first-date {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-2);
+    min-width: 0;
+    padding-right: 0;
+    padding-bottom: var(--sp-2);
+    border-right: none;
+    border-bottom: var(--rule-dot);
+  }
+  .first-date-day {
+    font-size: 1.8rem;
+  }
+  .first-date-rest {
+    margin-top: 0;
+  }
+  .entry-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .entry-cell {
+    padding: var(--sp-2);
+  }
+  .entry-num {
+    font-size: 1.4rem;
+  }
 }
 </style>

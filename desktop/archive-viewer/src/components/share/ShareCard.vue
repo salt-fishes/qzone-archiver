@@ -79,18 +79,10 @@ function handleClick() {
 </script>
 
 <style scoped>
-/* Share 模块的类型标签也用深色背景（与 Favorite 保持一致） */
-.archive-entry :deep(.entry-type-tag) {
-  color: var(--ink);
-  background: var(--paper-raised);
-  border-color: var(--ink-muted);
-  padding: 1px 8px;
-}
-
 .archive-entry :deep(.entry-owner) {
   font-family: var(--font-serif-cn);
   font-size: 0.8rem;
-  color: var(--ink-3);
+  color: var(--ink-muted);
   display: inline-flex;
   align-items: baseline;
   gap: 1px;
@@ -98,6 +90,6 @@ function handleClick() {
 
 /* 来源信息中的「分享 N 次」用浅色 */
 .archive-entry :deep(.entry-source-count) {
-  color: var(--ink-3);
+  color: var(--ink-muted);
 }
 </style>

@@ -20,6 +20,20 @@ export type ArchiveModuleStatKey =
   | 'friends'
   | 'visitors'
 
+export type ArchiveModuleGroupKey = 'words' | 'media' | 'traces'
+
+export interface ArchiveModuleGroupDef {
+  key: ArchiveModuleGroupKey
+  label: string
+  kicker: string
+}
+
+export const ARCHIVE_MODULE_GROUPS: readonly ArchiveModuleGroupDef[] = [
+  { key: 'words', label: '文字记录', kicker: 'Words' },
+  { key: 'media', label: '影像档案', kicker: 'Images & Motion' },
+  { key: 'traces', label: '收藏与足迹', kicker: 'Marks & Company' },
+]
+
 export interface ArchiveModuleDef {
   /** 路由路径 */
   path: string
@@ -33,19 +47,21 @@ export interface ArchiveModuleDef {
   statKey: ArchiveModuleStatKey
   /** 首页入口说明 */
   desc: string
+  /** 首页卷目分组 */
+  group: ArchiveModuleGroupKey
 }
 
 export const ARCHIVE_MODULES: readonly ArchiveModuleDef[] = [
-  { path: '/messages', label: '说说', glyph: '说', section: '01', statKey: 'messages', desc: '时间线动态' },
-  { path: '/blogs', label: '日志', glyph: '志', section: '02', statKey: 'blogs', desc: '长篇文章' },
-  { path: '/diaries', label: '日记', glyph: '记', section: '03', statKey: 'diaries', desc: '私密记录' },
-  { path: '/photos', label: '相册', glyph: '相', section: '04', statKey: 'photos', desc: '影像档案' },
-  { path: '/videos', label: '视频', glyph: '视', section: '05', statKey: 'videos', desc: '动态影像' },
-  { path: '/boards', label: '留言', glyph: '言', section: '06', statKey: 'boards', desc: '访客留言' },
-  { path: '/favorites', label: '收藏', glyph: '藏', section: '07', statKey: 'favorites', desc: '收藏内容' },
-  { path: '/shares', label: '分享', glyph: '享', section: '08', statKey: 'shares', desc: '转发分享' },
-  { path: '/friends', label: '好友', glyph: '友', section: '09', statKey: 'friends', desc: '好友档案' },
-  { path: '/visitors', label: '访客', glyph: '访', section: '10', statKey: 'visitors', desc: '访问足迹' },
+  { path: '/messages', label: '说说', glyph: '说', section: '01', statKey: 'messages', desc: '时间线动态', group: 'words' },
+  { path: '/blogs', label: '日志', glyph: '志', section: '02', statKey: 'blogs', desc: '长篇文章', group: 'words' },
+  { path: '/diaries', label: '日记', glyph: '记', section: '03', statKey: 'diaries', desc: '私密记录', group: 'words' },
+  { path: '/photos', label: '相册', glyph: '相', section: '04', statKey: 'photos', desc: '影像档案', group: 'media' },
+  { path: '/videos', label: '视频', glyph: '视', section: '05', statKey: 'videos', desc: '动态影像', group: 'media' },
+  { path: '/boards', label: '留言', glyph: '言', section: '06', statKey: 'boards', desc: '访客留言', group: 'words' },
+  { path: '/favorites', label: '收藏', glyph: '藏', section: '07', statKey: 'favorites', desc: '收藏内容', group: 'traces' },
+  { path: '/shares', label: '分享', glyph: '享', section: '08', statKey: 'shares', desc: '转发分享', group: 'traces' },
+  { path: '/friends', label: '好友', glyph: '友', section: '09', statKey: 'friends', desc: '好友档案', group: 'traces' },
+  { path: '/visitors', label: '访客', glyph: '访', section: '10', statKey: 'visitors', desc: '访问足迹', group: 'traces' },
 ]
 
 export const MODULE_BY_PATH: Readonly<Record<string, ArchiveModuleDef>> = Object.fromEntries(

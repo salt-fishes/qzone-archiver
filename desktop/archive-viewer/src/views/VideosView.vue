@@ -21,8 +21,22 @@
       description="这份档案里还没有视频。"
     />
 
-    <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
+    <!-- 主视图：年代索引 + 搜索结果 + 网格铺开 -->
     <template v-else>
+      <!-- 年份快速跳转（置顶为年代索引条） -->
+      <div v-if="!query && videosStore.yearGroups.length > 1" class="chip-row">
+        <span class="chip-label">年代</span>
+        <button
+          v-for="[year, items] in videosStore.yearGroups"
+          :key="year"
+          class="chip"
+          type="button"
+          @click="jumpToYear(year)"
+        >
+          {{ year }}<span class="chip-num">{{ items.length }}</span>
+        </button>
+      </div>
+
       <!-- 搜索结果元信息 -->
       <div class="search-meta">
         <span class="meta">{{ searchMeta }}</span>
@@ -54,20 +68,6 @@
         />
       </div>
       <div v-if="hasMore" ref="sentinelEl" class="video-grid-sentinel" aria-hidden="true"></div>
-
-      <!-- 年份快速跳转 -->
-      <div v-if="!query && videosStore.yearGroups.length > 1" class="year-jump">
-        <span class="meta">归档：</span>
-        <button
-          v-for="[year, items] in videosStore.yearGroups"
-          :key="year"
-          class="year-jump-btn"
-          type="button"
-          @click="jumpToYear(year)"
-        >
-          {{ year }} <span class="year-jump-count">{{ items.length }}</span>
-        </button>
-      </div>
     </template>
 
     <!-- 详情模态 -->
@@ -227,14 +227,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* 网格铺开（仿相册内部） */
+/* 网格铺开：开放式影像墙，每卡自带宽高比封面与日期元信息 */
 .video-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  border: var(--rule);
-  background: rgba(255, 255, 255, 0.2);
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: var(--sp-4) var(--sp-3);
+  padding: var(--sp-2) 0 var(--sp-4);
 }
 
 .video-grid-sentinel {
@@ -243,44 +241,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 900px) {
   .video-grid {
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-    gap: var(--sp-3);
-    padding: var(--sp-3);
+    grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+    gap: var(--sp-3) var(--sp-2);
   }
-}
-
-.year-jump {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-5);
-  padding-top: var(--sp-4);
-  border-top: var(--rule-double);
-}
-
-.year-jump-btn {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  background: transparent;
-  color: var(--ink);
-  border: var(--rule);
-  padding: var(--sp-1) var(--sp-3);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.year-jump-btn:hover {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.year-jump-count {
-  color: var(--vermilion);
-  margin-left: var(--sp-1);
-}
-
-.year-jump-btn:hover .year-jump-count {
-  color: var(--paper);
 }
 </style>

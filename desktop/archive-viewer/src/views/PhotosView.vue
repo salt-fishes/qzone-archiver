@@ -24,16 +24,17 @@
     <!-- 主视图：状态筛选 + 搜索结果 + 虚拟滚动列表 -->
     <template v-else>
       <!-- 状态筛选（v5.4「相册分开」：有照片 / 空相册 / 未备份一眼分清） -->
-      <div class="album-filters">
+      <div class="chip-row">
+        <span class="chip-label">状态</span>
         <button
           v-for="f in filterChips"
           :key="f.key"
           type="button"
-          class="filter-chip"
+          class="chip"
           :class="{ active: filter === f.key }"
           @click="filter = f.key"
         >
-          {{ f.label }} <span class="chip-num">{{ f.count }}</span>
+          {{ f.label }}<span class="chip-num">{{ f.count }}</span>
         </button>
       </div>
 
@@ -61,6 +62,8 @@
         ref="listRef"
         :items="results"
         :key-of="(it: AlbumIndex) => it.albumId"
+        :segment-of="segmentOf"
+        :grid-available="results.length <= 800"
         list-class="photo-list"
       >
         <template #default="{ item }">
@@ -103,6 +106,9 @@ const photosStore = usePhotosStore()
 
 // 客户端搜索：相册数据量通常适中，用普通 includes 过滤即可
 const query = useRouteQuerySearch()
+
+// 年代分段：按相册创建年份归段，段首获得密度切换 / 年代卷记
+const segmentOf = (it: AlbumIndex) => (it.createTime || '').slice(0, 4) || null
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -234,41 +240,4 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
-/* 状态筛选 chips（v5.4） */
-.album-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin-top: var(--sp-3);
-}
 
-.filter-chip {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-  background: transparent;
-  border: var(--rule-dot);
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: all 0.15s var(--ease-out);
-}
-
-.filter-chip:hover {
-  color: var(--ink);
-  border-color: var(--ink-muted);
-}
-
-.filter-chip.active {
-  color: var(--paper);
-  background: var(--ink);
-  border-color: var(--ink);
-}
-
-.filter-chip .chip-num {
-  opacity: 0.65;
-  margin-left: 2px;
-}
-
-</style>

@@ -45,6 +45,7 @@
               :to="sub.to"
               active-class=""
               exact-active-class=""
+              :title="sub.label"
               :class="{ 'is-active': subActive(sub.to), 'is-loading': sub.loading }"
               :aria-current="subActive(sub.to) ? 'page' : undefined"
             >
@@ -346,17 +347,17 @@ onMounted(() => {
 /* 当前卷子索引（年代/相册/分组） */
 .toc-sub {
   list-style: none;
-  margin: 0 0 var(--sp-1) calc(22px + 12px);
+  margin: 0 0 var(--sp-1) calc(22px + 8px);
   border-left: var(--rule-dot);
-  padding-left: 10px;
+  padding-left: 8px;
 }
 
 .toc-sub a {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--sp-1);
-  padding: 3px 4px 3px 0;
+  gap: 4px;
+  padding: 3px 2px 3px 0;
   font-family: var(--font-serif-cn);
   font-size: 0.74rem;
   color: var(--ink-muted);

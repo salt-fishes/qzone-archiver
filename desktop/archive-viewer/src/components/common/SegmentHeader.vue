@@ -32,7 +32,7 @@ defineProps<{
 
 /* 网格（非虚拟）模式下分段头 sticky 悬停于报头之下；
    流式（虚拟滚动）行由 transform 定位，sticky 不生效，由常驻指示条接管 */
-:global(.vl-grid) .seg-head {
+:global(.vl-grid .seg-head) {
   position: sticky;
   top: 0;
   z-index: 5;

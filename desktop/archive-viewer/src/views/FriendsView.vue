@@ -21,8 +21,22 @@
       description="这份档案里还没有好友记录。"
     />
 
-    <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
+    <!-- 主视图：分组索引 + 搜索结果 + 虚拟滚动列表 -->
     <template v-else>
+      <!-- 分组快速跳转（置顶为分组索引条） -->
+      <div v-if="!query && friendsStore.groupLists.length > 1" class="chip-row">
+        <span class="chip-label">分组</span>
+        <button
+          v-for="[groupName, items] in friendsStore.groupLists"
+          :key="groupName"
+          class="chip"
+          type="button"
+          @click="jumpToGroup(groupName)"
+        >
+          {{ groupName }}<span class="chip-num">{{ items.length }}</span>
+        </button>
+      </div>
+
       <!-- 搜索结果元信息 -->
       <div class="search-meta">
         <span class="meta">{{ searchMeta }}</span>
@@ -59,20 +73,6 @@
           />
         </template>
       </VirtualList>
-
-      <!-- 分组快速跳转 -->
-      <div v-if="!query && friendsStore.groupLists.length > 1" class="group-jump">
-        <span class="meta">归档：</span>
-        <button
-          v-for="[groupName, items] in friendsStore.groupLists"
-          :key="groupName"
-          class="group-jump-btn"
-          type="button"
-          @click="jumpToGroup(groupName)"
-        >
-          {{ groupName }} <span class="group-jump-count">{{ items.length }}</span>
-        </button>
-      </div>
     </template>
 
     <!-- 详情模态 -->
@@ -140,11 +140,15 @@ const results = computed<FriendIndex[]>(() => {
   })
 })
 
+const careCount = computed(() => friendsStore.index.filter(f => f.care).length)
+
 const searchMeta = computed(() => {
   if (query.value) {
     return `查询「${query.value}」 · 命中 ${results.value.length} 条`
   }
-  return `共 ${friendsStore.total} 条 · 按分组聚合`
+  const groups = friendsStore.groupLists.length
+  const care = careCount.value
+  return `共 ${friendsStore.total} 位好友 · ${groups} 个分组${care ? ` · 特别关心 ${care}` : ''}`
 })
 
 async function handleOpen(idx: FriendIndex) {
@@ -194,39 +198,3 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
-.group-jump {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-5);
-  padding-top: var(--sp-4);
-  border-top: var(--rule-double);
-}
-
-.group-jump-btn {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  background: transparent;
-  color: var(--ink);
-  border: var(--rule);
-  padding: var(--sp-1) var(--sp-3);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.group-jump-btn:hover {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.group-jump-count {
-  color: var(--vermilion);
-  margin-left: var(--sp-1);
-}
-
-.group-jump-btn:hover .group-jump-count {
-  color: var(--paper);
-}
-</style>

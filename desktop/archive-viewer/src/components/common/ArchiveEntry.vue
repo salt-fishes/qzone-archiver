@@ -80,11 +80,12 @@ function handleClick() {
 .archive-entry {
   display: grid;
   grid-template-columns: 64px 1fr;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-2);
   border-bottom: var(--rule-dot);
   position: relative;
-  transition: background var(--dur-1) var(--ease-out);
+  transition: background var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 
 /* 流式行悬停：行语义——纸亮底 + 左缘朱砂竖线（v5.2 流式重设计），
@@ -110,9 +111,66 @@ function handleClick() {
 
 .archive-entry.clickable:active { background: rgba(181, 67, 42, 0.05); }
 
-/* 网格密度下的档案卡恢复「卡语义」：浮起 + 卡顶墨线自左划入
+/* 网格密度下的档案卡恢复「卡语义」：独立纸卡 + 浮起 + 卡顶墨线自左划入
    （行语义只属于流式阅读流；网格里每一格是一张卡） */
-:global(.vl-grid) .archive-entry.clickable::before {
+:global(.vl-grid .archive-entry) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  height: 100%;
+  padding: var(--sp-3);
+  border: var(--line-1);
+  background: var(--paper-raised);
+}
+
+:global(.vl-grid .archive-entry .entry-date) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  text-align: left;
+  padding: 0 0 var(--sp-1);
+  border-right: none;
+  border-bottom: var(--rule-dot);
+}
+
+:global(.vl-grid .archive-entry .entry-md) {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+}
+
+:global(.vl-grid .archive-entry .entry-sub) {
+  flex-direction: row;
+  gap: var(--sp-1);
+  margin-top: 0;
+  margin-left: auto;
+}
+
+:global(.vl-grid .archive-entry .entry-body) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-left: 0;
+}
+
+:global(.vl-grid .archive-entry .entry-text) {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin-bottom: var(--sp-1);
+}
+
+:global(.vl-grid .archive-entry .entry-thumb) {
+  width: 72px;
+  height: 72px;
+}
+
+:global(.vl-grid .archive-entry .entry-stats) {
+  margin-top: auto;
+  padding-top: var(--sp-2);
+}
+
+:global(.vl-grid .archive-entry.clickable::before) {
   top: -1px;
   right: 0;
   bottom: auto;
@@ -123,15 +181,16 @@ function handleClick() {
   transform-origin: left center;
 }
 
-:global(.vl-grid) .archive-entry.clickable:hover {
+:global(.vl-grid .archive-entry.clickable:hover) {
+  border-color: var(--ink-muted);
   transform: translateY(-2px);
   box-shadow: var(--shadow-raise);
 }
 
-:global(.vl-grid) .archive-entry.clickable:hover::before { transform: scaleX(1); }
+:global(.vl-grid .archive-entry.clickable:hover::before) { transform: scaleX(1); }
 
-:global(.vl-grid) .archive-entry.clickable:active {
-  background: transparent;
+:global(.vl-grid .archive-entry.clickable:active) {
+  background: var(--paper-raised);
   transform: translateY(1px);
   box-shadow: none;
 }
@@ -175,7 +234,7 @@ function handleClick() {
 .entry-head {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   margin-bottom: var(--sp-2);
   flex-wrap: wrap;
 }
@@ -192,8 +251,7 @@ function handleClick() {
   white-space: nowrap;
 }
 
-.entry-head :deep(.entry-stamp-tag),
-.entry-head :deep(.entry-type-tag) {
+.entry-head :deep(.entry-stamp-tag) {
   font-family: var(--font-mono);
   font-size: 0.6rem;
   letter-spacing: 0.15em;
@@ -201,6 +259,17 @@ function handleClick() {
   color: var(--vermilion);
   border: 1px solid var(--vermilion);
   padding: 1px 6px;
+}
+
+.entry-head :deep(.entry-type-tag) {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1px solid var(--ink-muted);
+  padding: 1px 8px;
 }
 
 .entry-head :deep(.entry-badge) {
@@ -315,11 +384,11 @@ function handleClick() {
 /* 统计栏容器与单项 */
 .entry-stats {
   display: flex;
-  gap: var(--sp-5);
+  gap: var(--sp-3);
   margin-top: var(--sp-2);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--ink-3);
+  font-size: 0.68rem;
+  color: var(--ink-muted);
   align-items: center;
   flex-wrap: wrap;
 }

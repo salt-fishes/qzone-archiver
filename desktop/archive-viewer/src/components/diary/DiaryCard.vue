@@ -60,11 +60,8 @@ function handleClick() {
 </script>
 
 <style scoped>
-/* Diary 模块的类型标签用深色背景（与 Video 保持一致） */
-.archive-entry :deep(.entry-type-tag) {
-  color: var(--ink);
-  background: var(--paper-raised);
-  border-color: var(--ink-muted);
-  padding: 1px 8px;
+/* 日记列表：摘要保持两行，与时间列对齐 */
+.archive-entry :deep(.entry-abstract) {
+  margin-bottom: var(--sp-1);
 }
 </style>

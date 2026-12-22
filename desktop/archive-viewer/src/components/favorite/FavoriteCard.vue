@@ -70,26 +70,12 @@ function handleClick() {
 </script>
 
 <style scoped>
-/* Favorite 模块的类型标签采用深色背景样式（区别于其他模块的描边样式） */
-.archive-entry :deep(.entry-type-tag) {
-  color: var(--ink);
-  background: var(--paper-raised);
-  border-color: var(--ink-muted);
-  padding: 1px 8px;
-}
-
 .archive-entry :deep(.entry-owner) {
   font-family: var(--font-serif-cn);
   font-size: 0.8rem;
-  color: var(--ink-3);
+  color: var(--ink-muted);
   display: inline-flex;
   align-items: baseline;
   gap: 1px;
-}
-
-.archive-entry :deep(.entry-text-abstract) {
-  font-size: 0.9rem;
-  color: var(--ink-2);
-  font-style: italic;
 }
 </style>

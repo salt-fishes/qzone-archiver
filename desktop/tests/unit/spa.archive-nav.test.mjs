@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ARCHIVE_MODULE_GROUPS,
   ARCHIVE_MODULES,
   isSubEntryActive,
   moduleCount,
@@ -33,6 +34,17 @@ describe('卷目配置（config/modules.ts）', () => {
       expect(m.label.length, `${m.path} 缺少卷名`).toBeGreaterThan(0);
       expect(m.desc.length, `${m.path} 缺少入口说明`).toBeGreaterThan(0);
       expect(m.statKey.length, `${m.path} 缺少统计字段`).toBeGreaterThan(0);
+    }
+  });
+
+  it('首页分组覆盖全部卷目且组内非空', () => {
+    const keys = new Set(ARCHIVE_MODULE_GROUPS.map(g => g.key));
+    expect(keys.size).toBe(ARCHIVE_MODULE_GROUPS.length);
+    for (const m of ARCHIVE_MODULES) {
+      expect(keys.has(m.group), `${m.path} 的分组 ${m.group} 未定义`).toBe(true);
+    }
+    for (const g of ARCHIVE_MODULE_GROUPS) {
+      expect(ARCHIVE_MODULES.some(m => m.group === g.key), `分组 ${g.key} 没有卷目`).toBe(true);
     }
   });
 
@@ -126,6 +138,27 @@ describe('模块页统一骨架（P1）', () => {
     for (const file of [...Object.values(VIEWS), 'MessagesDeletedView.vue']) {
       const src = readFileSync(join(SPA_SRC, 'views', file), 'utf8');
       expect(src, `${file} 仍存在手写 route.query.q 同步`).not.toContain('watch(() => route.query.q');
+    }
+  });
+});
+
+describe('设计令牌有效性（P2）', () => {
+  it('--line-1 是合法边框简写（不再嵌套 --rule 导致 border 计算为 none）', () => {
+    const tokens = readFileSync(join(SPA_SRC, 'styles/tokens.scss'), 'utf8');
+    expect(tokens).toMatch(/--line-1:\s*1px solid var\(--line\);/);
+    expect(tokens).not.toMatch(/--line-1:\s*1px solid var\(--rule\);/);
+  });
+
+  it('组件 scoped CSS 的 :global 包裹完整选择器（避免 :global(.vl-grid) .x 被编译成 .vl-grid）', () => {
+    const files = [
+      'components/common/ArchiveEntry.vue',
+      'components/common/SegmentHeader.vue',
+      'components/photo/AlbumCard.vue',
+    ];
+    for (const file of files) {
+      const src = readFileSync(join(SPA_SRC, file), 'utf8');
+      expect(src, `${file} 仍有不完整的 :global(.vl-grid) .x 写法`).not.toMatch(/:global\(\.vl-grid\)\s/);
+      expect(src).toContain(':global(.vl-grid ');
     }
   });
 });

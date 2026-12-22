@@ -48,7 +48,7 @@
 
   /* ===== 圆角 / 描边 / 阴影（§2.3） ===== */
   --radius: 2px;                       /* 统一圆角：卡片、按钮、弹窗、输入框一致 */
-  --line-1: 1px solid var(--rule);     /* 常规分隔 */
+  --line-1: 1px solid var(--line);     /* 常规分隔（v5.6.2 修复：原嵌套 1px solid var(--rule) 导致边框失效） */
   --rule: 1px solid var(--ink);        /* 墨线（旧 --line 语义迁移） */
   --rule-double: 3px double var(--ink); /* 章节级专用：报头底线、卷章分隔，全页最多 2 处 */
   --rule-dot: 1px dotted var(--ink-muted);

@@ -199,10 +199,10 @@ onMounted(() => {
 
 <style scoped>
 .author-message {
-  border-left: 3px solid var(--vermilion);
+  border-left: 2px solid var(--vermilion);
   padding: var(--sp-3) var(--sp-4);
-  background: rgba(200, 68, 42, 0.05);
-  margin: var(--sp-4) 0;
+  background: var(--paper-raised);
+  margin: var(--sp-4) 0 0;
 }
 
 .quote-author {
@@ -218,7 +218,7 @@ onMounted(() => {
 .quote-text {
   font-family: var(--font-serif-cn);
   font-size: 0.95rem;
-  color: var(--ink-2);
+  color: var(--ink);
   white-space: pre-wrap;
   word-break: break-word;
 }

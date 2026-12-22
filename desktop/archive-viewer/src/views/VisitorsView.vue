@@ -122,11 +122,13 @@ const results = computed<VisitorIndex[]>(() => {
   })
 })
 
+const uniqueVisitors = computed(() => new Set(visitorsStore.index.map(v => String(v.uin))).size)
+
 const searchMeta = computed(() => {
   if (query.value) {
     return `查询「${query.value}」 · 命中 ${results.value.length} 条`
   }
-  return `共 ${visitorsStore.total} 条 · 按时间倒序`
+  return `共 ${visitorsStore.total.toLocaleString()} 条访问 · ${uniqueVisitors.value.toLocaleString()} 位访客 · 按时间倒序`
 })
 
 async function handleOpen(idx: VisitorIndex) {

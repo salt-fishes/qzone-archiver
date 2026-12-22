@@ -65,14 +65,6 @@ function handleClick() {
 </script>
 
 <style scoped>
-/* Blog 模块的类型标签：朱砂色填充，区别于视频的深色填充 */
-.archive-entry :deep(.entry-type-tag) {
-  color: var(--ink);
-  background: var(--paper-raised);
-  border-color: var(--ink-muted);
-  padding: 1px 8px;
-}
-
 /* 分类徽章：墨色细边，超长截断 */
 .archive-entry :deep(.entry-badge-category) {
   color: var(--ink-2);

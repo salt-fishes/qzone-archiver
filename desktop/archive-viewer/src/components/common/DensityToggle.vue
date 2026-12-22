@@ -7,7 +7,6 @@
       :disabled="!gridAvailable"
       @click="set('stream')"
     >流式</button>
-    <span class="seg-density-sep">／</span>
     <button
       type="button"
       class="seg-density-btn"
@@ -29,34 +28,37 @@ const { density, set } = useDensity()
 
 <style scoped>
 .seg-density {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  display: inline-flex;
+  align-items: stretch;
+  border: var(--line-1);
+  background: var(--paper-raised);
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   color: var(--ink-muted);
 }
 
 .seg-density-btn {
   font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.1em;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
   background: transparent;
   border: none;
   color: var(--ink-muted);
   cursor: pointer;
-  padding: 2px 4px;
-  transition: color var(--dur-1) var(--ease-out);
+  padding: 2px 8px;
+  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
 }
 
-.seg-density-btn:hover:not(:disabled) { color: var(--vermilion); }
+.seg-density-btn + .seg-density-btn {
+  border-left: var(--line-1);
+}
+
+.seg-density-btn:hover:not(:disabled) { color: var(--ink); }
 
 .seg-density-btn.active {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--vermilion);
+  background: var(--ink);
+  color: var(--paper);
 }
 
-.seg-density-btn:disabled { cursor: default; opacity: 0.5; }
+.seg-density-btn:disabled { cursor: default; opacity: 0.4; }
 </style>

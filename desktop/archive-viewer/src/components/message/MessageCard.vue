@@ -1,7 +1,7 @@
 <template>
   <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
     <template #head>
-      <span class="entry-num">№ {{ index.tid }}</span>
+      <span class="entry-type-tag">说说</span>
       <span v-if="stampText" class="entry-stamp-tag">{{ stampText }}</span>
     </template>
 
@@ -65,3 +65,14 @@ function handleClick() {
   if (props.clickable) emit('open', props.index)
 }
 </script>
+
+<style scoped>
+/* 说说列表允许两行预览，长说说不再被截成一行半句 */
+.archive-entry :deep(.entry-text) {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin-bottom: var(--sp-1);
+}
+</style>

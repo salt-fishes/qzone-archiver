@@ -12,8 +12,9 @@
       <span v-if="index.className" class="album-class">{{ index.className }}</span>
     </template>
 
-    <!-- 封面：拼图 / 单图 / 密封（未备份）/ 空白（无照片）四种形态 -->
-    <div class="album-cover" :class="coverClass">
+    <div class="album-main">
+      <!-- 封面：拼图 / 单图 / 密封（未备份）/ 空白（无照片）四种形态 -->
+      <div class="album-cover" :class="coverClass">
       <!-- 未备份：斜纹密封 + 朱砂印 -->
       <div v-if="isNoAccess" class="album-sealed">
         <span class="seal-mark">未备份</span>
@@ -78,15 +79,18 @@
         <span class="blank-text">{{ isEmpty ? '相册内没有照片' : '暂无封面' }}</span>
       </div>
 
-      <!-- 照片数角标 -->
-      <span v-if="!isNoAccess && index.photoCount > 0" class="cover-count">{{ index.photoCount }} 张</span>
+        <!-- 照片数角标 -->
+        <span v-if="!isNoAccess && index.photoCount > 0" class="cover-count">{{ index.photoCount }} 张</span>
+      </div>
+
+      <div class="album-info">
+        <!-- 相册名 -->
+        <p class="entry-text" :class="{ 'entry-text-empty': !index.name }">{{ displayName }}</p>
+
+        <!-- 摘要（支持 2 行截断） -->
+        <p v-if="displayDesc" class="entry-abstract">{{ displayDesc }}</p>
+      </div>
     </div>
-
-    <!-- 相册名 -->
-    <p class="entry-text" :class="{ 'entry-text-empty': !index.name }">{{ displayName }}</p>
-
-    <!-- 摘要（支持 2 行截断） -->
-    <p v-if="displayDesc" class="entry-abstract">{{ displayDesc }}</p>
 
     <template #stats>
       <!-- 未备份：原因行代替统计（歧义消解：不是"没有照片"，而是"没权限、未采集"） -->
@@ -198,22 +202,37 @@ function handleClick() {
 </script>
 
 <style scoped>
-/* 相册模块的类型标签用深色背景（与 Video 保持一致） */
-.archive-entry :deep(.entry-type-tag) {
-  color: var(--ink);
-  background: var(--paper-raised);
-  border-color: var(--ink-muted);
-  padding: 1px 8px;
+/* 相册条目：流式为「左封面 + 右信息」的横向纸卡，网格下再恢复竖卡 */
+.album-main {
+  display: grid;
+  grid-template-columns: minmax(170px, 236px) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: center;
+  margin-bottom: var(--sp-2);
 }
 
-/* 相册条目压缩（v5.4.1 反馈）：行距收窄——封面限高后单个相册不再占大半屏。
-   .album-entry 标在 ArchiveEntry 根上；双类叠加提升优先级，稳压组件本体 padding */
-.archive-entry.album-entry.album-entry {
-  padding: var(--sp-2);
+.album-info {
+  min-width: 0;
 }
 
-.archive-entry.album-entry :deep(.entry-head) {
+.album-info .entry-text {
+  font-size: 1.12rem;
+  font-weight: 600;
   margin-bottom: var(--sp-1);
+}
+
+.album-info .entry-abstract {
+  margin-bottom: 0;
+}
+
+:global(.vl-grid .album-main) {
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+  align-items: start;
+}
+
+:global(.vl-grid .album-cover) {
+  aspect-ratio: 16 / 9;
 }
 
 /* ===== 状态印章（v5.4 视觉重做） ===== */
@@ -251,9 +270,8 @@ function handleClick() {
 .album-cover {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 200px;
-  margin-bottom: var(--sp-1);
+  aspect-ratio: 16 / 10;
+  margin-bottom: 0;
   overflow: hidden;
   border: var(--rule);
   background: var(--paper-2);
@@ -435,5 +453,15 @@ function handleClick() {
 .archive-entry.album-noaccess :deep(.entry-date),
 .archive-entry.album-noaccess :deep(.entry-body) {
   opacity: 0.82;
+}
+
+@media (max-width: 720px) {
+  .album-main {
+    grid-template-columns: 1fr;
+    gap: var(--sp-2);
+  }
+  .album-cover {
+    aspect-ratio: 16 / 9;
+  }
 }
 </style>
