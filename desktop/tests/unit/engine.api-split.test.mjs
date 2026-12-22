@@ -73,8 +73,10 @@ const P23_REMOVED = { Shares: ['convert'], Favorites: ['convert'] };
 const V47_CHANGED = {
   // v5.6 现场回归：主进程返回完整 Content-Type（image/jpeg），getFileSuffix 旧实现
   // 直接拼 '.' 得到 .image/jpeg；改为 mimeToSuffix 归一化，路径与落盘文件名一致
-  Utils: ['get', 'post', 'initUin', 'getFileSuffix'],
+  // v5.6.2：toJson 去除 eval，改为 JSON5 / jsonrepair 兜底；getMoreItems 兼容 "1" / true
+  Utils: ['get', 'post', 'initUin', 'getFileSuffix', 'toJson'],
   Common: ['addEmoticonDowanloadTask', 'formatEmoticonPath'],
+  Messages: ['getMoreItems', 'getMoreCount'],
 };
 
 /** v4.9 §J 计划内删除的方法（基线有、拆分产物没有，属计划内变化） */

@@ -45,7 +45,7 @@ const API_MODULE_MESSAGES = {
         let new_items = [];
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
-            if (item.has_more_con === 1 || item.rt_has_more_con === 1) {
+            if ([item.has_more_con, item.rt_has_more_con].some(v => v === 1 || v === true || v === '1')) {
                 // 长说说与转发长说说
                 new_items.push(item)
             }
@@ -58,7 +58,7 @@ const API_MODULE_MESSAGES = {
      * @param {Array} items 说说列表
      */
     getMoreCount(items) {
-        return getMoreItems(items).length
+        return this.getMoreItems(items).length
     },
 
     /**

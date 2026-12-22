@@ -2,6 +2,51 @@
  * 文件系统工具：建目录/写文本/写文件/断点、后缀探测、hashUrl
  * P2-1 自 api.js 逐字拆出（机械切分，重组校验通过）。
  */
+
+/**
+ * 常用 MIME → 文件后缀（v5.6.2：借鉴上游 ShunCai/QZoneExport core/net/suffix.ts）
+ *
+ * 通用「取子类型」规则对 audio/mpeg、video/x-m4v、image/x-icon、image/jpg
+ * 会生成 .mpeg / .m4v / .icon / .jpg 等不准确扩展名；显式映射表优先于通用规则。
+ * 未命中时仍回退子类型推导；octet-stream / binary / unknown 返回空后缀。
+ */
+const API_FS_MIME_SUFFIX = {
+    'image/jpeg': 'jpeg',
+    'image/jpg': 'jpeg',
+    'image/pjpeg': 'jpeg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/webp': 'webp',
+    'image/bmp': 'bmp',
+    'image/x-icon': 'ico',
+    'image/vnd.microsoft.icon': 'ico',
+    'image/svg+xml': 'svg',
+    'image/avif': 'avif',
+    'image/heic': 'heic',
+    'video/mp4': 'mp4',
+    'video/x-m4v': 'mp4',
+    'video/quicktime': 'mov',
+    'video/x-msvideo': 'avi',
+    'video/webm': 'webm',
+    'video/3gpp': '3gp',
+    'audio/mpeg': 'mp3',
+    'audio/mp3': 'mp3',
+    'audio/amr': 'amr',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav',
+    'audio/mp4': 'm4a',
+    'audio/x-m4a': 'm4a',
+    'audio/ogg': 'ogg',
+    'application/zip': 'zip',
+    'application/x-javascript': 'js',
+    'application/javascript': 'js',
+    'text/javascript': 'js',
+    'application/json': 'json',
+    'text/plain': 'txt',
+    'text/html': 'html',
+    'text/css': 'css'
+};
+
 const API_FS_METHODS = {
     /**
      * 通过URL直接匹配文件后缀名
@@ -33,6 +78,10 @@ const API_FS_METHODS = {
         let type = String(contentType || '').split(';')[0].trim().toLowerCase();
         if (!type) {
             return '';
+        }
+        // 先查显式 MIME 映射表（完整 MIME，如 audio/mpeg → .mp3）
+        if (API_FS_MIME_SUFFIX[type]) {
+            return '.' + API_FS_MIME_SUFFIX[type];
         }
         if (type.includes('/')) {
             type = type.split('/')[1];

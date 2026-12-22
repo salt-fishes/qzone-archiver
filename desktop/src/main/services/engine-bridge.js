@@ -53,6 +53,8 @@ function commandTimeout(name) {
   'desktop-adapters.js',
   'vendor/jquery/jquery.min.js',
   'vendor/lodash/lodash.min.js',
+  'vendor/json/json5.min.js', // v5.6.2：toJson 脏 JSON 兜底（JSON5.parse）
+  'vendor/json/jsonrepair.min.js', // v5.6.2：toJson 脏 JSON 兜底（JSONRepair.jsonrepair）
   'vendor/turndown/turndown.js',
   'vendor/template/template.js',
   'vendor/sheetjs/xlsx.lite.js',

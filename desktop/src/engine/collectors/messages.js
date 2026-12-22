@@ -101,8 +101,9 @@ QZoneCollectors.Messages = {
         .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').substring(0, 20);
       indicator.setItem(contentSnippet || item.tid);
 
-      // 是否有全文
-      const hasMoreContent = item.has_more_con === 1 || item.rt_has_more_con === 1;
+      // 是否有全文（v5.6.2：接口可能返回 1 / "1" / true，统一兼容）
+      const hasMoreContent = [item.has_more_con, item.rt_has_more_con]
+        .some(v => v === 1 || v === true || v === '1');
 
       if (!hasMoreContent || !API.Common.isNewItem(item)) {
         // 不需要获取全文或者已备份数据跳过不处理

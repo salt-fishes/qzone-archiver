@@ -82,11 +82,26 @@ describe('MIME → 文件后缀', () => {
     expect(API.Utils.mimeToSuffix('IMAGE/JPEG')).toBe('.jpeg');
   });
 
+  it('常用 MIME 显式映射表输出准确扩展名（v5.6.2）', () => {
+    expect(API.Utils.mimeToSuffix('image/jpg')).toBe('.jpeg');
+    expect(API.Utils.mimeToSuffix('image/pjpeg')).toBe('.jpeg');
+    expect(API.Utils.mimeToSuffix('audio/mpeg')).toBe('.mp3');
+    expect(API.Utils.mimeToSuffix('audio/mp3')).toBe('.mp3');
+    expect(API.Utils.mimeToSuffix('video/x-m4v')).toBe('.mp4');
+    expect(API.Utils.mimeToSuffix('image/x-icon')).toBe('.ico');
+    expect(API.Utils.mimeToSuffix('image/vnd.microsoft.icon')).toBe('.ico');
+    expect(API.Utils.mimeToSuffix('audio/x-wav')).toBe('.wav');
+    expect(API.Utils.mimeToSuffix('video/quicktime')).toBe('.mov');
+    expect(API.Utils.mimeToSuffix('application/x-javascript')).toBe('.js');
+    expect(API.Utils.mimeToSuffix('text/plain; charset=utf-8')).toBe('.txt');
+  });
+
   it('兼容旧式子类型输入与空值', () => {
     expect(API.Utils.mimeToSuffix('jpeg')).toBe('.jpeg');
     expect(API.Utils.mimeToSuffix('')).toBe('');
     expect(API.Utils.mimeToSuffix(null)).toBe('');
     expect(API.Utils.mimeToSuffix('application/octet-stream')).toBe('');
+    expect(API.Utils.mimeToSuffix('binary/octet-stream')).toBe('');
   });
 
   it('autoFileSuffix 经桌面桥探测后输出正常扩展名', async () => {

@@ -652,10 +652,12 @@ const API_NETWORK_METHODS = {
             }
 
         } else {
-            // 是否包含Callback关键字
-            if (json.indexOf('Callback(') > -1) {
-                // 截取掉Callback(
-                json = json.substring(json.indexOf('Callback(') + 'Callback('.length);
+            // 兼容旧式 JSONP：任意回调名（如 _preloadCallback / shine0_Callback），
+            // 原实现只识别大小写完全一致的 'Callback('；限制前缀长度避免误截正文。
+            const callbackMatch = /^[^({]{0,50}?callback\s*\(/i.exec(json) || /Callback\(/.exec(json);
+            if (callbackMatch) {
+                // 截取掉回调函数前缀
+                json = json.substring(callbackMatch.index + callbackMatch[0].length);
                 if (json.endsWith(';')) {
                     // 截取掉最后一个;
                     json = json.substring(0, json.length - 1);
@@ -671,14 +673,56 @@ const API_NETWORK_METHODS = {
             }
         }
 
+        // v5.6.2：四级兜底替代 eval（避免代码注入风险，同时兼容 QQ 接口脏 JSON）
+        // 1) 标准 JSON.parse
+        // 2) 修复非法转义后重试（如字符串里的裸反斜杠 \x）
+        // 3) JSON5.parse（单引号 / 尾逗号 / 注释 / 未加引号的键）
+        // 4) jsonrepair 修复未闭合字符串 / 裸换行等脏 JSON 后再 JSON.parse
+        const repairEscapes = (text) => {
+            let out = '';
+            for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                if (ch !== '\\') {
+                    out += ch;
+                    continue;
+                }
+                if (i + 1 < text.length && '"\\/bfnrtu'.indexOf(text[i + 1]) > -1) {
+                    // 合法转义（含 \\ 成对反斜杠）原样保留
+                    out += ch + text[i + 1];
+                    i++;
+                } else {
+                    // 裸反斜杠补成字面量反斜杠
+                    out += '\\\\';
+                }
+            }
+            return out;
+        };
+        let retryError = null;
         try {
-            // 使用默认JSON转换器
             return JSON.parse(json);
         } catch (error) {
-            // 如果异常了再使用eval转换
-            // 不使用JSON.parse，文案中有特殊字符时会异常，比如有反斜杠\
-            return eval("(" + json + ")");
+            try {
+                return JSON.parse(repairEscapes(json));
+            } catch (retryErr) {
+                retryError = retryErr;
+            }
         }
+        if (typeof JSON5 !== 'undefined' && JSON5 && typeof JSON5.parse === 'function') {
+            try {
+                return JSON5.parse(json);
+            } catch (json5Err) {
+                // 继续尝试最后一级修复
+            }
+        }
+        if (typeof JSONRepair !== 'undefined' && JSONRepair && typeof JSONRepair.jsonrepair === 'function') {
+            try {
+                return JSON.parse(JSONRepair.jsonrepair(json));
+            } catch (repairError) {
+                if (retryError) retryError.cause = repairError;
+                throw retryError || repairError;
+            }
+        }
+        throw retryError || new Error('JSON 解析失败');
     },
 
     /**
