@@ -8,7 +8,7 @@
   >
     <div v-if="loading" class="loading-tip">正在加载访客详情…</div>
     <div v-else-if="!visitor" class="empty-tip">访客数据未找到</div>
-    <article v-else class="detail">
+    <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
         <span class="meta">{{ index?.time || formatUnixTime(visitor.time) }}</span>
@@ -101,13 +101,14 @@
       >
         该访客记录未关联查看的具体内容（可能是主页访问）。
       </div>
-    </article>
+    </DetailSheet>
   </ModalDialog>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
+import DetailSheet from '@/components/common/DetailSheet.vue'
 import { formatContent, resolveModulePath, formatUnixTime } from '@/utils/formatContent'
 import type { Visitor, VisitorIndex } from '@/types'
 
@@ -143,182 +144,3 @@ function handleClose() {
   emit('close')
 }
 </script>
-
-<style scoped>
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule-dot);
-  align-items: center;
-}
-
-.meta-tag {
-  border: 1px solid;
-  padding: 1px 6px;
-  letter-spacing: 0.1em;
-}
-
-.meta-svip {
-  color: var(--paper);
-  background: var(--vermilion);
-  border-color: var(--vermilion);
-}
-
-.meta-yellow {
-  color: var(--ink);
-  background: rgba(255, 215, 0, 0.25);
-  border-color: var(--ink-3);
-}
-
-.visitor-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule);
-}
-
-.visitor-name {
-  font-family: var(--font-serif-cn);
-  font-size: 1.2rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.visitor-link {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--vermilion);
-  border-bottom: none;
-  letter-spacing: 0.05em;
-}
-
-.visit-section {
-  padding: var(--sp-3) 0;
-  border-bottom: var(--rule-dot);
-}
-
-.visit-section:last-child {
-  border-bottom: none;
-}
-
-.section-title {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  margin-bottom: var(--sp-3);
-  padding-bottom: var(--sp-2);
-  border-bottom: var(--rule);
-}
-
-.visit-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.visit-list-inline {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-
-.visit-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  background: rgba(255, 255, 255, 0.3);
-  border: var(--rule-dot);
-}
-
-.visit-name {
-  font-family: var(--font-serif-cn);
-  font-size: 0.95rem;
-  color: var(--ink);
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.visit-name :deep(.mention) {
-  color: var(--vermilion);
-  border-bottom: 1px dotted var(--vermilion);
-}
-
-.visit-name :deep(.emoticon) {
-  height: 1em;
-  vertical-align: middle;
-}
-
-.visit-link {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--ink-3);
-  border-bottom: none;
-}
-
-.visit-link:hover {
-  color: var(--vermilion);
-}
-
-.visit-thumb {
-  width: 48px;
-  height: 48px;
-  object-fit: cover;
-  border: var(--rule);
-}
-
-.visit-inline {
-  display: flex;
-  flex-direction: column;
-  padding: var(--sp-1) var(--sp-3);
-  background: rgba(255, 255, 255, 0.3);
-  border: var(--rule-dot);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  min-width: 140px;
-}
-
-.visit-time {
-  color: var(--ink-3);
-  font-size: 0.7rem;
-}
-
-.loading-tip,
-.empty-tip {
-  padding: var(--sp-4);
-  font-family: var(--font-serif-cn);
-  color: var(--ink-2);
-  text-align: center;
-}
-
-@media (max-width: 720px) {
-  .visit-item {
-    padding: var(--sp-3);
-  }
-  .visit-name {
-    white-space: normal;
-    word-break: break-word;
-  }
-}
-</style>

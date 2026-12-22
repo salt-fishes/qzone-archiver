@@ -8,7 +8,7 @@
   >
     <div v-if="loading" class="loading-tip">正在加载收藏详情…</div>
     <div v-else-if="!favorite" class="empty-tip">收藏数据未找到</div>
-    <article v-else class="detail">
+    <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
         <span class="meta">{{ index?.time || favorite.custom_create_time || formatUnixTime(favorite.create_time) }}</span>
@@ -106,13 +106,14 @@
       >
         该收藏未关联具体内容（可能是文本/相片类收藏，仅保留元数据）。
       </div>
-    </article>
+    </DetailSheet>
   </ModalDialog>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
+import DetailSheet from '@/components/common/DetailSheet.vue'
 import MediaGrid from '@/components/common/MediaGrid.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import { formatContent, resolveModulePath, formatUnixTime } from '@/utils/formatContent'
@@ -287,146 +288,23 @@ function handleClose() {
 </script>
 
 <style scoped>
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule-dot);
-  align-items: center;
-}
-
-.meta-tag {
-  border: 1px solid var(--ink-3);
-  padding: 1px 6px;
-  letter-spacing: 0.1em;
-}
-
-.meta-ua {
-  font-size: 0.7rem;
-  color: var(--ink-3);
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.favorite-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule);
-}
-
-.favorite-name {
-  font-family: var(--font-serif-cn);
-  font-size: 1.2rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.favorite-link {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--vermilion);
-  border-bottom: none;
-  letter-spacing: 0.05em;
-}
-
-.detail-title {
-  font-family: var(--font-serif-cn);
-  font-size: 1.15rem;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0;
-  padding-bottom: var(--sp-2);
-  border-bottom: var(--rule-dot);
-}
-
-.detail-title :deep(.mention) {
-  color: var(--vermilion);
-  border-bottom: 1px dotted var(--vermilion);
-}
-
-.detail-abstract {
-  font-family: var(--font-serif-cn);
-  font-size: 0.95rem;
-  line-height: 1.7;
-  color: var(--ink-2);
-  padding: var(--sp-3);
-  background: rgba(255, 255, 255, 0.4);
-  border-left: 3px solid var(--ink-3);
-}
-
-.detail-abstract :deep(.mention) {
-  color: var(--vermilion);
-  border-bottom: 1px dotted var(--vermilion);
-}
-
-.detail-abstract :deep(.emoticon) {
-  height: 1em;
-  vertical-align: middle;
-}
-
-.detail-quote {
-  font-family: var(--font-serif-cn);
-  font-size: 0.9rem;
-  color: var(--ink-2);
-  border-left: 3px solid var(--vermilion);
-  padding: var(--sp-2) var(--sp-3);
-  margin: 0;
-  background: rgba(200, 68, 42, 0.04);
-}
-
-.detail-quote :deep(.mention) {
-  color: var(--vermilion);
-  border-bottom: 1px dotted var(--vermilion);
-}
-
-.detail-text {
-  font-family: var(--font-serif-cn);
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--ink);
-  word-break: break-word;
-}
-
-.detail-text :deep(.mention) {
-  color: var(--vermilion);
-  border-bottom: 1px dotted var(--vermilion);
-}
-
-.detail-text :deep(.emoticon) {
-  height: 1em;
-  vertical-align: middle;
-}
-
 .detail-web,
 .detail-share,
 .detail-original {
+  padding: var(--sp-1) var(--sp-2);
+  border: var(--line-1);
+  background: var(--paper);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-3);
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--rule-dot);
+  font-size: 0.72rem;
+  line-height: 1.7;
+  color: var(--ink-muted);
   word-break: break-all;
 }
 
 .meta-label {
-  color: var(--ink-3);
+  color: var(--ink-muted);
   letter-spacing: 0.1em;
-  margin-right: var(--sp-2);
+  margin-right: var(--sp-1);
 }
 
 .detail-link {
@@ -438,85 +316,52 @@ function handleClose() {
   text-decoration: underline;
 }
 
-.detail-media {
-  margin-top: var(--sp-2);
-}
-
-.detail-section {
-  padding: var(--sp-3) 0;
-  border-top: var(--rule-dot);
-}
-
-.section-title {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  margin-bottom: var(--sp-3);
-  padding-bottom: var(--sp-2);
-  border-bottom: var(--rule);
-}
-
 .audio-list {
   list-style: none;
-  padding: 0;
   margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
 }
 
 .audio-item {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  background: rgba(255, 255, 255, 0.3);
-  border: var(--rule-dot);
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: var(--line-1);
+  background: var(--paper);
 }
 
 .audio-icon {
+  flex: none;
   color: var(--vermilion);
   font-size: 1rem;
 }
 
 .audio-link,
 .audio-name {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-2);
-  border-bottom: none;
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink);
+  border-bottom: none;
 }
 
 .audio-link:hover {
   color: var(--vermilion);
 }
 
-.loading-tip,
-.empty-tip {
-  padding: var(--sp-4);
-  font-family: var(--font-serif-cn);
-  color: var(--ink-2);
-  text-align: center;
-}
-
 @media (max-width: 720px) {
-  .detail-meta {
-    gap: var(--sp-2);
-  }
-  .meta-ua {
-    max-width: 100%;
-  }
-  .favorite-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--sp-1);
+  .detail-web,
+  .detail-share,
+  .detail-original {
+    font-size: 0.68rem;
   }
 }
 </style>

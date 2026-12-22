@@ -8,7 +8,7 @@
   >
     <div v-if="loading" class="loading-tip">正在加载说说详情…</div>
     <div v-else-if="!message" class="empty-tip">说说数据未找到</div>
-    <article v-else class="detail">
+    <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
         <span class="meta">{{ formatDate(message) }}</span>
@@ -98,7 +98,7 @@
           </li>
         </ul>
       </section>
-    </article>
+    </DetailSheet>
 
     <!-- 子模态：点赞列表 -->
     <LikesModal
@@ -118,6 +118,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
+import DetailSheet from '@/components/common/DetailSheet.vue'
 import MediaGrid from '@/components/common/MediaGrid.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import LikesModal from '@/components/common/LikesModal.vue'
@@ -294,55 +295,11 @@ watch(visible, v => {
 </script>
 
 <style scoped>
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule-dot);
-}
-
-.detail-quote {
-  border-left: 3px solid var(--vermilion);
-  padding: var(--sp-3) var(--sp-4);
-  background: rgba(200, 68, 42, 0.05);
-  margin: 0;
-}
-
-.quote-author {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--vermilion);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin-bottom: var(--sp-2);
-}
-
-.quote-text {
-  font-family: var(--font-serif-cn);
-  font-size: 0.95rem;
-  color: var(--ink-2);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
+/* 说说正文保留换行；超长截断为 12 行 / 转发引用 4 行，点「展开全文」展开 */
 .detail-text {
-  font-family: var(--font-serif-cn);
-  font-size: 1.1rem;
-  line-height: 1.85;
-  color: var(--ink);
   white-space: pre-wrap;
-  word-break: break-word;
 }
 
-/* ===== 长文截断（v5.4）：超出显示省略号，配合「展开全文」按钮 ===== */
 .detail-text.is-clamped {
   display: -webkit-box;
   -webkit-line-clamp: 12;
@@ -355,207 +312,5 @@ watch(visible, v => {
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.detail-expand {
-  align-self: flex-start;
-  margin-top: calc(var(--sp-2) * -1);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  color: var(--vermilion);
-  background: transparent;
-  border: 1px solid var(--vermilion);
-  padding: 3px 12px;
-  cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
-}
-
-.detail-expand:hover {
-  color: var(--paper);
-  background: var(--vermilion);
-}
-
-.expand-arrow {
-  margin-left: 4px;
-}
-
-.detail-text :deep(.mention),
-.quote-text :deep(.mention) {
-  color: var(--indigo);
-  border-bottom: 1px solid currentColor;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.detail-text :deep(.mention:hover),
-.quote-text :deep(.mention:hover) {
-  color: var(--vermilion);
-}
-
-.detail-text :deep(.emoticon),
-.quote-text :deep(.emoticon) {
-  display: inline-block;
-  width: 24px;
-  height: 24px;
-  vertical-align: middle;
-  margin: 0 1px;
-  border: none;
-}
-
-.detail-media {
-  margin: var(--sp-2) 0;
-}
-
-.detail-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-5);
-  padding-top: var(--sp-4);
-  border-top: var(--rule-double);
-}
-
-.detail-action {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  background: transparent;
-  border: var(--rule);
-  padding: var(--sp-2) var(--sp-4);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.detail-action:hover {
-  background: rgba(181, 67, 42, 0.08);
-  border-color: var(--vermilion);
-  color: var(--vermilion);
-}
-
-.detail-action.active {
-  border-color: var(--vermilion);
-  color: var(--vermilion);
-  background: rgba(181, 67, 42, 0.06);
-}
-
-.detail-action.active:hover {
-  background: rgba(181, 67, 42, 0.14);
-}
-
-.action-icon {
-  font-size: 0.95rem;
-}
-
-.action-num {
-  font-weight: 600;
-}
-
-.action-label {
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.detail-cta {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--ink-3);
-}
-
-/* 最近访问 */
-.detail-visitors {
-  border-top: var(--rule-double);
-  padding-top: var(--sp-4);
-}
-
-.visitors-title {
-  font-family: var(--font-serif-cn);
-  font-size: 0.95rem;
-  color: var(--ink);
-  margin: 0 0 var(--sp-3);
-}
-
-.visitors-count {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--vermilion);
-  margin-left: var(--sp-1);
-}
-
-.visitors-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.visitor-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.visitor-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: var(--rule);
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.visitor-name {
-  font-size: 0.85rem;
-  color: var(--ink-2);
-  max-width: 8em;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.visitor-time {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  color: var(--ink-3);
-}
-
-.loading-tip,
-.empty-tip {
-  padding: var(--sp-5);
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-3);
-}
-
-@media (max-width: 720px) {
-  /* 移动端扩大点赞/评论按钮触控区域 */
-  .detail-actions {
-    gap: var(--sp-3);
-    flex-wrap: wrap;
-  }
-  .detail-action {
-    padding: var(--sp-3) var(--sp-5);
-    min-height: 44px;
-    font-size: 0.85rem;
-  }
-  .detail-action .action-label {
-    font-size: 0.75rem;
-  }
-  .detail-cta {
-    width: 100%;
-    text-align: right;
-  }
-  .detail-text {
-    font-size: 1rem;
-    line-height: 1.75;
-  }
 }
 </style>

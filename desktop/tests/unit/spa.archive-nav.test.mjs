@@ -142,6 +142,114 @@ describe('模块页统一骨架（P1）', () => {
   });
 });
 
+describe('详情弹窗统一（P3）', () => {
+  const MODALS = [
+    'components/message/MessageDetailModal.vue',
+    'components/blog/BlogDetailModal.vue',
+    'components/diary/DiaryDetailModal.vue',
+    'components/photo/AlbumDetailModal.vue',
+    'components/video/VideoDetailModal.vue',
+    'components/board/BoardDetailModal.vue',
+    'components/favorite/FavoriteDetailModal.vue',
+    'components/share/ShareDetailModal.vue',
+    'components/friend/FriendDetailModal.vue',
+    'components/visitor/VisitorDetailModal.vue',
+  ];
+
+  it('10 个详情弹窗全部接入 DetailSheet，不再各自维护 article.detail', () => {
+    for (const file of MODALS) {
+      const src = readFileSync(join(SPA_SRC, file), 'utf8');
+      expect(src, `${file} 未包裹 DetailSheet`).toContain('<DetailSheet v-else>');
+      expect(src, `${file} 未闭合 DetailSheet`).toContain('</DetailSheet>');
+      expect(src, `${file} 缺少 DetailSheet 导入`).toContain("import DetailSheet from '@/components/common/DetailSheet.vue'");
+      expect(src, `${file} 仍保留旧 article.detail`).not.toContain('<article v-else class="detail">');
+    }
+  });
+
+  it('DetailSheet 提供统一阅读宽度、互动栏与评论 / 访客树排版', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/common/DetailSheet.vue'), 'utf8');
+    for (const token of [
+      'max-width: 74ch',
+      'gap: var(--sp-3)',
+      '.detail-meta',
+      '.detail-title',
+      '.detail-quote',
+      '.detail-actions',
+      '.detail-section',
+      '.comment-item',
+      '.reply-list',
+      '.visit-list',
+      '.detail-visitors',
+    ]) {
+      expect(src, `DetailSheet 缺少 ${token}`).toContain(token);
+    }
+  });
+
+  it('ModalDialog 使用标题关联、滚动隔离、统一点击遮罩判定与嵌套弹窗栈', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/common/ModalDialog.vue'), 'utf8');
+    expect(src).toContain(':aria-labelledby="titleId"');
+    expect(src).toContain(':id="titleId"');
+    expect(src).toContain('overscroll-behavior: contain');
+    expect(src).toContain('onOverlayPointerDown');
+    expect(src).toContain('modal-body > :deep(.loading-tip)');
+    expect(src).toContain('isTopmost');
+    expect(src).toContain('releaseBodyScroll');
+  });
+
+  it('相册详情的互动栏位于照片网格之前（大相册无需滚到底即可见）', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/photo/AlbumDetailModal.vue'), 'utf8');
+    const actions = src.indexOf('<div class="detail-actions">');
+    const grid = src.indexOf('<section v-if="photoList.length" class="detail-section">');
+    expect(actions).toBeGreaterThan(-1);
+    expect(grid).toBeGreaterThan(actions);
+  });
+
+  it('详情弹窗不再重复定义通用操作栏 / 评论树 / 状态提示样式', () => {
+    for (const file of MODALS) {
+      const src = readFileSync(join(SPA_SRC, file), 'utf8');
+      expect(src, `${file} 仍重复定义 .detail-actions`).not.toContain('.detail-actions {');
+      expect(src, `${file} 仍重复定义 .comment-item`).not.toContain('.comment-item {');
+      expect(src, `${file} 仍重复定义 .loading-tip`).not.toContain('.loading-tip');
+    }
+  });
+});
+
+describe('可视范围优化（P4）', () => {
+  it('宽屏左卷目可收起并记忆，收起后内容单列并保留页边展开书签', () => {
+    const app = readFileSync(join(SPA_SRC, 'App.vue'), 'utf8');
+    const base = readFileSync(join(SPA_SRC, 'styles/base.scss'), 'utf8');
+    const sidebar = readFileSync(join(SPA_SRC, 'components/layout/SideBar.vue'), 'utf8');
+    expect(app).toContain('qzone-archiver:sidebar-collapsed');
+    expect(app).toContain("'sidebar-collapsed': sidebarCollapsed");
+    expect(app).toContain('<SideBar :collapsed="sidebarCollapsed" @toggle="toggleSidebar" />');
+    expect(base).toContain('.frame.sidebar-collapsed');
+    expect(sidebar).toContain('toc-collapse');
+    expect(sidebar).toContain('toc-reopen');
+    expect(sidebar).toMatch(/\.toc-reopen\s*\{\s*display:\s*none;/);
+    expect(sidebar).toContain(':aria-expanded="!collapsed"');
+  });
+
+  it('顶栏下滑自动收起、上滑/回顶/切页恢复，并同步侧栏与列表可视高度', () => {
+    const masthead = readFileSync(join(SPA_SRC, 'components/layout/Masthead.vue'), 'utf8');
+    const sidebar = readFileSync(join(SPA_SRC, 'components/layout/SideBar.vue'), 'utf8');
+    const base = readFileSync(join(SPA_SRC, 'styles/base.scss'), 'utf8');
+    const vlist = readFileSync(join(SPA_SRC, 'components/common/VirtualList.vue'), 'utf8');
+    expect(masthead).toContain("defineModel<boolean>('collapsed'");
+    expect(masthead).toContain('updateHeaderCollapse');
+    expect(masthead).toContain("'is-collapsed': collapsed");
+    expect(masthead).toContain('translateY(-100%)');
+    expect(masthead).toContain('route.fullPath');
+    expect(masthead).toContain('syncMastheadHeight');
+    expect(sidebar).toContain(':global(.frame.header-collapsed .toc)');
+    expect(sidebar).toContain(':global(.frame.header-collapsed .toc-reopen)');
+    expect(sidebar).toContain(':global(.frame.header-collapsed .side-rail)');
+    expect(sidebar).not.toMatch(/:global\([^)]*\)\s+\./);
+    expect(base).toContain('.frame.header-collapsed:has(.vl-wrap)');
+    expect(base).toContain('var(--masthead-h');
+    expect(vlist).toContain('archive:layout-change');
+  });
+});
+
 describe('设计令牌有效性（P2）', () => {
   it('--line-1 是合法边框简写（不再嵌套 --rule 导致 border 计算为 none）', () => {
     const tokens = readFileSync(join(SPA_SRC, 'styles/tokens.scss'), 'utf8');

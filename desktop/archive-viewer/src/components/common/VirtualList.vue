@@ -128,14 +128,24 @@ const rootWrap = ref<HTMLElement | null>(null)
    不再依赖写死的 calc(100vh - 320px)（旧值留一大截底部空白）。 */
 const wrapStyle = ref<{ height: string }>({ height: 'calc(100vh - 320px)' })
 
+let lastWrapHeight = 0
+
 function syncWrapHeight(): void {
   const el = rootWrap.value
   if (!el) return
   const top = Math.round(el.getBoundingClientRect().top)
-  wrapStyle.value = { height: `${Math.max(360, window.innerHeight - top)}px` }
+  const height = Math.max(360, window.innerHeight - top)
+  if (height === lastWrapHeight) return
+  lastWrapHeight = height
+  wrapStyle.value = { height: `${height}px` }
 }
 
 function onWindowResize(): void {
+  syncWrapHeight()
+}
+
+/** 顶栏收起 / 展开时内容帧做位移动画，逐帧重算通底高度避免底部留白或溢出 */
+function onLayoutChanged(): void {
   syncWrapHeight()
 }
 const { density } = useDensity()
@@ -296,6 +306,7 @@ onMounted(async () => {
   await new Promise(r => requestAnimationFrame(() => r(null)))
   syncWrapHeight()
   window.addEventListener('resize', onWindowResize, { passive: true })
+  window.addEventListener('archive:layout-change', onLayoutChanged, { passive: true })
   // 布局稳定前的二次校准：webfont 加载/标题渲染会改变列表上方的偏移
   // （挂载瞬间量得的 top 偏小/偏大都会让底部留白或溢出）
   document.fonts?.ready.then(() => syncWrapHeight()).catch(() => {})
@@ -305,6 +316,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', onWindowResize)
+  window.removeEventListener('archive:layout-change', onLayoutChanged)
   syncTimers.forEach(t => clearTimeout(t))
 })
 

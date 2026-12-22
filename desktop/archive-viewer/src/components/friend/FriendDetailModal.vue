@@ -8,7 +8,7 @@
   >
     <div v-if="loading" class="loading-tip">正在加载好友详情…</div>
     <div v-else-if="!friend" class="empty-tip">好友数据未找到</div>
-    <article v-else class="detail">
+    <DetailSheet v-else>
       <!-- 头部：头像 + 主信息 -->
       <div class="detail-head">
         <div class="avatar-wrap">
@@ -53,13 +53,14 @@
         <span class="link-icon">→</span>
         <span class="link-text">访问 QQ 空间主页</span>
       </a>
-    </article>
+    </DetailSheet>
   </ModalDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
+import DetailSheet from '@/components/common/DetailSheet.vue'
 import { formatUnixTime, resolveCommonImagePath, buildQzoneAvatarUrl } from '@/utils/formatContent'
 import type { Friend, FriendIndex } from '@/types'
 
@@ -150,30 +151,22 @@ function handleClose() {
 </script>
 
 <style scoped>
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
 .detail-head {
   display: flex;
-  gap: var(--sp-4);
   align-items: center;
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule-dot);
+  gap: var(--sp-3);
 }
 
 .avatar-wrap {
-  flex-shrink: 0;
+  flex: none;
 }
 
 .avatar {
   display: block;
   width: 72px;
   height: 72px;
-  border: var(--rule);
-  background: var(--paper-2);
+  border: var(--line-1);
+  background: var(--paper);
   object-fit: cover;
 }
 
@@ -183,7 +176,7 @@ function handleClose() {
   justify-content: center;
   font-family: var(--font-serif-cn);
   font-size: 1.6rem;
-  color: var(--ink-3);
+  color: var(--ink-muted);
 }
 
 .head-info {
@@ -191,102 +184,51 @@ function handleClose() {
   min-width: 0;
 }
 
-.detail-title {
-  font-family: var(--font-serif-cn);
-  font-size: 1.25rem;
-  font-weight: 500;
-  color: var(--ink);
-  margin: 0 0 var(--sp-2);
-  word-break: break-word;
-}
-
 .head-sub {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-3);
   margin: var(--sp-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
 }
 
 .head-uin {
-  color: var(--ink-2);
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule-dot);
-}
-
-.meta {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-3);
-}
-
-.meta-tag {
-  color: var(--vermilion);
-  border: 1px solid var(--vermilion);
-  padding: 1px 6px;
-  letter-spacing: 0.1em;
-}
-
-.meta-tag-care {
   color: var(--ink);
-  border-color: var(--ink);
-  background: rgba(255, 215, 0, 0.25);
-}
-
-.meta-tag-deleted {
-  color: var(--paper);
-  background: var(--vermilion);
-  border-color: var(--vermilion);
 }
 
 .detail-link {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border: var(--rule);
-  background: rgba(43, 74, 111, 0.05);
-  text-decoration: none;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border: var(--line-1);
+  background: var(--paper);
   color: var(--indigo);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  transition: all 0.15s;
-  align-self: flex-start;
+  font-size: 0.75rem;
+  text-decoration: none;
+  transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
 }
 
 .detail-link:hover {
-  background: rgba(43, 74, 111, 0.1);
   border-color: var(--indigo);
+  color: var(--indigo);
+  background: var(--paper-raised);
 }
 
 .link-icon {
   font-size: 0.95rem;
-}
-
-.loading-tip,
-.empty-tip {
-  padding: var(--sp-5);
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-3);
+  line-height: 1;
 }
 
 @media (max-width: 600px) {
   .detail-head {
-    gap: var(--sp-3);
+    gap: var(--sp-2);
   }
   .avatar {
     width: 56px;
     height: 56px;
-  }
-  .detail-title {
-    font-size: 1.1rem;
   }
 }
 </style>

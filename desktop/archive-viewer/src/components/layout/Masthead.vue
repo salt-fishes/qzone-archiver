@@ -1,5 +1,5 @@
 <template>
-  <header class="masthead">
+  <header ref="mastheadRef" class="masthead" :class="{ 'is-collapsed': collapsed }" :inert="collapsed">
     <div class="masthead-row">
       <!-- 左：档案名 + 主人 + 年代跨度（信息优先级：档案名 > 搜索 > 年代） -->
       <RouterLink to="/" class="masthead-brand">
@@ -35,9 +35,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { useMotion } from '@/composables/useMotion'
+
+/** 顶栏自动收起状态由 App 持有（用于让侧栏同步上移） */
+const collapsed = defineModel<boolean>('collapsed', { default: false })
+const { reduced, dur } = useMotion()
+const mastheadRef = ref<HTMLElement | null>(null)
 
 const userStore = useUserStore()
 const route = useRoute()
@@ -89,8 +95,11 @@ function clearQuery() {
 function handleShortcut(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
-    const input = document.querySelector<HTMLInputElement>('.masthead .search-input')
-    input?.focus()
+    collapsed.value = false
+    nextTick(() => {
+      const input = document.querySelector<HTMLInputElement>('.masthead .search-input')
+      input?.focus()
+    })
   }
 }
 
@@ -111,27 +120,98 @@ function updateProgress(target: HTMLElement | null) {
   progressPct.value = `${Math.min(100, Math.max(0, pct * 100)).toFixed(2)}%`
 }
 
+/* ===== 顶栏随滚动自动收起：下滑隐藏、上滑 / 回顶 / 切页恢复 =====
+   首页是窗口滚动，列表页是内部虚拟容器滚动（与进度线共用同一事件源）。 */
+const COLLAPSE_AT = 72
+let anchorTop = 0
+let lastScroller: EventTarget | null = window
+
+function updateHeaderCollapse(top: number, scroller: EventTarget | null) {
+  if (scroller !== lastScroller) {
+    lastScroller = scroller
+    anchorTop = 0
+  }
+  if (top <= 16) {
+    if (collapsed.value) collapsed.value = false
+    anchorTop = top
+    return
+  }
+  if (top - anchorTop > 28 && top > COLLAPSE_AT) {
+    if (!collapsed.value) collapsed.value = true
+    anchorTop = top
+  } else if (anchorTop - top > 18) {
+    if (collapsed.value) collapsed.value = false
+    anchorTop = top
+  }
+}
+
 function onScroll(e: Event) {
   const t = e.target as HTMLElement | null
+  // 弹窗内部滚动不驱动报头 / 进度线
+  if (t && t.nodeType === 1 && t.closest('.modal-overlay, .modal-window')) return
   if (t && t.nodeType === 1) {
     // 内部滚动容器（虚拟列表 / 网格）
     if (t.classList.contains('vue-recycle-scroller') || t.classList.contains('vl-grid')) {
       updateProgress(t)
+      updateHeaderCollapse(t.scrollTop, t)
       return
     }
   }
   updateProgress(null)
+  updateHeaderCollapse(Math.max(0, window.scrollY), window)
 }
+
+// 切页取消收起，避免新页面顶部被遮住
+watch(() => route.fullPath, () => {
+  collapsed.value = false
+  anchorTop = 0
+  lastScroller = window
+})
+
+/* ===== 顶栏真实高度 + 收起动画期间逐帧通知列表重算通底高度 ===== */
+let heightObserver: ResizeObserver | null = null
+let layoutRaf = 0
+
+function syncMastheadHeight() {
+  const h = mastheadRef.value?.offsetHeight || 0
+  if (h > 0) document.documentElement.style.setProperty('--masthead-h', `${h}px`)
+}
+
+function broadcastLayout() {
+  window.dispatchEvent(new Event('archive:layout-change'))
+}
+
+function syncLayoutDuringTransition() {
+  cancelAnimationFrame(layoutRaf)
+  const until = performance.now() + (reduced.value ? 40 : dur('dur-2') + 40)
+  const tick = (now: number) => {
+    broadcastLayout()
+    if (now < until) layoutRaf = requestAnimationFrame(tick)
+    else layoutRaf = 0
+  }
+  layoutRaf = requestAnimationFrame(tick)
+}
+
+watch(collapsed, syncLayoutDuringTransition)
 
 onMounted(() => {
   if (!userStore.isReady) userStore.init()
   document.addEventListener('keydown', handleShortcut)
   document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+  syncMastheadHeight()
+  if (typeof ResizeObserver !== 'undefined' && mastheadRef.value) {
+    heightObserver = new ResizeObserver(syncMastheadHeight)
+    heightObserver.observe(mastheadRef.value)
+  }
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleShortcut)
   document.removeEventListener('scroll', onScroll, { capture: true })
+  heightObserver?.disconnect()
+  heightObserver = null
+  cancelAnimationFrame(layoutRaf)
+  document.documentElement.style.removeProperty('--masthead-h')
 })
 </script>
 
@@ -143,6 +223,12 @@ onUnmounted(() => {
   background: var(--paper);
   border-bottom: var(--rule-double);
   padding: var(--sp-2) var(--sp-4);
+  transition: transform var(--dur-2) var(--ease-out);
+  will-change: transform;
+}
+
+.masthead.is-collapsed {
+  transform: translateY(-100%);
 }
 
 .masthead-row {

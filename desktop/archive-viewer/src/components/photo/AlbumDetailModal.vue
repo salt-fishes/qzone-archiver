@@ -8,7 +8,7 @@
   >
     <div v-if="loading" class="loading-tip">正在加载相册详情…</div>
     <div v-else-if="!album" class="empty-tip">相册数据未找到</div>
-    <article v-else class="detail">
+    <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
         <span class="meta">{{ index?.createTime || formatUnixTime(album.createtime || 0) }}</span>
@@ -44,6 +44,33 @@
         <p class="notice-text">
           相册内没有照片（对方可能创建后未上传，或照片已全部删除）。
         </p>
+      </div>
+
+      <!-- 互动数据（置于照片网格之前：大相册不必滚到底才能看到点赞 / 评论） -->
+      <div class="detail-actions">
+        <button
+          type="button"
+          class="detail-action"
+          :class="{ active: likeCount > 0 }"
+          @click="openLikes"
+        >
+          <span class="action-icon">♡</span>
+          <span class="action-num">{{ likeCount }}</span>
+          <span class="action-label">点赞</span>
+        </button>
+        <button
+          type="button"
+          class="detail-action"
+          :class="{ active: commentCount > 0 }"
+          @click="openComments"
+        >
+          <span class="action-icon">✎</span>
+          <span class="action-num">{{ commentCount }}</span>
+          <span class="action-label">评论</span>
+        </button>
+        <span class="detail-cta">
+          共 {{ likeCount + commentCount }} 项互动
+        </span>
       </div>
 
       <!-- 照片网格（分批渲染：先渲染前 BATCH 张，滚动到末尾自动加载下一批） -->
@@ -83,33 +110,6 @@
         <!-- 分批加载哨兵：进入视口时加载下一批 -->
         <div v-if="hasMore" ref="sentinelEl" class="grid-sentinel" aria-hidden="true"></div>
       </section>
-
-      <!-- 互动数据 -->
-      <div class="detail-actions">
-        <button
-          type="button"
-          class="detail-action"
-          :class="{ active: likeCount > 0 }"
-          @click="openLikes"
-        >
-          <span class="action-icon">♡</span>
-          <span class="action-num">{{ likeCount }}</span>
-          <span class="action-label">点赞</span>
-        </button>
-        <button
-          type="button"
-          class="detail-action"
-          :class="{ active: commentCount > 0 }"
-          @click="openComments"
-        >
-          <span class="action-icon">✎</span>
-          <span class="action-num">{{ commentCount }}</span>
-          <span class="action-label">评论</span>
-        </button>
-        <span class="detail-cta">
-          共 {{ likeCount + commentCount }} 项互动
-        </span>
-      </div>
 
       <!-- 评论树 -->
       <section v-if="comments.length" class="detail-section">
@@ -155,7 +155,7 @@
           </li>
         </ul>
       </section>
-    </article>
+    </DetailSheet>
 
     <!-- 子模态：点赞列表 -->
     <LikesModal
@@ -172,6 +172,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
+import DetailSheet from '@/components/common/DetailSheet.vue'
 import VideoCover from '@/components/common/VideoCover.vue'
 import MediaViewer from '@/components/common/MediaViewer.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
@@ -367,50 +368,14 @@ watch([visible, () => photoList.value.length], ([v]) => {
 </script>
 
 <style scoped>
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-  padding-bottom: var(--sp-3);
-  border-bottom: var(--rule-dot);
-}
-
-.meta {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-3);
-}
-
-.meta-tag {
-  color: var(--vermilion);
-  border: 1px solid var(--vermilion);
-  padding: 1px 6px;
-  letter-spacing: 0.1em;
-}
-
-.detail-title {
-  font-family: var(--font-serif-cn);
-  font-size: 1.2rem;
-  font-weight: 500;
-  color: var(--ink);
-  margin: 0 0 var(--sp-3);
-  word-break: break-word;
-}
-
 /* 未备份 / 空相册说明块（v5.4：消除「无图」歧义） */
 .album-notice {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: var(--rule-dot);
-  background: var(--paper-raised);
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--line-1);
+  background: var(--paper);
 }
 
 .album-notice-noaccess {
@@ -421,89 +386,49 @@ watch([visible, () => photoList.value.length], ([v]) => {
       transparent 0 12px,
       rgba(138, 129, 114, 0.08) 12px 13px
     ),
-    var(--paper-raised);
+    var(--paper);
 }
 
 .notice-seal {
   align-self: flex-start;
+  padding: 2px 10px 2px 13px;
+  border: 2px solid var(--vermilion);
   font-family: var(--font-serif-cn);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 700;
   letter-spacing: 0.25em;
   color: var(--vermilion);
-  border: 2px solid var(--vermilion);
-  padding: 2px 10px 2px 13px;
   transform: rotate(-3deg);
 }
 
 .notice-seal-plain {
-  color: var(--ink-3);
+  color: var(--ink-muted);
   border-color: var(--ink-muted);
 }
 
 .notice-text {
-  font-family: var(--font-serif-cn);
-  font-size: 0.95rem;
-  line-height: 1.75;
-  color: var(--ink);
   margin: 0;
+  max-width: 74ch;
+  font-family: var(--font-serif-cn);
+  font-size: 0.94rem;
+  line-height: 1.8;
+  color: var(--ink);
 }
 
 .notice-sub {
+  margin: 0;
+  max-width: 74ch;
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   line-height: 1.7;
   color: var(--ink-muted);
-  margin: 0;
-}
-
-.detail-text {
-  font-family: var(--font-serif-cn);
-  font-size: 1.05rem;
-  line-height: 1.85;
-  color: var(--ink);
-  word-break: break-word;
-}
-
-.detail-text :deep(.mention),
-.comment-content :deep(.mention),
-.reply-content :deep(.mention-text) {
-  color: var(--indigo);
-  border-bottom: 1px solid currentColor;
-  text-decoration: none;
-}
-
-.detail-text :deep(.emoticon),
-.comment-content :deep(.emoticon),
-.reply-content :deep(.emoticon) {
-  display: inline-block;
-  width: 24px;
-  height: 24px;
-  vertical-align: middle;
-  margin: 0 1px;
-  border: none;
-}
-
-.detail-section {
-  padding-top: var(--sp-3);
-  border-top: var(--rule-double);
-}
-
-.section-title {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-2);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  margin-bottom: var(--sp-3);
-  font-weight: 500;
 }
 
 /* 照片网格：CSS Grid 自适应 */
 .photo-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: var(--sp-2);
+  gap: var(--sp-1);
 }
 
 /* 分批加载哨兵：占位触发 IntersectionObserver */
@@ -512,14 +437,14 @@ watch([visible, () => photoList.value.length], ([v]) => {
 }
 
 .photo-cell {
-  padding: 0;
-  border: var(--rule);
-  background: var(--paper-2);
-  cursor: pointer;
-  overflow: hidden;
-  aspect-ratio: 1;
-  transition: border-color 0.2s ease;
   display: block;
+  padding: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: var(--line-1);
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out);
 }
 
 .photo-cell:hover {
@@ -544,12 +469,14 @@ watch([visible, () => photoList.value.length], ([v]) => {
   bottom: 6px;
   transform: translateX(-50%);
   padding: 2px 8px;
-  background: rgba(26, 22, 18, 0.72);
+  background: rgba(33, 29, 23, 0.78);
   color: var(--paper);
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.62rem;
+  line-height: 1.5;
   letter-spacing: 0.08em;
-  border-radius: 2px;
+  border-radius: var(--radius);
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -560,204 +487,16 @@ watch([visible, () => photoList.value.length], ([v]) => {
   width: 100%;
   height: 100%;
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--ink-3);
+  font-size: 0.68rem;
+  color: var(--ink-muted);
 }
-
-.detail-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-5);
-  padding-top: var(--sp-4);
-  border-top: var(--rule-double);
-}
-
-.detail-action {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  background: transparent;
-  border: var(--rule);
-  padding: var(--sp-2) var(--sp-4);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.detail-action:hover {
-  background: rgba(181, 67, 42, 0.08);
-  border-color: var(--vermilion);
-  color: var(--vermilion);
-}
-
-.detail-action.active {
-  border-color: var(--vermilion);
-  color: var(--vermilion);
-  background: rgba(181, 67, 42, 0.06);
-}
-
-.action-icon {
-  font-size: 0.95rem;
-}
-
-.action-num {
-  font-weight: 600;
-}
-
-.action-label {
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.detail-cta {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--ink-3);
-}
-
-.comment-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
-.comment-item {
-  padding: var(--sp-3);
-  background: rgba(234, 224, 197, 0.3);
-  border-left: 3px solid var(--ink-3);
-}
-
-.comment-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-2);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-}
-
-.comment-name {
-  color: var(--indigo);
-  text-decoration: none;
-  font-weight: 500;
-  font-size: 0.8rem;
-}
-
-.comment-name:hover {
-  color: var(--vermilion);
-}
-
-.comment-time {
-  color: var(--ink-3);
-}
-
-.comment-content {
-  font-family: var(--font-serif-cn);
-  font-size: 0.9rem;
-  color: var(--ink-2);
-  line-height: 1.7;
-  word-break: break-word;
-}
-
-.reply-list {
-  list-style: none;
-  padding: 0;
-  margin: var(--sp-3) 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.reply-item {
-  display: flex;
-  gap: var(--sp-2);
-  padding-left: 0;
-}
-
-.reply-arrow {
-  color: var(--vermilion);
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  flex-shrink: 0;
-}
-
-.reply-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.reply-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-1);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-}
-
-.reply-name {
-  color: var(--indigo);
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.reply-name:hover {
-  color: var(--vermilion);
-}
-
-.reply-time {
-  color: var(--ink-3);
-}
-
-.reply-content {
-  font-family: var(--font-serif-cn);
-  font-size: 0.85rem;
-  color: var(--ink-2);
-  line-height: 1.6;
-  word-break: break-word;
-}
-
-.loading-tip,
-.empty-tip {
-  padding: var(--sp-5);
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--ink-3);
-}
-
-/* 内嵌媒体预览：由 MediaViewer 承载（层级高于主模态 1000） */
 
 @media (max-width: 720px) {
-  .detail-actions {
-    gap: var(--sp-3);
-    flex-wrap: wrap;
-  }
-  .detail-action {
-    padding: var(--sp-3) var(--sp-5);
-    min-height: 44px;
-    font-size: 0.85rem;
-  }
-  .detail-cta {
-    width: 100%;
-    text-align: right;
-  }
-  .detail-text {
-    font-size: 1rem;
-    line-height: 1.75;
+  .album-notice {
+    padding: var(--sp-2);
   }
   .photo-grid {
     grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-  }
-  .comment-item {
-    padding: var(--sp-3);
   }
 }
 </style>

@@ -26,10 +26,22 @@
   <div v-if="drawerOpen" class="side-backdrop" @click="drawerOpen = false"></div>
 
   <!-- 卷目（§4.1）：类型 + mono 计数；当前卷 = 朱砂竖线 + 加重；年报以点线分隔 -->
-  <aside class="toc" :class="{ 'drawer-open': drawerOpen }">
+  <aside id="archive-toc" class="toc" :class="{ 'drawer-open': drawerOpen }">
     <div class="toc-head">
       <h4>卷目</h4>
-      <button type="button" class="toc-close" aria-label="关闭卷目" @click="drawerOpen = false">×</button>
+      <div class="toc-head-actions">
+        <button
+          ref="collapseBtnRef"
+          type="button"
+          class="toc-collapse"
+          aria-label="收起卷目"
+          title="收起卷目"
+          aria-controls="archive-toc"
+          :aria-expanded="!collapsed"
+          @click="onToggleCollapsed"
+        >«</button>
+        <button type="button" class="toc-close" aria-label="关闭卷目" @click="drawerOpen = false">×</button>
+      </div>
     </div>
     <ul class="toc-list">
       <li v-for="item in tocItems" :key="item.path">
@@ -68,10 +80,26 @@
       </li>
     </ul>
   </aside>
+
+  <!-- 宽屏收起卷目后的页边书签：点击重新展开 -->
+  <button
+    v-if="collapsed"
+    ref="reopenRef"
+    type="button"
+    class="toc-reopen"
+    aria-label="展开卷目"
+    title="展开卷目"
+    aria-controls="archive-toc"
+    :aria-expanded="false"
+    @click="onToggleCollapsed"
+  >
+    <span class="toc-reopen-glyph" aria-hidden="true">☰</span>
+    <span class="toc-reopen-label">卷目</span>
+  </button>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useMessagesStore } from '@/stores/messages'
@@ -169,6 +197,25 @@ function yearSubs(groups: [string, any[]][], base: string): SubEntry[] {
   }))
 }
 
+/* ============ 宽屏收起 / 展开卷目 ============ */
+const props = withDefaults(defineProps<{ collapsed?: boolean }>(), { collapsed: false })
+const emit = defineEmits<{ toggle: [] }>()
+
+const collapseBtnRef = ref<HTMLButtonElement | null>(null)
+const reopenRef = ref<HTMLButtonElement | null>(null)
+
+function onToggleCollapsed() {
+  emit('toggle')
+}
+
+// 收起后焦点移到页边书签，展开后移回收起按钮（键盘用户不丢焦点）
+watch(() => props.collapsed, async (v, old) => {
+  if (v === old) return
+  await nextTick()
+  if (v) reopenRef.value?.focus()
+  else collapseBtnRef.value?.focus()
+})
+
 /* ============ 窄屏抽屉 ============ */
 const drawerOpen = ref(false)
 
@@ -262,22 +309,48 @@ onMounted(() => {
   margin-bottom: var(--sp-1);
 }
 
-.toc-close {
+.toc-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toc-close,
+.toc-collapse {
   display: none;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-mono);
-  font-size: 1.05rem;
   line-height: 1;
   color: var(--ink-muted);
   background: transparent;
   border: var(--line-1);
-  padding: var(--sp-1) var(--sp-2);
   cursor: pointer;
-  transition: all var(--dur-1);
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
 }
 
-.toc-close:hover {
+.toc-close:hover,
+.toc-collapse:hover {
   color: var(--vermilion);
   border-color: var(--vermilion);
+  background: var(--paper-raised);
+}
+
+.toc-close {
+  font-size: 1.05rem;
+  padding: var(--sp-1) var(--sp-2);
+}
+
+.toc-collapse {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 0.78rem;
+}
+
+.toc-reopen {
+  display: none;
 }
 
 .toc-list {
@@ -400,6 +473,66 @@ onMounted(() => {
   color: var(--paper);
 }
 
+/* ============ 宽屏：可收起卷目 + 页边书签 ============ */
+@media (min-width: 1101px) {
+  .toc-collapse {
+    display: inline-flex;
+  }
+
+  :global(.frame.sidebar-collapsed .toc) {
+    display: none;
+  }
+
+  /* 顶栏自动收起时，卷目与书签一同上移，吃满纵向视口 */
+  :global(.frame.header-collapsed .toc) {
+    top: var(--sp-2);
+    max-height: calc(100vh - var(--sp-2) * 2);
+  }
+
+  .toc-reopen {
+    position: fixed;
+    top: 84px;
+    left: 0;
+    z-index: 45;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 6px 12px;
+    border: 1px solid var(--ink);
+    border-left: none;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    background: var(--paper-raised);
+    color: var(--ink);
+    cursor: pointer;
+    transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+
+  :global(.frame.header-collapsed .toc-reopen) {
+    top: var(--sp-2);
+  }
+
+  .toc-reopen:hover {
+    color: var(--vermilion);
+    border-color: var(--vermilion);
+    transform: translateX(2px);
+  }
+
+  .toc-reopen-glyph {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    line-height: 1;
+  }
+
+  .toc-reopen-label {
+    writing-mode: vertical-rl;
+    font-family: var(--font-serif-cn);
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+  }
+}
+
 /* ============ ≥1440px：卷目 160px 宽整形态 ============ */
 @media (min-width: 1440px) {
   .toc-item {
@@ -454,7 +587,14 @@ onMounted(() => {
   .toc-sub { margin-left: calc(24px + var(--sp-2)); padding-left: var(--sp-2); }
   .toc-sub a { font-size: 0.8rem; }
 
-  .toc-close { display: block; }
+  .toc-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 var(--sp-2);
+  }
 
   .side-rail {
     display: flex;
@@ -509,6 +649,11 @@ onMounted(() => {
     font-size: 0.5rem;
     color: var(--ink-muted);
     transform: scale(0.9);
+  }
+
+  :global(.frame.header-collapsed .side-rail) {
+    top: var(--sp-2);
+    max-height: calc(100vh - var(--sp-2) * 2);
   }
 
   .side-backdrop {
