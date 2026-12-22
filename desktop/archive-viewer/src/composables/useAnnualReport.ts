@@ -345,15 +345,58 @@ interface RawBlog {
 
 /* ==================== 工具 ==================== */
 
-const STOP_WORDS = new Set([
-  '我们','你们','他们','她们','它们','这个','那个','一个','什么','可以','没有','自己',
-  '今天','现在','已经','时候','这样','那样','就是','不是','然后','所以','因为','如果',
-  '还是','只是','知道','觉得','真的','其实','有点','一下','起来','一起','一直','这么',
-  '那么','不会','不要','谢谢','哈哈','怎么','多少','时间','生活','世界','大家',
-  '朋友','希望','喜欢','开始','感觉','还有','那里','这里','突然','总是','一次',
-  '以后','过去','晚上','早上','下午','中午','昨天','明天','快乐','非常','不能','出来',
-  '东西','可能','应该','所有','需要','看到','发现','一样','虽然','但是','而且','或者'
-])
+/**
+ * 年度词停用词（v5.6.2 修复）
+ *
+ * 旧实现只按双字组频次 / 左右熵取词，会把「我的 / 的人 / 了一 / 给我 / 都是 / 是我」
+ * 这类虚词碎片排到榜首，同时把「朋友 / 希望 / 喜欢 / 快乐 / 生活 / 世界」误当停用词删掉。
+ * 现在改用 Intl.Segmenter 中文分词 + 分层停用词表，只保留有内容指向的词。
+ */
+const WORD_STOP_WORDS = new Set(`
+我们 你们 他们 她们 它们 咱们 自己 大家 别人 有人 人们 人家 这个 那个 这些 那些 这样 那样 这么 那么 这里 那里 这边 那边 哪里 哪个 哪些 什么 怎么 怎样 为什么 为何 如何 如此 多少 几个 一个 一些 一下 一起 一直 一样 一点 有点 许多 很多 好多 不少 太多 各种 每个 每天 每年 每次 所有 全部 整个 其他 其它 别的 另外 有些 有的 某些 某个 哪种 哪样 这儿 那儿 这会儿 那会儿 这时候 那时候 这时 那时 此时 此刻 当初 当时 当年 那时 后来 最近 现在 目前 如今 以前 以后 之前 之后 从来 永远 曾经 已经 正在
+今天 明天 昨天 今晚 昨晚 今早 明早 早上 上午 中午 下午 傍晚 晚上 夜里 半夜 凌晨 时候 时间 小时 分钟 日子 一天 今年 明年 去年 刚才 刚刚 突然 忽然 马上 立刻 顿时 终于 总是 经常 常常 往往 有时 有时候 偶尔 时不时 向来 始终 仍然 依然 还是 也许 或许 大概 可能 恐怕 似乎 好像 仿佛 几乎 差不多 差点 大约 左右 上下 前后 反正 毕竟 究竟 到底 居然 竟然 果然 甚至 尤其 特别 非常 十分 极其 相当 比较 更加 越来越 稍微 略微 多么 何必 何苦 何况 况且 再说 可见 难怪 怪不得 干脆 索性 偏偏 明明 恰恰 恰好 正好 刚好 幸亏 多亏 横竖 好歹 终究 自然 显然 固然 即使 即便 哪怕 无论 不管 不论 除非 凡是 任何 各个 各类 各样 双方 彼此 互相 相互 各自 本人 本身 随后 接下来 最终 依旧
+因为 所以 但是 可是 不过 然后 而且 或者 虽然 如果 要是 只要 只有 除了 关于 对于 至于 以及 并且 而是 不是 就是 只是 还有 没有 不会 不能 不要 不得 不用 应该 需要 可以 能够 必须 一定 肯定 当然 其实 确实 真的 实在 本来 原来 知道 觉得 认为 以为 想要 感觉 看到 看见 听到 听见 发现 开始 结束 继续 进行 出现 发生 变成 成为 作为 属于 包括 比如 例如 表示 说明 告诉 回答 叫做 东西 事情 问题 地方 方面 情况 意思 原因 结果 办法 方法 方式 样子 部分 空间 机会 过程 关系 影响 作用 条件 基础 内容 信息 消息 各位 谢谢 你好 您好 再见 拜拜 晚安 早安 午安 好的 是的 算了
+哈哈 哈哈哈 哈哈哈哈 嘿嘿 呵呵 嘻嘻 啊啊 啊啊啊 呜呜 嗯嗯 哦哦 哇哇 啊哈 哎呀 哎哟 天哪 卧槽 我靠 牛逼 牛批 绝了 笑死 好家伙 救命 无语 离谱 看看 想想 说说 试试 问问 找找 走走 坐坐 聊聊 谈谈 笑笑 玩玩 吃吃 喝喝 看着 说着 笑着 走着 听着 吃着 喝着 玩着 忙着 等着 坐着 站着 睡着
+于是 因此 此外 同时 接着 根据 按照 通过 经过 随着 为了 或是 亦或 到处 处处 四处 一路上 一边 一面 一口气 一阵子 一辈子 一点点 一下子 突然间 不得不 不好意思 没关系 没什么 怎么样 怎么办 什么时候 什么地方 什么人 真是 多么 何必 何苦 何况 况且 再说 可见 难怪 怪不得 干脆 索性 恰恰 恰好 正好 刚好 幸亏 多亏 横竖 好歹 终究 自然 显然 固然 即使 即便 哪怕 无论 不管 不论 除非 凡是 任何 各个 各类 各样 双方 彼此 互相 相互 各自 本人 本身 当初 当时 当年 那时 此刻 此时 随后 接下来 最终 有些 有点 有的是
+出来 进去 下来 下去 上来 上去 起来 过来 过去 回来 回去 进来 出去 离开 到来 到达 得到 收到 找到 想到 做到 遇到 碰到 见到 用到 拿到 买到 吃到 喝完 吃完 说完 做完 看完 走完 不知道 晓得 清楚 明白 了解 记得 忘记 想起 意味 意味着 也有 也要 也会 也能 都有 都要 都会 都能 也是 还要 就要 才会 只能 就是 都是 全是 真有 真好 不可 不如 不同 不错 不行 不够 不要 不用 不会 不能 没有 没啥 没用 完成 回到 接近 打扰 打开 加强 老少 老子 到底 有些人 家伙 见过 看过 听过 说过 去过 来过 写过 读过 学过 试过 买过 吃过 玩过 用过
+到了 来了 去了 走了 好了 完了 累了 挂了 笑了 哭了 睡了 吃了 喝了 玩了 看了 听了 说了 想了 买了 用了 写了 读了 学了 做了 开了 起了 站了 坐了 躺了 掉了 住了 停了 散了 忘了 懂了 醒了
+一套 一台 一只 一箱 一件 一次 一种 一位 一场 一段 一句 一条 一本 一张 一杯 一顿 一年 一分 一遍 一回 一声 一眼 一口 一步 一共 一般 两位 三个 四个 多个 第一 第二 第三 最后 最初 其中 之一 之间 之外 之内 以上 以下 以内 以外 来看 来说 来讲 而言 的话 似的 之类 等等 什么的 罢了 而已 赶紧 赶快 直接 立即 立刻
+`.split(/\s+/).filter(Boolean))
+
+/** 停用词判断：词表 + 常见虚词搭配模式 */
+function isWordStop(w: string): boolean {
+  if (WORD_STOP_WORDS.has(w)) return true
+  // 「我的 / 我们 / 你想 / 她说」等代词开头
+  if (w.length <= 3 && /^[我你他她它咱您]/.test(w)) return true
+  // 「这个 / 那些 / 每天 / 各种」
+  if (w.length <= 2 && /^[这那哪每各某另]/.test(w)) return true
+  if (w.length <= 2 && /^的./.test(w)) return true
+  // 「给我 / 对你 / 和他」
+  if (w.length <= 3 && /^(?:给|让|对|向|跟|和|与|被|把)[我你他她它咱您]/.test(w)) return true
+  // 「一台 / 一次 / 一天 / 几个」
+  if (w.length <= 3 && /^[一二两三四五六七八九十百千万几半][只个件次种位下场段句条本张杯顿年天点分遍回声音眼口步共起样直般边定切套箱层批群份篇页章节题道门项款类级期届轮盘碗碟]/.test(w)) return true
+  // 「不是 / 不会 / 不如 / 不算 / 不错」等
+  if (w.length <= 2 && /^[不没别](?:是|有|会|能|想|要|用|在|做|去|来|对|好|可|如|行|够|错|太|算|出|过|知|懂|久|停|住|了|到|完|成|开|掉|起)/.test(w)) return true
+  // 「也是 / 都是 / 也要 / 就会」等
+  if (/^[也还就都又再才只](?:不|没|是|要|会|能|有|在|想|说|看|去|来|对|好|做)$/.test(w)) return true
+  if (w.length <= 3 && /^(?:有些|有点|有的|有些|没能|没有)/.test(w)) return true
+  // 「到底是 / 难道说 / 其实我」等
+  if (w.length <= 4 && /^(?:到底|难道|究竟|居然|竟然|果然|其实|确实|当然|虽然|但是|可是|不过|然后|所以|因为|如果|于是|因此|另外|此外)/.test(w)) return true
+  // 「第一次 / 第二天 / 第三个」
+  if (/^第[一二三四五六七八九十百0-9]+[次天年个回遍名位]/.test(w)) return true
+  return false
+}
+
+/** 年度词预清洗：去链接 / @提及 / 方括号表情码等无关片段 */
+function cleanWordText(text: string): string {
+  return cleanPlain(text)
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\b(?:b23\.tv|t\.cn|url\.cn)\/\S+/gi, ' ')
+    .replace(/@[^\s@]{1,20}/g, ' ')
+    .replace(/\[[^\]\s]{1,12}\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
@@ -500,30 +543,86 @@ function scopeLabel(s: AnnualStats): string {
   return s.year === 'all' ? '这些年' : `${s.year} 年`
 }
 
+/** 年度词排序：按「出现的说说条数」降序，同频按原始出现次数 / 词名稳定排序 */
+function rankWords(
+  docFreq: Map<string, number>,
+  rawFreq: Map<string, number>
+): { word: string; count: number }[] {
+  return Array.from(docFreq.entries())
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) =>
+      b[1] - a[1]
+      || (rawFreq.get(b[0]) || 0) - (rawFreq.get(a[0]) || 0)
+      || a[0].localeCompare(b[0])
+    )
+    .slice(0, 12)
+    .map(([word, count]) => ({ word, count }))
+}
+
 /**
- * 基于「左右信息熵」的无监督分词统计
+ * 年度词提取（v5.6.2 修复）
  *
- * 双字组 bigram 直接按频次排序会产生大量跨词边界碎片（如"往里"被"往里走"切出）。
- * 真词（如"生日快乐"）出现时两侧上下文多样（左右熵高）；碎片总被固定字符包围（熵低）。
- * 因此按「出现次数 × (左熵 + 右熵)」排序，并过滤低熵碎片。
+ * 1. 优先使用浏览器 / Node 内置的 Intl.Segmenter 中文分词，得到真正的词（大连 / 开心 / 高考），
+ *    而不是旧实现的双字组碎片；
+ * 2. 用停用词表过滤虚词、代词、时间 / 数量 / 通用动词等，只保留有内容指向的词；
+ * 3. 按「出现在多少条说说里」计数（同一条内重复只计一次），避免单条刷屏文本主导；
+ * 4. 环境不支持 Intl.Segmenter 时回退到左右信息熵双字词方案，同样按文档频率统计。
  */
-function buildWordFreq(texts: string[]): { word: string; count: number }[] {
-  const freq = new Map<string, number>()
+export function buildWordFreq(texts: string[]): { word: string; count: number }[] {
+  const docFreq = new Map<string, number>()
+  const rawFreq = new Map<string, number>()
+  const SegmenterCtor = typeof Intl !== 'undefined' ? (Intl as any).Segmenter : null
+
+  if (typeof SegmenterCtor === 'function') {
+    try {
+      const segmenter = new SegmenterCtor('zh', { granularity: 'word' })
+      for (const text of texts) {
+        const cleaned = cleanWordText(text)
+        if (!cleaned) continue
+        const seen = new Set<string>()
+        for (const part of segmenter.segment(cleaned)) {
+          if (!part?.isWordLike) continue
+          const w = String(part.segment || '').trim()
+          if (w.length < 2 || w.length > 6) continue
+          if (!/^[\u4e00-\u9fff]+$/.test(w)) continue
+          if (isWordStop(w)) continue
+          rawFreq.set(w, (rawFreq.get(w) || 0) + 1)
+          if (!seen.has(w)) {
+            seen.add(w)
+            docFreq.set(w, (docFreq.get(w) || 0) + 1)
+          }
+        }
+      }
+      return rankWords(docFreq, rawFreq)
+    } catch {
+      // 继续走下方回退方案
+    }
+  }
+
+  // 回退：左右信息熵过滤双字词（兼容无 Intl.Segmenter 的旧环境）
   const leftCtx = new Map<string, Map<string, number>>()
   const rightCtx = new Map<string, Map<string, number>>()
-  const joined = texts.join('\n').replace(/<[^>]+>/g, ' ')
-  const chunks = joined.match(/[\u4e00-\u9fa5]+/g) || []
-  for (const chunk of chunks) {
-    if (chunk.length < 2) continue
-    for (let i = 0; i < chunk.length - 1; i++) {
-      const w = chunk.slice(i, i + 2)
-      freq.set(w, (freq.get(w) || 0) + 1)
-      const lc = chunk[i - 1] || '\u0000'
-      const rc = chunk[i + 2] || '\u0000'
-      if (!leftCtx.has(w)) leftCtx.set(w, new Map())
-      if (!rightCtx.has(w)) rightCtx.set(w, new Map())
-      leftCtx.get(w)!.set(lc, (leftCtx.get(w)!.get(lc) || 0) + 1)
-      rightCtx.get(w)!.set(rc, (rightCtx.get(w)!.get(rc) || 0) + 1)
+  for (const text of texts) {
+    const cleaned = cleanWordText(text)
+    const chunks = cleaned.match(/[\u4e00-\u9fa5]+/g) || []
+    const seen = new Set<string>()
+    for (const chunk of chunks) {
+      if (chunk.length < 2) continue
+      for (let i = 0; i < chunk.length - 1; i++) {
+        const w = chunk.slice(i, i + 2)
+        if (isWordStop(w)) continue
+        rawFreq.set(w, (rawFreq.get(w) || 0) + 1)
+        if (!seen.has(w)) {
+          seen.add(w)
+          docFreq.set(w, (docFreq.get(w) || 0) + 1)
+        }
+        const lc = chunk[i - 1] || '\u0000'
+        const rc = chunk[i + 2] || '\u0000'
+        if (!leftCtx.has(w)) leftCtx.set(w, new Map())
+        if (!rightCtx.has(w)) rightCtx.set(w, new Map())
+        leftCtx.get(w)!.set(lc, (leftCtx.get(w)!.get(lc) || 0) + 1)
+        rightCtx.get(w)!.set(rc, (rightCtx.get(w)!.get(rc) || 0) + 1)
+      }
     }
   }
   const entropy = (m: Map<string, number> | undefined): number => {
@@ -538,11 +637,10 @@ function buildWordFreq(texts: string[]): { word: string; count: number }[] {
     return e
   }
   const scored: { word: string; count: number; le: number; re: number }[] = []
-  freq.forEach((count, w) => {
-    if (STOP_WORDS.has(w) || count < 2) return
+  docFreq.forEach((count, w) => {
+    if (count < 2) return
     const le = entropy(leftCtx.get(w))
     const re = entropy(rightCtx.get(w))
-    // 两侧熵均较高（真词）或单侧极高时保留，过滤固定搭配碎片
     if (Math.min(le, re) >= 0.8 || Math.max(le, re) >= 1.6) {
       scored.push({ word: w, count, le, re })
     }
@@ -1573,7 +1671,7 @@ function describeWord(s: AnnualStats, d: AnnualDetail): ReportChapter {
   const top = words[0]
   const rest = words.slice(1, 5).map(w => escHtml(w.word))
   const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
-  let text = `${scope}，「<em>${escHtml(top.word)}</em>」是你提起最多的字眼，出现了 <em>${top.count}</em> 次。`
+  let text = `${scope}，「<em>${escHtml(top.word)}</em>」是你提起最多的字眼，出现在 <em>${top.count}</em> 条说说里。`
   if (rest.length) text += `紧随其后的还有：${rest.join(' · ')}。`
   text += '<em>原来这些，一直住在你的心里。</em>'
   return {

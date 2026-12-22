@@ -12,6 +12,7 @@ import {
   aggregateIndex,
   buildChapters,
   normalizeDevice,
+  buildWordFreq,
 } from '../../archive-viewer/src/composables/useAnnualReport.ts';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -253,6 +254,32 @@ describe('设备来源规范化（v5.6.2）', () => {
     expect(normalizeDevice('[em]e10031[/em]来自空间签到')).toBe('');
     expect(normalizeDevice('Android')).toBe('');
     expect(normalizeDevice('')).toBe('');
+  });
+});
+
+describe('年度词提取（v5.6.2）', () => {
+  it('中文分词取真词、过滤虚词碎片，并按出现的说说条数计数', () => {
+    const words = buildWordFreq([
+      '今天很开心，去大连看海。开心得不想回家。',
+      '我的心里都是你，给我一个拥抱。大连的风真好，开心！',
+      '这是第三遍了，我的天，都是些什么。',
+    ]);
+    const map = Object.fromEntries(words.map((w) => [w.word, w.count]));
+    expect(map['大连']).toBe(2);
+    expect(map['开心']).toBe(2);
+    expect(words.some((w) => ['我的', '都是', '给我', '的人', '了一'].includes(w.word))).toBe(false);
+    // 同一条说说内重复只计一次（文档频率）
+    const repeated = buildWordFreq(['开心开心开心开心，开心。', '开心']);
+    expect(repeated.find((w) => w.word === '开心')?.count).toBe(2);
+  });
+
+  it('过滤链接 / @提及 / 方括号表情码等无关片段', () => {
+    const words = buildWordFreq([
+      '看链接 https://example.com/abc 和 @小明 [doge] 去大连',
+      '大连真好看',
+    ]);
+    expect(words.some((w) => /https|example|小明|doge/.test(w.word))).toBe(false);
+    expect(words.find((w) => w.word === '大连')?.count).toBe(2);
   });
 });
 

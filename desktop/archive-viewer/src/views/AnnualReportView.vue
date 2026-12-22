@@ -332,7 +332,7 @@
           class="rp-wtag"
           :class="{ 'is-top': i === 0 }"
           :style="{ fontSize: wordSize(i) }"
-          :title="`${w.word} · ${w.count} 次`"
+          :title="`${w.word} · ${w.count} 条说说`"
         >{{ w.word }}</span>
       </div>
 
