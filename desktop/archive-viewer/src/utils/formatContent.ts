@@ -40,6 +40,22 @@ const MODULE_BASE: Record<string, string> = {
 }
 
 /**
+ * 兼容 v5.6.0 及更早版本导出的 MIME 风格畸形后缀：
+ *   引擎旧实现把完整 Content-Type 拼进文件名 → `images/<hash>.image/jpeg`
+ *   主进程下载器落盘时已清洗为 `<hash>.jpeg`
+ * 查看器需按同样规则归一化路径，否则旧档案（无需重新备份）仍会 404。
+ * 与 main/services/download-manager.js sanitizeDownloadName 的规则保持一致：
+ *   `.image/jpeg` → `.jpeg`，`.video/mp4` → `.mp4`，`.image/svg+xml` → `.svg`
+ */
+export function normalizeLegacyMimeSuffix(filepath: string): string {
+  if (!filepath) return ''
+  return filepath.replace(
+    /\.(image|video|audio)\/([a-z0-9.+-]+)$/i,
+    (_m, _type: string, subtype: string) => '.' + subtype.replace(/\+.*$/, '')
+  )
+}
+
+/**
  * 将模块内的相对路径（如 'images/xxx.jpeg'）转换为 SPA 可访问的 URL
  * @param filepath 模块内相对路径
  * @param module 所属模块名
@@ -55,8 +71,8 @@ export function resolveModulePath(filepath: string, module = 'Messages'): string
   // 已经是 data: URL
   if (filepath.startsWith('data:')) return filepath
   const base = MODULE_BASE[module] || MODULE_BASE.Messages
-  // 去掉开头的 ./ 或 /
-  const clean = filepath.replace(/^\.?\//, '')
+  // 去掉开头的 ./ 或 /，并归一化历史 MIME 风格后缀
+  const clean = normalizeLegacyMimeSuffix(filepath.replace(/^\.?\//, ''))
   // custom_filepath 可能已含模块前缀（如 "Albums/生活/xxx.jpeg"），
   // 此时 base（如 "../../Albums/"）已含模块名，直接拼接会重复。
   // 检测并去除 filepath 中的模块前缀，避免路径重复。
