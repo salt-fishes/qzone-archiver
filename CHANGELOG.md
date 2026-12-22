@@ -2,6 +2,14 @@
 
 完整发布说明与安装包见 [GitHub Releases](https://github.com/salt-fishes/qzone-archiver/releases)。本文件只保留版本索引。
 
+## v5.6.1 · 2026-12-22
+
+- 修复说说等配图在归档查看器中裂图：MIME 探测后缀被拼成 `.image/jpeg`，与下载器落盘文件名不一致
+- 归档查看器兼容旧档案的 MIME 风格畸形路径（`.image/jpeg` → `.jpeg`），旧档案无需重新备份即可显示本地图片
+- 桌面端 5.6.1 / 查看器 4.3.0
+
+详细说明：[RELEASE_v5.6.1.md](RELEASE_v5.6.1.md)
+
 ## v5.6.0 · 2026-12-15
 
 - 内嵌 QQ 官方登录页：应用内弹窗扫码，自动关闭并连接备份引擎
