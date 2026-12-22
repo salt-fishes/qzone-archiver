@@ -1,25 +1,25 @@
 <template>
   <section class="videos-view">
-    <!-- 章节标题 -->
-    <div class="section-head">
-      <span class="section-num">§ 05</span>
-      <h2 class="section-title"><WipeTitle>视频 · 档案</WipeTitle></h2>
-      <span class="section-meta">{{ headMeta }}</span>
-    </div>
+    <PageHeader :num="sectionLabel('/videos')" title="视频 · 档案" :meta="headMeta" />
 
     <!-- 加载状态 -->
     <div v-if="videosStore.loading" class="app-loading">正在加载视频索引…</div>
 
     <!-- 错误状态 -->
-    <div v-else-if="videosStore.error" class="error-tip">
-      <p>{{ videosStore.error }}</p>
-      <p class="hint">提示：视频数据尚未导出。请先在扩展中选择「视频 → SPA」备份类型并完成导出。</p>
-    </div>
+    <StatePanel
+      v-else-if="videosStore.error"
+      kind="error"
+      :title="videosStore.error"
+      description="提示：视频数据尚未导出。请先在扩展中选择「视频 → SPA」备份类型并完成导出。"
+    />
 
     <!-- 空状态 -->
-    <div v-else-if="videosStore.total === 0" class="empty-tip">
-      <p>暂无视频数据</p>
-    </div>
+    <StatePanel
+      v-else-if="videosStore.total === 0"
+      kind="empty"
+      title="暂无视频数据"
+      description="这份档案里还没有视频。"
+    />
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
@@ -30,10 +30,16 @@
       </div>
 
       <!-- 无结果 -->
-      <div v-if="results.length === 0" class="empty-tip">
-        <p>未找到匹配「{{ query }}」的视频</p>
-        <p class="hint">试试其他关键字，或清除搜索查看全部。</p>
-      </div>
+      <StatePanel
+        v-if="results.length === 0"
+        kind="empty"
+        :title="`未找到匹配「${query}」的视频`"
+        description="试试其他关键字，或清除搜索查看全部。"
+      >
+        <template #actions>
+          <button class="btn btn-ghost btn-sm" type="button" @click="query = ''">清除搜索</button>
+        </template>
+      </StatePanel>
 
       <!-- 网格铺开（仿相册内部分批渲染：先渲染前 PAGE 条，滚动到末尾加载下一批） -->
       <div v-else class="video-grid">
@@ -75,21 +81,23 @@
 </template>
 
 <script setup lang="ts">
-import WipeTitle from '@/components/common/WipeTitle.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useVideosStore } from '@/stores/videos'
+import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import { sectionLabel } from '@/config/modules'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 import VideoCard from '@/components/video/VideoCard.vue'
 import VideoDetailModal from '@/components/video/VideoDetailModal.vue'
 import { stripFormatting } from '@/utils/formatContent'
 import type { Video, VideoIndex } from '@/types'
 
 const route = useRoute()
-const router = useRouter()
 const videosStore = useVideosStore()
 
 // 客户端搜索：视频数据量通常适中，用普通 includes 过滤即可
-const query = ref('')
+const query = useRouteQuerySearch()
 
 // 网格分页（仿相册内部分批渲染）：每批条数 + 滚动哨兵
 const PAGE = 48
@@ -141,22 +149,9 @@ function globalPos(item: VideoIndex): number {
   return videosStore.index.indexOf(item)
 }
 
-// 路由 query → 搜索框
-watch(() => route.query.q, (q) => {
-  const next = String(q || '')
-  if (next !== query.value) query.value = next
-}, { immediate: true })
-
-// 搜索框 → 路由 query；搜索变化时重置分页回第一屏
-watch(query, (v) => {
+// 搜索变化时重置分页回第一屏
+watch(query, () => {
   visibleCount.value = PAGE
-  const next = { ...route.query }
-  const q = (v || '').trim()
-  if (q) next.q = q
-  else delete next.q
-  if (route.query.q !== q) {
-    router.replace({ query: next })
-  }
 })
 
 async function handleOpen(idx: VideoIndex) {
@@ -232,14 +227,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.error-tip,
-.empty-tip {
-  padding: var(--sp-5);
-  border: var(--rule);
-  background: rgba(200, 68, 42, 0.04);
-  font-family: var(--font-serif-cn);
-}
-
 /* 网格铺开（仿相册内部） */
 .video-grid {
   display: grid;
@@ -260,36 +247,6 @@ onBeforeUnmount(() => {
     gap: var(--sp-3);
     padding: var(--sp-3);
   }
-}
-
-.error-tip .hint,
-.empty-tip .hint {
-  margin-top: var(--sp-2);
-  font-size: 0.85rem;
-  color: var(--ink-3);
-}
-
-.search-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin: var(--sp-4) 0 var(--sp-3);
-}
-
-.clear-btn {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  background: transparent;
-  border: var(--rule-dot);
-  color: var(--ink-3);
-  padding: 2px var(--sp-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.clear-btn:hover {
-  color: var(--vermilion);
-  border-color: var(--vermilion);
 }
 
 .year-jump {

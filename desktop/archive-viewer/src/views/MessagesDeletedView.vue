@@ -1,22 +1,19 @@
 <template>
   <section class="messages-view messages-deleted-view">
-    <!-- 章节标题 -->
-    <div class="section-head">
-      <span class="section-num">§ 01′</span>
-      <h2 class="section-title"><WipeTitle>说说 · 已删除</WipeTitle></h2>
-      <span class="section-meta">{{ headMeta }}</span>
-    </div>
+    <PageHeader :num="sectionLabel('/messages') + '′'" title="说说 · 已删除" :meta="headMeta" />
 
     <!-- 实验性提示 -->
-    <div class="exp-tip">
-      <strong>实验性功能</strong>
-      <p>以下说说通过好友互动消息（评论/点赞通知）恢复，可能与原说说存在差异：</p>
-      <ul>
+    <StatePanel
+      kind="notice"
+      kicker="实验性功能 · Experimental"
+      title="以下说说通过好友互动消息（评论/点赞通知）恢复，可能与原说说存在差异："
+    >
+      <ul class="exp-list">
         <li>仅能恢复有互动的说说；私密说说无通知故无法恢复</li>
         <li>摘要文本可能被截断；图片链接可能已失效</li>
         <li>评论/点赞为通知中提到的零散记录，可能不完整</li>
       </ul>
-    </div>
+    </StatePanel>
 
     <!-- 加载状态 -->
     <div v-if="messagesStore.deletedLoading && !messagesStore.deletedLoaded" class="app-loading">
@@ -24,13 +21,12 @@
     </div>
 
     <!-- 空状态 -->
-    <div v-else-if="messagesStore.deletedTotal === 0" class="empty-tip">
-      <p>暂无已删除说说数据</p>
-      <p class="hint">
-        提示：可能未在扩展中开启「说说 → 恢复已删除说说」实验性选项，
-        或备份时段内没有可恢复的已删除说说。
-      </p>
-    </div>
+    <StatePanel
+      v-else-if="messagesStore.deletedTotal === 0"
+      kind="empty"
+      title="暂无已删除说说数据"
+      description="提示：可能未在扩展中开启「说说 → 恢复已删除说说」实验性选项，或备份时段内没有可恢复的已删除说说。"
+    />
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
@@ -41,10 +37,16 @@
       </div>
 
       <!-- 无结果 -->
-      <div v-if="results.length === 0" class="empty-tip">
-        <p>未找到匹配「{{ query }}」的已删除说说</p>
-        <p class="hint">试试其他关键字，或清除搜索查看全部。</p>
-      </div>
+      <StatePanel
+        v-if="results.length === 0"
+        kind="empty"
+        :title="`未找到匹配「${query}」的已删除说说`"
+        description="试试其他关键字，或清除搜索查看全部。"
+      >
+        <template #actions>
+          <button class="btn btn-ghost btn-sm" type="button" @click="query = ''">清除搜索</button>
+        </template>
+      </StatePanel>
 
       <!-- 虚拟滚动列表 -->
       <VirtualList
@@ -75,13 +77,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMessagesStore } from '@/stores/messages'
 import { useFlexSearch } from '@/composables/useFlexSearch'
+import { useQuerySync } from '@/composables/useRouteQuerySearch'
+import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import WipeTitle from '@/components/common/WipeTitle.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 import MessageCard from '@/components/message/MessageCard.vue'
 import MessageDetailModal from '@/components/message/MessageDetailModal.vue'
 import type { DeletedMessage, MessageIndex } from '@/types'
@@ -92,8 +96,6 @@ import type { DeletedMessage, MessageIndex } from '@/types'
  */
 type DeletedMessageIndex = MessageIndex & { _raw: DeletedMessage }
 
-const route = useRoute()
-const router = useRouter()
 const messagesStore = useMessagesStore()
 
 // 将 DeletedMessage[] 投影为 MessageIndex[]（带 _raw 引用，用于打开详情）
@@ -113,6 +115,7 @@ const { index: _ignored } = storeToRefs(messagesStore)
 // 用衍生索引作为搜索源
 const indexRef = computed(() => indexArray.value)
 const { query, results } = useFlexSearch(indexRef as any)
+useQuerySync(query)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -144,20 +147,6 @@ function handleOpen(idx: DeletedMessageIndex) {
   detailLoading.value = false
 }
 
-// 路由 query 同步
-watch(() => route.query.q, (q) => {
-  if (typeof q === 'string' && q !== query.value) {
-    query.value = q
-  }
-}, { immediate: true })
-
-watch(query, (q) => {
-  const newQuery = { ...route.query }
-  if (q) newQuery.q = q
-  else delete newQuery.q
-  router.replace({ query: newQuery })
-})
-
 onMounted(() => {
   // 确保已删除数据已加载（SideBar 已预加载，这里做幂等保障）
   messagesStore.loadDeleted()
@@ -165,31 +154,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.exp-tip {
-  margin: var(--sp-4) 0;
-  padding: var(--sp-3) var(--sp-4);
-  border-left: 3px solid var(--warning, #b8860b);
-  background: var(--paper-2, rgba(0, 0, 0, 0.03));
-  font-size: 0.85rem;
-  color: var(--ink-2, #555);
-}
-
-.exp-tip strong {
-  color: var(--warning, #b8860b);
-  font-family: var(--font-mono);
-  letter-spacing: 0.05em;
-}
-
-.exp-tip p {
-  margin: var(--sp-2) 0 var(--sp-1);
-}
-
-.exp-tip ul {
-  margin: 0;
+.exp-list {
+  margin: var(--sp-2) 0 0;
   padding-left: var(--sp-4);
+  font-family: var(--font-serif-cn);
+  font-size: 0.85rem;
+  line-height: 1.75;
+  color: var(--ink-muted);
 }
 
-.exp-tip li {
+.exp-list li {
   margin: var(--sp-1) 0;
 }
 </style>

@@ -1,11 +1,6 @@
 <template>
   <section class="boards-view">
-    <!-- 章节标题 -->
-    <div class="section-head">
-      <span class="section-num">§ 06</span>
-      <h2 class="section-title"><WipeTitle>留言 · 档案</WipeTitle></h2>
-      <span class="section-meta">{{ headMeta }}</span>
-    </div>
+    <PageHeader :num="sectionLabel('/boards')" title="留言 · 档案" :meta="headMeta" />
 
     <!-- 主人寄语 -->
     <blockquote v-if="authorMessage" class="author-message">
@@ -17,15 +12,20 @@
     <div v-if="boardsStore.loading" class="app-loading">正在加载留言索引…</div>
 
     <!-- 错误状态 -->
-    <div v-else-if="boardsStore.error" class="error-tip">
-      <p>{{ boardsStore.error }}</p>
-      <p class="hint">提示：留言数据尚未导出。请先在扩展中选择「留言 → SPA」备份类型并完成导出。</p>
-    </div>
+    <StatePanel
+      v-else-if="boardsStore.error"
+      kind="error"
+      :title="boardsStore.error"
+      description="提示：留言数据尚未导出。请先在扩展中选择「留言 → SPA」备份类型并完成导出。"
+    />
 
     <!-- 空状态 -->
-    <div v-else-if="boardsStore.total === 0" class="empty-tip">
-      <p>暂无留言数据</p>
-    </div>
+    <StatePanel
+      v-else-if="boardsStore.total === 0"
+      kind="empty"
+      title="暂无留言数据"
+      description="这份档案里还没有留言。"
+    />
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
@@ -36,10 +36,16 @@
       </div>
 
       <!-- 无结果 -->
-      <div v-if="results.length === 0" class="empty-tip">
-        <p>未找到匹配「{{ query }}」的留言</p>
-        <p class="hint">试试其他关键字，或清除搜索查看全部。</p>
-      </div>
+      <StatePanel
+        v-if="results.length === 0"
+        kind="empty"
+        :title="`未找到匹配「${query}」的留言`"
+        description="试试其他关键字，或清除搜索查看全部。"
+      >
+        <template #actions>
+          <button class="btn btn-ghost btn-sm" type="button" @click="query = ''">清除搜索</button>
+        </template>
+      </StatePanel>
 
       <!-- 虚拟滚动列表 -->
       <VirtualList
@@ -73,21 +79,23 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useBoardsStore } from '@/stores/boards'
+import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import WipeTitle from '@/components/common/WipeTitle.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 import BoardCard from '@/components/board/BoardCard.vue'
 import BoardDetailModal from '@/components/board/BoardDetailModal.vue'
 import { stripFormatting, resolveModulePath } from '@/utils/formatContent'
 import type { Board, BoardIndex } from '@/types'
 
 const route = useRoute()
-const router = useRouter()
 const boardsStore = useBoardsStore()
 
 // 客户端搜索：留言数据量通常较小，用普通 includes 过滤即可
-const query = ref('')
+const query = useRouteQuerySearch()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
 const segmentOf = (it: BoardIndex) => (it.time || '').slice(0, 4) || null
@@ -140,23 +148,6 @@ const searchMeta = computed(() => {
     return `查询「${query.value}」 · 命中 ${results.value.length} 条`
   }
   return `共 ${boardsStore.total} 条 · 按时间倒序`
-})
-
-// 路由 query → 搜索框
-watch(() => route.query.q, (q) => {
-  const next = String(q || '')
-  if (next !== query.value) query.value = next
-}, { immediate: true })
-
-// 搜索框 → 路由 query
-watch(query, (v) => {
-  const next = { ...route.query }
-  const q = (v || '').trim()
-  if (q) next.q = q
-  else delete next.q
-  if (route.query.q !== q) {
-    router.replace({ query: next })
-  }
 })
 
 async function handleOpen(idx: BoardIndex) {
@@ -237,43 +228,6 @@ onMounted(() => {
   height: auto;
 }
 
-.error-tip,
-.empty-tip {
-  padding: var(--sp-5);
-  border: var(--rule);
-  background: rgba(200, 68, 42, 0.04);
-  font-family: var(--font-serif-cn);
-}
-
-.error-tip .hint,
-.empty-tip .hint {
-  margin-top: var(--sp-2);
-  font-size: 0.85rem;
-  color: var(--ink-3);
-}
-
-.search-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin: var(--sp-4) 0 var(--sp-3);
-}
-
-.clear-btn {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  background: transparent;
-  border: var(--rule-dot);
-  color: var(--ink-3);
-  padding: 2px var(--sp-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.clear-btn:hover {
-  color: var(--vermilion);
-  border-color: var(--vermilion);
-}
 
 
 

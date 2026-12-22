@@ -14,9 +14,11 @@
       :to="item.path"
       class="rail-item"
       active-class="active"
+      :title="`${item.label} · ${formatCount(item.count)} 条`"
+      :aria-label="`${item.label}，${formatCount(item.count)} 条`"
     >
-      <span class="rail-glyph">{{ item.glyph }}</span>
-      <span class="rail-count">{{ formatCount(item.count) }}</span>
+      <span class="rail-glyph" aria-hidden="true">{{ item.glyph }}</span>
+      <span class="rail-count" aria-hidden="true">{{ formatCount(item.count) }}</span>
     </RouterLink>
   </div>
 
@@ -33,13 +35,19 @@
       <li v-for="item in tocItems" :key="item.path">
         <RouterLink :to="item.path" class="toc-item" active-class="active">
           <span class="toc-glyph">{{ item.glyph }}</span>
-          <span class="toc-label">卷·{{ item.label }}</span>
+          <span class="toc-label">{{ item.label }}</span>
           <span class="toc-count">{{ formatCount(item.count) }}</span>
         </RouterLink>
         <!-- 当前卷的子索引（年代 / 相册 / 分组），仅展开当前卷 -->
         <ul v-if="item.path === modulePath && subEntries.length" class="toc-sub">
           <li v-for="sub in subEntries" :key="sub.to">
-            <RouterLink :to="sub.to" :class="{ 'is-loading': sub.loading }">
+            <RouterLink
+              :to="sub.to"
+              active-class=""
+              exact-active-class=""
+              :class="{ 'is-active': subActive(sub.to), 'is-loading': sub.loading }"
+              :aria-current="subActive(sub.to) ? 'page' : undefined"
+            >
               <span class="toc-sub-label">{{ sub.label }}</span>
               <span class="toc-sub-count">{{ sub.count }}</span>
             </RouterLink>
@@ -75,6 +83,7 @@ import { useDiariesStore } from '@/stores/diaries'
 import { useBlogsStore } from '@/stores/blogs'
 import { useFriendsStore } from '@/stores/friends'
 import { usePhotosStore } from '@/stores/photos'
+import { ARCHIVE_MODULES, isSubEntryActive, moduleCount } from '@/config/modules'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -92,17 +101,19 @@ const photosStore = usePhotosStore()
 const stats = computed(() => userStore.stats)
 
 const tocItems = computed(() => [
-  { path: '/', label: '看板', glyph: '首', count: userStore.totalRecords },
-  { path: '/messages', label: '说说', glyph: '说', count: stats.value.messages },
-  { path: '/blogs', label: '日志', glyph: '志', count: stats.value.blogs },
-  { path: '/diaries', label: '日记', glyph: '记', count: stats.value.diaries },
-  { path: '/photos', label: '相册', glyph: '相', count: stats.value.photos },
-  { path: '/videos', label: '视频', glyph: '视', count: stats.value.videos },
-  { path: '/boards', label: '留言', glyph: '言', count: stats.value.boards },
-  { path: '/favorites', label: '收藏', glyph: '藏', count: stats.value.favorites },
-  { path: '/friends', label: '好友', glyph: '友', count: stats.value.friends },
-  { path: '/visitors', label: '访客', glyph: '访', count: stats.value.visitors }
+  { path: '/', label: '卷首', glyph: '首', count: userStore.totalRecords },
+  ...ARCHIVE_MODULES.map(m => ({
+    path: m.path,
+    label: m.label,
+    glyph: m.glyph,
+    count: moduleCount(stats.value, m.path)
+  }))
 ])
+
+/** 子索引选中判定：按路径 + query 精确匹配（默认 router-link-active 会忽略 query） */
+function subActive(to: string): boolean {
+  return isSubEntryActive(route.path, route.query, to)
+}
 
 /** 当前模块路径（含子索引的卷） */
 const modulePath = computed(() => {
@@ -205,12 +216,32 @@ onMounted(() => {
 <style scoped>
 .toc {
   position: sticky;
-  top: 72px;
+  top: 76px;
   align-self: start;
-  max-height: calc(100vh - 96px);
+  max-height: calc(100vh - 92px);
   overflow-y: auto;
   border-right: var(--line-1);
-  padding: var(--sp-2) 0 var(--sp-2) var(--sp-1);
+  padding: var(--sp-1) 0 var(--sp-2) var(--sp-1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.toc::-webkit-scrollbar {
+  width: 4px;
+}
+
+.toc::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.toc::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border: none;
+  border-radius: 0;
+}
+
+.toc::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
 }
 
 .toc-head {
@@ -255,8 +286,8 @@ onMounted(() => {
 .toc-item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  gap: 5px;
+  padding: var(--sp-1) 6px var(--sp-1) 12px;
   border-left: 2px solid transparent;
   text-decoration: none;
   border-bottom: none;
@@ -265,13 +296,13 @@ onMounted(() => {
 
 .toc-glyph {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-serif-cn);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--ink);
   border: var(--line-1);
   background: var(--paper-raised);
@@ -281,7 +312,7 @@ onMounted(() => {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-serif-cn);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -291,9 +322,9 @@ onMounted(() => {
 .toc-count {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.56rem;
   color: var(--ink-muted);
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
 }
 
 .toc-item:hover {
@@ -315,19 +346,19 @@ onMounted(() => {
 /* 当前卷子索引（年代/相册/分组） */
 .toc-sub {
   list-style: none;
-  margin: 0 0 var(--sp-1) calc(24px + var(--sp-2));
+  margin: 0 0 var(--sp-1) calc(22px + 12px);
   border-left: var(--rule-dot);
-  padding-left: var(--sp-2);
+  padding-left: 10px;
 }
 
 .toc-sub a {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 3px 0;
+  gap: var(--sp-1);
+  padding: 3px 4px 3px 0;
   font-family: var(--font-serif-cn);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   color: var(--ink-muted);
   text-decoration: none;
   border-bottom: none;
@@ -335,18 +366,27 @@ onMounted(() => {
 }
 
 .toc-sub a:hover { color: var(--vermilion); }
-.toc-sub a.router-link-active { color: var(--ink); }
+.toc-sub a.is-active { color: var(--ink); font-weight: 600; }
+.toc-sub a.is-loading { opacity: 0.6; }
+
+.toc-sub-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .toc-sub-count {
+  flex: none;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.58rem;
   color: var(--ink-muted);
 }
 
 /* 年报：点线与其余卷目分隔 */
 .toc-sep {
   border-top: var(--rule-dot);
-  margin: var(--sp-2) var(--sp-2);
+  margin: var(--sp-1) var(--sp-2);
 }
 
 .toc-report .toc-glyph {
@@ -360,22 +400,24 @@ onMounted(() => {
 }
 
 /* ============ ≥1440px：卷目 160px 宽整形态 ============ */
-@media (max-width: 1439px) {
-  /* 88px 窄卷目：隐藏文字标签与计数，仅字形 */
-  .toc-label,
-  .toc-count,
-  .toc-sub,
-  .toc-head h4 {
-    display: none;
-  }
+@media (min-width: 1440px) {
   .toc-item {
-    justify-content: center;
-    padding: var(--sp-1) 0;
+    gap: 6px;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
   }
-  .toc {
-    padding-left: 0;
+  .toc-glyph {
+    width: 24px;
+    height: 24px;
+    font-size: 0.85rem;
   }
-  .toc-sep { margin: var(--sp-1) var(--sp-2); }
+  .toc-label { font-size: 0.82rem; }
+  .toc-count { font-size: 0.6rem; }
+  .toc-sub {
+    margin-left: calc(24px + var(--sp-2));
+    padding-left: var(--sp-2);
+  }
+  .toc-sub a { font-size: 0.78rem; }
+  .toc-sub-count { font-size: 0.6rem; }
 }
 
 /* ============ 窄屏（≤1100px）：卷目收纳为抽屉 + 窄图标栏 ============ */
@@ -401,12 +443,15 @@ onMounted(() => {
 
   .toc.drawer-open { transform: translateX(0); }
 
-  /* 抽屉内恢复完整形态 */
-  .toc-label,
-  .toc-count,
-  .toc-sub,
-  .toc-head h4 { display: block; }
-  .toc-item { justify-content: flex-start; }
+  .toc-head h4 { margin-bottom: var(--sp-2); }
+  .toc-item {
+    gap: 8px;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  }
+  .toc-label { font-size: 0.86rem; }
+  .toc-count { font-size: 0.62rem; }
+  .toc-sub { margin-left: calc(24px + var(--sp-2)); padding-left: var(--sp-2); }
+  .toc-sub a { font-size: 0.8rem; }
 
   .toc-close { display: block; }
 

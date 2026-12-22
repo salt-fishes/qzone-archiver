@@ -1,25 +1,25 @@
 <template>
   <section class="photos-view">
-    <!-- 章节标题 -->
-    <div class="section-head">
-      <span class="section-num">§ 04</span>
-      <h2 class="section-title"><WipeTitle>相册 · 档案</WipeTitle></h2>
-      <span class="section-meta">{{ headMeta }}</span>
-    </div>
+    <PageHeader :num="sectionLabel('/photos')" title="相册 · 档案" :meta="headMeta" />
 
     <!-- 加载状态 -->
     <div v-if="photosStore.loading" class="app-loading">正在加载相册索引…</div>
 
     <!-- 错误状态 -->
-    <div v-else-if="photosStore.error" class="error-tip">
-      <p>{{ photosStore.error }}</p>
-      <p class="hint">提示：相册数据尚未导出。请先在扩展中选择「相册 → SPA」备份类型并完成导出。</p>
-    </div>
+    <StatePanel
+      v-else-if="photosStore.error"
+      kind="error"
+      :title="photosStore.error"
+      description="提示：相册数据尚未导出。请先在扩展中选择「相册 → SPA」备份类型并完成导出。"
+    />
 
     <!-- 空状态 -->
-    <div v-else-if="photosStore.total === 0" class="empty-tip">
-      <p>暂无相册数据</p>
-    </div>
+    <StatePanel
+      v-else-if="photosStore.total === 0"
+      kind="empty"
+      title="暂无相册数据"
+      description="这份档案里还没有相册。"
+    />
 
     <!-- 主视图：状态筛选 + 搜索结果 + 虚拟滚动列表 -->
     <template v-else>
@@ -44,11 +44,16 @@
       </div>
 
       <!-- 无结果 -->
-      <div v-if="results.length === 0" class="empty-tip">
-        <p v-if="query">未找到匹配「{{ query }}」的相册</p>
-        <p v-else>当前筛选下没有相册</p>
-        <p class="hint">试试其他关键字、切换筛选，或清除搜索查看全部。</p>
-      </div>
+      <StatePanel
+        v-if="results.length === 0"
+        kind="empty"
+        :title="query ? `未找到匹配「${query}」的相册` : '当前筛选下没有相册'"
+        description="试试其他关键字、切换筛选，或清除搜索查看全部。"
+      >
+        <template v-if="query" #actions>
+          <button class="btn btn-ghost btn-sm" type="button" @click="query = ''">清除搜索</button>
+        </template>
+      </StatePanel>
 
       <!-- 虚拟滚动列表 -->
       <VirtualList
@@ -82,8 +87,11 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photos'
+import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import WipeTitle from '@/components/common/WipeTitle.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 import AlbumCard from '@/components/photo/AlbumCard.vue'
 import AlbumDetailModal from '@/components/photo/AlbumDetailModal.vue'
 import { stripFormatting } from '@/utils/formatContent'
@@ -94,7 +102,7 @@ const router = useRouter()
 const photosStore = usePhotosStore()
 
 // 客户端搜索：相册数据量通常适中，用普通 includes 过滤即可
-const query = ref('')
+const query = useRouteQuerySearch()
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -154,23 +162,6 @@ const searchMeta = computed(() => {
   const f = filterChips.value.find(c => c.key === filter.value)
   const prefix = f && f.key !== 'all' ? `${f.label} · ` : ''
   return `${prefix}共 ${results.value.length} 个相册 · ${photosStore.totalPhotos} 张照片`
-})
-
-// 路由 query → 搜索框
-watch(() => route.query.q, (q) => {
-  const next = String(q || '')
-  if (next !== query.value) query.value = next
-}, { immediate: true })
-
-// 搜索框 → 路由 query
-watch(query, (v) => {
-  const next = { ...route.query }
-  const q = (v || '').trim()
-  if (q) next.q = q
-  else delete next.q
-  if (route.query.q !== q) {
-    router.replace({ query: next })
-  }
 })
 
 async function handleOpen(idx: AlbumIndex) {
@@ -244,29 +235,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.error-tip,
-.empty-tip {
-  padding: var(--sp-5);
-  border: var(--rule);
-  background: rgba(200, 68, 42, 0.04);
-  font-family: var(--font-serif-cn);
-}
-
-.error-tip .hint,
-.empty-tip .hint {
-  margin-top: var(--sp-2);
-  font-size: 0.85rem;
-  color: var(--ink-3);
-}
-
-.search-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  /* v5.4.1：上下留白收窄（40/24 → 24/16），列表更快进入视野 */
-  margin: var(--sp-3) 0 var(--sp-2);
-}
-
 /* 状态筛选 chips（v5.4） */
 .album-filters {
   display: flex;
@@ -303,19 +271,4 @@ onMounted(() => {
   margin-left: 2px;
 }
 
-.clear-btn {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  background: transparent;
-  border: var(--rule-dot);
-  color: var(--ink-3);
-  padding: 2px var(--sp-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.clear-btn:hover {
-  color: var(--vermilion);
-  border-color: var(--vermilion);
-}
 </style>
