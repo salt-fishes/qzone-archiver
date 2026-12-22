@@ -5,9 +5,51 @@
     <!-- 装饰网点底纹（填补留白） -->
     <div class="rp-deco" aria-hidden="true"></div>
 
-    <!-- 顶部固定：返回档案馆 + 导出长图 + 年度切换 -->
+    <!-- 目录抽屉遮罩 -->
+    <div v-if="tocOpen" class="rp-toc-mask" @click="tocOpen = false"></div>
+
+    <!-- 顶部固定：目录 + 返回档案馆 + 导出长图 + 年度切换 -->
     <header class="rp-top">
       <div class="rp-top-left">
+        <div class="rp-toc-wrap">
+          <button
+            type="button"
+            class="rp-back rp-toc-btn"
+            :aria-expanded="tocOpen"
+            aria-haspopup="true"
+            @click="tocOpen = !tocOpen"
+          >目录</button>
+          <nav v-if="tocOpen" class="rp-toc" aria-label="章节目录">
+            <div class="rp-toc-head">
+              <span>CONTENTS · 目录</span>
+              <button type="button" class="rp-toc-close" @click="tocOpen = false">关闭 ×</button>
+            </div>
+            <ol class="rp-toc-list">
+              <li>
+                <button
+                  type="button"
+                  class="rp-toc-item"
+                  :class="{ active: activeChapter === 'cover' }"
+                  @click="jumpTo('cover')"
+                >
+                  <span class="rp-toc-num">{{ cover ? shortNum(cover.num) : '01' }}</span>
+                  <span>序章</span>
+                </button>
+              </li>
+              <li v-for="ch in body" :key="`toc-${ch.id}`">
+                <button
+                  type="button"
+                  class="rp-toc-item"
+                  :class="{ active: activeChapter === ch.id }"
+                  @click="jumpTo(ch.id)"
+                >
+                  <span class="rp-toc-num">{{ shortNum(ch.num) }}</span>
+                  <span>{{ ch.title }}</span>
+                </button>
+              </li>
+            </ol>
+          </nav>
+        </div>
         <button type="button" class="rp-back" @click="router.push('/')">← 返回档案馆</button>
         <button
           type="button"
@@ -105,6 +147,26 @@
         </div>
       </div>
 
+      <!-- 评论区：最热闹的一条 + 评论摘录 -->
+      <div v-if="ch.id === 'comments' && ch.data?.post && ch.data.post.commentCount > 0" class="rp-comment-card">
+        <div class="rp-comment-head">
+          <span class="rp-comment-tag">最热闹的一条 · {{ ch.data.post.commentCount }} 条评论</span>
+          <RouterLink v-if="msgLink(ch.data.post)" :to="msgLink(ch.data.post)" class="rp-link">原文 →</RouterLink>
+        </div>
+        <p class="rp-comment-origin">{{ cleanText(ch.data.post.title).slice(0, 120) || '（这条说说没有文字）' }}</p>
+        <div v-if="ch.data.post.comments?.length" class="rp-comment-list">
+          <div
+            v-for="(c, i) in ch.data.post.comments"
+            :key="i"
+            class="rp-comment"
+            :class="{ 'is-owner': c.isOwner }"
+          >
+            <span class="rp-comment-name">{{ c.isOwner ? '你' : (c.name || '匿名') }}</span>
+            <p class="rp-comment-body">{{ c.text }}</p>
+          </div>
+        </div>
+      </div>
+
       <!-- 访客常客榜 -->
       <div v-if="ch.id === 'visitors' && ch.data?.topVisitors?.length > 1" class="rp-rank-list">
         <div v-for="(v, i) in ch.data.topVisitors" :key="v.uin" class="rp-rank-row">
@@ -120,6 +182,40 @@
           <span class="rp-album-num">{{ String(i + 1).padStart(2, '0') }}</span>
           <span class="rp-album-name">{{ a.name || '(未命名相册)' }}</span>
           <span class="rp-album-count">{{ a.photoCount }} 张</span>
+        </div>
+      </div>
+
+      <!-- 日志与长文：Top 3 最长日志 -->
+      <div v-if="ch.id === 'blogs' && ch.data?.topBlogs?.length" class="rp-blogs">
+        <RouterLink
+          v-for="(b, i) in ch.data.topBlogs"
+          :key="b.blogId || i"
+          :to="blogLink(b)"
+          class="rp-blog-row"
+        >
+          <span class="rp-album-num">{{ String(i + 1).padStart(2, '0') }}</span>
+          <span class="rp-blog-main">
+            <span class="rp-blog-title">{{ b.title || '（无标题日志）' }}</span>
+            <span class="rp-blog-meta">{{ (b.time || '').slice(0, 10) }}<template v-if="b.category"> · {{ b.category }}</template></span>
+          </span>
+          <span class="rp-album-count">{{ Number(b.chars || 0).toLocaleString() }} 字</span>
+        </RouterLink>
+      </div>
+
+      <!-- 常聊的主题：主题条 + 代表说说 -->
+      <div v-if="ch.id === 'themes' && ch.data?.themes?.length" class="rp-themes">
+        <div v-for="t in ch.data.themes" :key="t.label" class="rp-theme-card">
+          <div class="rp-theme-top">
+            <span class="rp-theme-label">{{ t.label }}</span>
+            <span class="rp-theme-val">{{ t.value }} 条说说</span>
+          </div>
+          <div class="rp-theme-track">
+            <div class="rp-theme-fill" :data-w="themeWidth(ch, t)" :style="{ width: themeWidth(ch, t) }"></div>
+          </div>
+          <div v-if="t.example" class="rp-theme-ex">
+            <span class="rp-theme-quote">“{{ cleanText(t.example.text).slice(0, 64) }}”</span>
+            <RouterLink v-if="msgLink(t.example)" :to="msgLink(t.example)" class="rp-link">原文 →</RouterLink>
+          </div>
         </div>
       </div>
 
@@ -164,35 +260,56 @@
         </footer>
       </blockquote>
 
-      <!-- 互动高光（§09）：数据条（无数据的项自动隐藏） -->
+      <!-- 互动高光：最多赞 / 最多评说说（加载后展示全量正文摘要） -->
       <div v-else-if="ch.id === 'highlight'" class="rp-highlight">
         <div v-if="(ch.data?.topLike?.likeCount || 0) > 0" class="rp-hcell">
           <span class="rp-hnum" :data-count="ch.data?.topLike?.likeCount || 0">0</span>
           <span class="rp-hlabel">最多赞</span>
-          <RouterLink
-            v-if="ch.data?.topLike?.title"
-            :to="msgLink(ch.data.topLike)"
-            class="rp-link"
-          >{{ cleanText(ch.data.topLike.title).slice(0, 24) }}</RouterLink>
+          <p class="rp-htext">{{ cleanText(ch.data.topLike.title).slice(0, 96) || '（这条说说没有文字）' }}</p>
+          <RouterLink v-if="msgLink(ch.data?.topLike)" :to="msgLink(ch.data.topLike)" class="rp-link">查看原文 →</RouterLink>
         </div>
         <div v-if="(ch.data?.topComment?.commentCount || 0) > 0" class="rp-hcell">
           <span class="rp-hnum" :data-count="ch.data?.topComment?.commentCount || 0">0</span>
           <span class="rp-hlabel">最多评</span>
-          <RouterLink
-            v-if="ch.data?.topComment?.title"
-            :to="msgLink(ch.data.topComment)"
-            class="rp-link"
-          >{{ cleanText(ch.data.topComment.title).slice(0, 24) }}</RouterLink>
+          <p class="rp-htext">{{ cleanText(ch.data.topComment.title).slice(0, 96) || '（这条说说没有文字）' }}</p>
+          <RouterLink v-if="msgLink(ch.data?.topComment)" :to="msgLink(ch.data.topComment)" class="rp-link">查看原文 →</RouterLink>
         </div>
       </div>
 
-      <!-- 人物志（§10）：档案条目 -->
-      <div v-else-if="ch.id === 'people' && ch.data?.lines?.length" class="rp-people">
-        <div v-for="line in ch.data.lines" :key="line.key" class="rp-person">
-          <span class="rp-plabel">{{ line.label }}</span>
-          <span class="rp-pname">{{ line.text }}</span>
-          <span v-if="line.note" class="rp-pnote">{{ line.note }}</span>
-          <span v-if="line.status" class="rp-pstatus">{{ line.status }}</span>
+      <!-- 人物志：档案条目 + 评论 / 点赞榜 -->
+      <div v-else-if="ch.id === 'people'" class="rp-people-wrap">
+        <div v-if="ch.data?.lines?.length" class="rp-people">
+          <div v-for="line in ch.data.lines" :key="line.key" class="rp-person">
+            <span class="rp-plabel">{{ line.label }}</span>
+            <span class="rp-pname">{{ line.text }}</span>
+            <span v-if="line.note" class="rp-pnote">{{ line.note }}</span>
+            <span v-if="line.status" class="rp-pstatus">{{ line.status }}</span>
+          </div>
+        </div>
+        <div
+          v-if="(ch.data?.commentRank?.length || 0) > 1 || (ch.data?.likeRank?.length || 0) > 1"
+          class="rp-people-ranks"
+        >
+          <div v-if="(ch.data?.commentRank?.length || 0) > 1" class="rp-rank-col">
+            <h3 class="rp-rank-title">最常评论 · TOP {{ ch.data.commentRank.length }}</h3>
+            <div class="rp-rank-list is-embedded">
+              <div v-for="(p, i) in ch.data.commentRank" :key="`c-${p.uin}`" class="rp-rank-row">
+                <span class="rp-rank-no">{{ String(i + 1).padStart(2, '0') }}</span>
+                <span class="rp-rank-name">{{ p.name || '一位好友' }}</span>
+                <span class="rp-rank-val">{{ p.count }} 条</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="(ch.data?.likeRank?.length || 0) > 1" class="rp-rank-col">
+            <h3 class="rp-rank-title">最常点赞 · TOP {{ ch.data.likeRank.length }}</h3>
+            <div class="rp-rank-list is-embedded">
+              <div v-for="(p, i) in ch.data.likeRank" :key="`l-${p.uin}`" class="rp-rank-row">
+                <span class="rp-rank-no">{{ String(i + 1).padStart(2, '0') }}</span>
+                <span class="rp-rank-name">{{ p.name || '一位好友' }}</span>
+                <span class="rp-rank-val">{{ p.count }} 次</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -292,6 +409,39 @@ const years = computed<number[]>(() => stats.value.allYears)
 const cover = computed(() => chapters.value.find(c => c.id === 'cover'))
 const body = computed(() => chapters.value.filter(c => c.id !== 'cover'))
 
+/* ============ 目录抽屉 ============ */
+const tocOpen = ref(false)
+const activeChapter = ref('cover')
+
+function jumpTo(id: string) {
+  tocOpen.value = false
+  const target = id === 'cover'
+    ? document.querySelector<HTMLElement>('.rp-hero')
+    : document.querySelector<HTMLElement>(`#ch-${id}`)
+  if (!target) return
+  // 手动计算偏移：全局 html 的 scroll-padding-top 与本章 scroll-margin 叠加会留出过大空白
+  const header = document.querySelector<HTMLElement>('.rp-top')
+  const offset = (header?.offsetHeight || 64) + 14
+  const top = target.getBoundingClientRect().top + window.scrollY - offset
+  window.scrollTo({ top: Math.max(0, Math.round(top)), behavior: reduced ? 'auto' : 'smooth' })
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && tocOpen.value) tocOpen.value = false
+}
+
+/** 根据当前滚动位置高亮目录中的章节 */
+function updateActiveChapter() {
+  const sections = Array.from(document.querySelectorAll<HTMLElement>('.rp-section'))
+  let current = 'cover'
+  const line = 150
+  for (const sec of sections) {
+    if (sec.getBoundingClientRect().top <= line) current = sec.id.replace(/^ch-/, '')
+    else break
+  }
+  activeChapter.value = current
+}
+
 /** 封面小标：全部年度 / 具体年份 */
 const scopeKicker = computed(() => (year.value === 'all' ? 'ALL YEARS' : String(year.value)))
 
@@ -313,6 +463,19 @@ function msgLink(m: { tid?: string | number; time?: string } | null | undefined)
   if (!m || m.tid === undefined || m.tid === null || m.tid === '') return ''
   const y = (m.time || '').substring(0, 4)
   return y ? `/messages?year=${y}&tid=${encodeURIComponent(String(m.tid))}` : ''
+}
+
+/** 年报 → 日志搜索结果链接（/blogs?q=标题 自动筛选出该日志） */
+function blogLink(b: { title?: string } | null | undefined): string {
+  const title = String(b?.title || '').trim()
+  return title ? `/blogs?q=${encodeURIComponent(title)}` : '/blogs'
+}
+
+/** 主题条宽度：相对最高主题取百分比（最低 8% 可见） */
+function themeWidth(ch: ReportChapter, t: { value?: number }): string {
+  const list = ch.data?.themes || []
+  const max = Math.max(1, ...list.map((x: any) => Number(x.value) || 0))
+  return `${Math.max(8, Math.round(((Number(t.value) || 0) / max) * 100))}%`
 }
 
 /* ============ 图形辅助（沿用原数据逻辑） ============ */
@@ -498,6 +661,7 @@ function onScroll() {
   const max = document.documentElement.scrollHeight - window.innerHeight
   const p = max > 0 ? window.scrollY / max : 0
   if (progressRef.value) progressRef.value.style.transform = `scaleY(${p})`
+  updateActiveChapter()
 }
 
 /* ============ anime.js 动画 ============ */
@@ -622,6 +786,39 @@ function runSectionAnim(sec: HTMLElement) {
     opacity: [0, 1], translateY: [24, 0], duration: 620, delay: stagger(110), ease: 'outCubic'
   }))
 
+  // 日志与长文：行滑入
+  const blogRows = sec.querySelectorAll<HTMLElement>('.rp-blog-row')
+  if (blogRows.length) anims.push(animate(blogRows, {
+    opacity: [0, 1], translateY: [22, 0], duration: 620, delay: stagger(100), ease: 'outCubic'
+  }))
+
+  // 评论区：卡片上浮 + 评论逐条浮现
+  const commentCard = sec.querySelector<HTMLElement>('.rp-comment-card')
+  if (commentCard) {
+    anims.push(animate(commentCard, { opacity: [0, 1], translateY: [26, 0], duration: 680, delay: 180, ease: 'outCubic' }))
+  }
+  const comments = sec.querySelectorAll<HTMLElement>('.rp-comment')
+  if (comments.length) anims.push(animate(comments, {
+    opacity: [0, 1], translateX: [18, 0], duration: 560,
+    delay: (_: any, i = 0) => 320 + i * 110, ease: 'outCubic'
+  }))
+
+  // 常聊的主题：卡片上浮 + 主题条生长
+  const themeCards = sec.querySelectorAll<HTMLElement>('.rp-theme-card')
+  if (themeCards.length) {
+    anims.push(animate(themeCards, {
+      opacity: [0, 1], translateY: [22, 0], duration: 620, delay: stagger(85), ease: 'outCubic'
+    }))
+    themeCards.forEach((card, i) => {
+      const fill = card.querySelector<HTMLElement>('.rp-theme-fill')
+      const w = fill?.dataset.w || '0%'
+      if (fill) {
+        fill.style.width = '0%'
+        anims.push(animate(fill, { width: ['0%', w], duration: 900, delay: 180 + i * 85, ease: 'outCubic' }))
+      }
+    })
+  }
+
   // 好友分布：行滑入 + 条生长
   const hbars = sec.querySelectorAll<HTMLElement>('.rp-hbar')
   if (hbars.length) {
@@ -692,7 +889,8 @@ function setupReveals() {
       }
     }
   }, { threshold: 0.12 })
-  document.querySelectorAll('.rp-section').forEach(s => observer?.observe(s))
+  // 只观察尚未入场的章节：详情加载后会新增「日志 / 主题 / 设备 / 地点」等可选章节
+  document.querySelectorAll('.rp-section:not(.rp-in)').forEach(s => observer?.observe(s))
 }
 
 /** 封面开场：逐字升起 + 正文时间线 */
@@ -727,6 +925,8 @@ function splitAllTitles() {
   if (reduced) return
   const titles = document.querySelectorAll<HTMLElement>('.rp-title, .rp-ch-title')
   titles.forEach((el) => {
+    // 已拆过的标题不重复拆（详情加载后只处理新增章节）
+    if ((el as TitleElement).__chars) return
     ;(el as TitleElement).__chars = splitChars(el)
   })
 }
@@ -785,6 +985,7 @@ function fillDotPattern(ctx: CanvasRenderingContext2D, w: number, h: number) {
 async function exportLongImage() {
   const page = document.querySelector<HTMLElement>('.rp-page')
   if (!page || exporting.value) return
+  tocOpen.value = false
   if (!detailLoaded.value) {
     loadDetail()
     await waitFor(() => detailLoaded.value)
@@ -915,6 +1116,7 @@ onMounted(() => {
     setupReveals()
   })
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onKeydown)
   onScroll()
   setTimeout(loadDetail, 400)
   playCover()
@@ -922,10 +1124,21 @@ onMounted(() => {
 
 // 年度切换后：章节重新挂载，重建观察器并重播封面
 watch(year, () => {
+  tocOpen.value = false
   nextTick(() => {
     splitAllTitles()
     setupReveals()
     playCover()
+    updateActiveChapter()
+  })
+})
+
+// 详情加载后：可能新增「日志 / 主题 / 设备 / 地点」等可选章节，为其挂上入场观察
+watch(detailLoaded, (loaded) => {
+  if (!loaded) return
+  nextTick(() => {
+    splitAllTitles()
+    setupReveals()
   })
 })
 
@@ -933,6 +1146,7 @@ onBeforeUnmount(() => {
   disposeBg?.()
   observer?.disconnect()
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onKeydown)
   anims.forEach(a => a?.pause?.())
   anims = []
 })
@@ -990,15 +1204,30 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 22px;
+  gap: 14px;
+  padding: 14px 22px 16px;
   pointer-events: none;
-  mix-blend-mode: normal;
+}
+
+/* 顶部柔和渐隐底，避免长页面滚动时文字与按钮叠在一起 */
+.rp-top::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -18px 0;
+  z-index: -1;
+  background: linear-gradient(
+    to bottom,
+    rgba(242, 239, 231, 0.97) 0%,
+    rgba(242, 239, 231, 0.9) 68%,
+    rgba(242, 239, 231, 0) 100%
+  );
+  pointer-events: none;
 }
 
 .rp-back,
 .rp-years,
-.rp-top-left {
+.rp-top-left,
+.rp-toc-wrap {
   pointer-events: auto;
 }
 
@@ -1006,6 +1235,11 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-shrink: 0;
+}
+
+.rp-toc-wrap {
+  position: relative;
 }
 
 .rp-back {
@@ -1013,20 +1247,39 @@ onBeforeUnmount(() => {
   font-size: 0.68rem;
   letter-spacing: 0.12em;
   color: var(--rp-ink);
-  background: transparent;
+  background: rgba(242, 239, 231, 0.6);
   border: 1px solid var(--rp-line);
-  padding: 8px 14px;
+  padding: 8px 12px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.2s;
 }
 
 .rp-back:hover {
+  border-color: var(--rp-ink);
+  background: var(--rp-paper);
+}
+
+.rp-back:focus-visible,
+.rp-year:focus-visible,
+.rp-toc-item:focus-visible,
+.rp-toc-close:focus-visible,
+.rp-link:focus-visible,
+.rp-blog-row:focus-visible {
+  outline: 2px solid var(--rp-accent);
+  outline-offset: 3px;
+}
+
+.rp-toc-btn[aria-expanded='true'] {
+  color: var(--rp-paper);
+  background: var(--rp-ink);
   border-color: var(--rp-ink);
 }
 
 .rp-export {
   color: var(--rp-accent);
   border-color: rgba(179, 69, 31, 0.4);
+  background: rgba(242, 239, 231, 0.6);
 }
 
 .rp-export:hover {
@@ -1041,20 +1294,129 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
+/* 目录抽屉 */
+.rp-toc-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: rgba(23, 19, 13, 0.16);
+}
+
+.rp-toc {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 35;
+  width: min(320px, calc(100vw - 32px));
+  background: var(--rp-paper);
+  border: 1px solid var(--rp-line);
+  border-top: 2px solid var(--rp-ink);
+  box-shadow: 0 22px 70px rgba(23, 19, 13, 0.2);
+  pointer-events: auto;
+}
+
+.rp-toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px 10px;
+  border-bottom: 1px solid var(--rp-line);
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  color: var(--rp-muted);
+}
+
+.rp-toc-close {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: 0.06em;
+  color: var(--rp-muted);
+  cursor: pointer;
+}
+
+.rp-toc-close:hover {
+  color: var(--rp-accent);
+}
+
+.rp-toc-list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  max-height: min(64vh, 560px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rp-line) transparent;
+}
+
+.rp-toc-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.rp-toc-list::-webkit-scrollbar-thumb {
+  background: var(--rp-line);
+}
+
+.rp-toc-item {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: baseline;
+  width: 100%;
+  padding: 9px 18px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.88rem;
+  color: var(--rp-ink);
+  cursor: pointer;
+  transition: color 0.18s, background 0.18s;
+}
+
+.rp-toc-item:hover,
+.rp-toc-item.active {
+  color: var(--rp-accent);
+  background: rgba(179, 69, 31, 0.055);
+}
+
+.rp-toc-num {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: var(--rp-muted);
+}
+
+.rp-toc-item.active .rp-toc-num {
+  color: var(--rp-accent);
+}
+
 .rp-years {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
   justify-content: flex-end;
+  max-width: min(72vw, 980px);
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rp-years::-webkit-scrollbar {
+  display: none;
 }
 
 .rp-year {
+  flex: 0 0 auto;
   font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   color: var(--rp-muted);
   background: transparent;
   border: 1px solid transparent;
-  padding: 6px 12px;
+  padding: 6px 8px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -1473,6 +1835,10 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--rp-line);
 }
 
+.rp-hcell:only-child {
+  grid-column: 1 / -1;
+}
+
 .rp-hnum {
   font-family: 'Fraunces', serif;
   font-size: 4.2rem;
@@ -1486,6 +1852,21 @@ onBeforeUnmount(() => {
   font-size: 0.7rem;
   letter-spacing: 0.24em;
   color: var(--rp-muted);
+}
+
+.rp-htext {
+  max-width: 24em;
+  margin: 12px 0 2px;
+  font-size: 0.94rem;
+  line-height: 1.75;
+  text-align: center;
+  color: var(--rp-ink);
+  word-break: break-word;
+}
+
+.rp-hcell .rp-link {
+  margin-top: 8px;
+  font-size: 0.68rem;
 }
 
 /* ============ 数字档案 cells ============ */
@@ -1665,6 +2046,209 @@ onBeforeUnmount(() => {
   letter-spacing: 0.1em;
 }
 
+/* ============ 评论区 ============ */
+.rp-comment-card {
+  width: 100%;
+  max-width: 760px;
+  margin-top: 34px;
+  padding: 26px 28px 22px;
+  text-align: left;
+  background: rgba(255, 253, 248, 0.55);
+  border-top: 2px solid var(--rp-ink);
+  border-bottom: 1px solid var(--rp-line);
+}
+
+.rp-comment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rp-comment-head .rp-link {
+  margin-top: 0;
+}
+
+.rp-comment-tag {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  color: var(--rp-accent);
+}
+
+.rp-comment-origin {
+  margin: 14px 0 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--rp-line);
+  font-size: 1.02rem;
+  line-height: 1.85;
+}
+
+.rp-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.rp-comment {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--rp-line);
+}
+
+.rp-comment-name {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: var(--rp-muted);
+  white-space: nowrap;
+}
+
+.rp-comment.is-owner .rp-comment-name {
+  color: var(--rp-accent);
+}
+
+.rp-comment-body {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.75;
+  color: var(--rp-ink);
+  word-break: break-word;
+}
+
+/* ============ 日志与长文 ============ */
+.rp-blogs {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 760px;
+  margin-top: 38px;
+  text-align: left;
+}
+
+.rp-blog-row {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: baseline;
+  gap: 18px;
+  padding: 18px 4px;
+  border-top: 1px solid var(--rp-line);
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.2s, padding-left 0.2s;
+}
+
+.rp-blog-row:last-child {
+  border-bottom: 1px solid var(--rp-line);
+}
+
+.rp-blog-row:hover {
+  background: rgba(179, 69, 31, 0.04);
+  padding-left: 10px;
+}
+
+.rp-blog-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rp-blog-title {
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.5;
+  transition: color 0.2s;
+}
+
+.rp-blog-row:hover .rp-blog-title {
+  color: var(--rp-accent);
+}
+
+.rp-blog-meta {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: var(--rp-muted);
+}
+
+/* ============ 常聊的主题 ============ */
+.rp-themes {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 760px;
+  margin-top: 36px;
+  text-align: left;
+  border-top: 2px solid var(--rp-ink);
+}
+
+.rp-theme-card {
+  padding: 20px 4px 18px;
+  border-bottom: 1px solid var(--rp-line);
+}
+
+.rp-theme-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rp-theme-label {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.rp-theme-val {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--rp-muted);
+  white-space: nowrap;
+}
+
+.rp-theme-track {
+  height: 6px;
+  margin-top: 12px;
+  background: rgba(23, 19, 13, 0.08);
+  overflow: hidden;
+}
+
+.rp-theme-fill {
+  height: 100%;
+  background: var(--rp-accent);
+}
+
+.rp-theme-card:first-child .rp-theme-fill {
+  background: var(--rp-ink);
+}
+
+.rp-theme-ex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-top: 12px;
+}
+
+.rp-theme-quote {
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--rp-muted);
+}
+
+.rp-theme-ex .rp-link {
+  margin-top: 0;
+  font-size: 0.66rem;
+}
+
 /* ============ 人物志 ============ */
 .rp-people {
   display: flex;
@@ -1673,6 +2257,37 @@ onBeforeUnmount(() => {
   max-width: 760px;
   margin-top: 48px;
   text-align: left;
+}
+
+.rp-people-wrap {
+  width: 100%;
+  max-width: 760px;
+}
+
+.rp-people-wrap .rp-people {
+  max-width: none;
+}
+
+.rp-people-ranks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px;
+  margin-top: 38px;
+  text-align: left;
+}
+
+.rp-rank-title {
+  margin: 0 0 10px;
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--rp-muted);
+}
+
+.rp-rank-list.is-embedded {
+  margin-top: 0;
+  max-width: none;
 }
 
 .rp-person {
@@ -1986,6 +2601,10 @@ onBeforeUnmount(() => {
 .rp-person,
 .rp-scard,
 .rp-rank-row,
+.rp-comment-card,
+.rp-comment,
+.rp-blog-row,
+.rp-theme-card,
 .rp-final,
 .rp-hnum {
   opacity: 0;
@@ -2019,6 +2638,10 @@ onBeforeUnmount(() => {
 .rp-page.rp-static .rp-person,
 .rp-page.rp-static .rp-scard,
 .rp-page.rp-static .rp-rank-row,
+.rp-page.rp-static .rp-comment-card,
+.rp-page.rp-static .rp-comment,
+.rp-page.rp-static .rp-blog-row,
+.rp-page.rp-static .rp-theme-card,
 .rp-page.rp-static .rp-final,
 .rp-page.rp-static .rp-hnum {
   opacity: 1;
@@ -2027,18 +2650,41 @@ onBeforeUnmount(() => {
 /* ============ 响应式 ============ */
 @media (max-width: 640px) {
   .rp-top {
-    padding: 12px 14px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 12px;
+  }
+  .rp-top::before {
+    inset: 0 0 -14px 0;
+  }
+  .rp-top-left {
+    gap: 6px;
   }
   .rp-back {
-    font-size: 0.6rem;
-    padding: 6px 10px;
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
+    padding: 6px 8px;
+  }
+  .rp-years {
+    order: 3;
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-start;
+    padding-bottom: 2px;
   }
   .rp-year {
-    font-size: 0.64rem;
-    padding: 4px 9px;
+    font-size: 0.62rem;
+    padding: 5px 8px;
+  }
+  .rp-toc {
+    position: fixed;
+    top: 104px;
+    left: 12px;
+    width: calc(100vw - 24px);
   }
   .rp-hero {
-    padding: 104px 16px 86px;
+    padding: 132px 16px 86px;
   }
   .rp-hero-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2091,6 +2737,24 @@ onBeforeUnmount(() => {
   }
   .rp-pstatus {
     grid-column: 1;
+  }
+  .rp-comment-card {
+    padding: 20px 18px 16px;
+  }
+  .rp-comment {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .rp-blog-row {
+    grid-template-columns: 34px 1fr auto;
+    gap: 12px;
+  }
+  .rp-blog-title {
+    font-size: 0.98rem;
+  }
+  .rp-people-ranks {
+    grid-template-columns: 1fr;
+    gap: 22px;
   }
   .rp-chart {
     height: 220px;

@@ -10,6 +10,14 @@
  *  - 人物志拆分最常评论 / 最常点赞，访客补充独立访客数与常客榜；
  *  - 写作统计改用全量正文（不再被索引 50 字截断），金句改为“最长的一条”并修复原文链接；
  *  - 所有用户内容进入 v-html 前统一 escape，避免正文中的 HTML/实体污染文案。
+ *
+ * v5.6.2 深度升级（参考 D:\shanmao 深度分析口径）：
+ *  - 新增「评论区」：评论/回复/本人自评统计、最热闹的一条与真实评论摘录；
+ *  - 本人评论 / 点赞不再混入“最常评论 / 最常点赞 / 常来聊天”榜单；
+ *  - 新增「记录的设备」：来源设备名规范化后的设备榜与最早/最近设备；
+ *  - 新增「常聊的主题」：中性生活主题词表统计与代表说说；
+ *  - 新增「日志与长文」：加载 logs 全文统计篇数、字数、最长日志与分类；
+ *  - 人物志追加评论榜 / 点赞榜 Top 5；高光展示完整正文摘要；首尾卡片使用全量正文。
  */
 import { computed, ref, type Ref } from 'vue'
 import { useMessagesStore } from '@/stores/messages'
@@ -159,6 +167,90 @@ export interface AnnualDetail {
   uniqueLocations: number
   /** 常去地点 Top */
   topLocations: { label: string; value: number; pct: number }[]
+
+  /* ---- 深度升级新增（全部可选字段，旧调用 / 空档案下自动回退） ---- */
+  /** 顶层评论数（含本人） */
+  commentCount?: number
+  /** 二级回复数（含本人） */
+  replyCount?: number
+  /** 本人发出的顶层评论数 */
+  ownerCommentCount?: number
+  /** 本人发出的二级回复数 */
+  ownerReplyCount?: number
+  /** 收到过评论 / 回复的说说数 */
+  postsWithComments?: number
+  /** 没有任何评论 / 回复的说说数 */
+  zeroCommentPosts?: number
+  /** 收到过评论 / 回复的说说占比 0-1 */
+  commentRate?: number
+  /** 除本人外最常评论的人（Top 5） */
+  topCommenters?: PersonCount[]
+  /** 除本人外最常点赞的人（Top 5） */
+  topLikers?: PersonCount[]
+  /** 点赞最高 / 评论最多的一条（带全量正文） */
+  topLikePost?: ReportPost | null
+  topCommentPost?: ReportPost | null
+  /** 首尾说说（全量正文） */
+  firstPost?: ReportPost | null
+  lastPost?: ReportPost | null
+  /** 来源设备（source_name 规范化） */
+  sourcedCount?: number
+  deviceCount?: number
+  devices?: { label: string; value: number; pct: number }[]
+  firstDevice?: string
+  latestDevice?: string
+  /** 生活主题（中性关键词词表） */
+  themes?: ReportTheme[]
+  /** 日志 / 长文（全量加载后统计） */
+  blogCount?: number
+  blogChars?: number
+  blogCategories?: { label: string; value: number; pct: number }[]
+  topBlogs?: ReportBlog[]
+  firstBlogTime?: string
+  lastBlogTime?: string
+  /** 带图说说里的图片总数 / 纯图无字说说数 */
+  totalImageCount?: number
+  imageOnlyCount?: number
+}
+
+export interface PersonCount {
+  uin: string
+  name: string
+  count: number
+}
+
+export interface ReportPost {
+  tid: string
+  time: string
+  /** 说说全文（已清洗为纯文本） */
+  title: string
+  likeCount: number
+  commentCount: number
+  comments?: CommentExcerpt[]
+}
+
+export interface CommentExcerpt {
+  name: string
+  text: string
+  isOwner: boolean
+}
+
+export interface ReportTheme {
+  label: string
+  value: number
+  pct: number
+  example: { text: string; time: string; tid: string; year: number } | null
+}
+
+export interface ReportBlog {
+  blogId: string
+  title: string
+  category: string
+  time: string
+  year: number
+  chars: number
+  comments: number
+  likes: number
 }
 
 /** 特别的日子条目 */
@@ -183,6 +275,26 @@ const SPECIAL_TOPICS: { key: string; label: string; mark: string; keywords: stri
   { key: 'travel', label: '旅行', mark: '✈', keywords: ['旅行', '旅游', '出发', '机场', '火车站', '海边', '爬山', '自驾', '露营'] }
 ]
 
+/**
+ * 中性生活主题词表（只用可解释的名词 / 动作词，不做情绪或心理判断）
+ * 参考 D:\shanmao _analysis 的时期主题标记，扩展到更常见的日常主题。
+ */
+const LIFE_THEMES: { key: string; label: string; keywords: string[] }[] = [
+  { key: 'study', label: '学习与考试', keywords: ['考试', '高考', '中考', '成绩', '学习', '上课', '作业', '复习', '考研', '学校', '大学', '毕业', '老师', '课程', '开学'] },
+  { key: 'work', label: '工作与职场', keywords: ['上班', '工作', '入职', '离职', '加班', '实习', '面试', '工资', '同事', '老板', '项目', '开会', '出差'] },
+  { key: 'travel', label: '旅行与出行', keywords: ['旅行', '旅游', '出发', '机场', '火车站', '海边', '爬山', '自驾', '露营', '地铁', '公园', '风景', '高铁'] },
+  { key: 'family', label: '家人', keywords: ['妈妈', '爸爸', '老妈', '老爸', '爷爷', '奶奶', '家人', '回家', '家里'] },
+  { key: 'friends', label: '朋友', keywords: ['朋友', '兄弟', '闺蜜', '同学', '室友', '聚会', '伙伴'] },
+  { key: 'pets', label: '萌宠', keywords: ['猫', '狗', '猫咪', '猫猫', '小猫', '狗子', '小狗', '狗狗', '主子', '铲屎'] },
+  { key: 'games', label: '游戏', keywords: ['游戏', '开黑', '上分', '原神', '王者', '吃鸡', '我的世界', 'Minecraft', 'PCL', 'steam', '玩家'] },
+  { key: 'media', label: '影音与阅读', keywords: ['电影', '音乐', '听歌', '唱歌', '歌曲', '追剧', '动漫', 'B站', '哔哩', 'bilibili', '小说', '看书', '阅读', '漫画'] },
+  { key: 'food', label: '美食', keywords: ['好吃', '烤肉', '火锅', '饺子', '面包', '奶茶', '咖啡', '烧烤', '吃饭', '早餐', '夜宵', '美食'] },
+  { key: 'sport', label: '运动与健康', keywords: ['跑步', '健身', '运动', '篮球', '足球', '手环', '步数', '减肥', '游泳', '骑行'] }
+]
+
+/** 设备品牌（用于把“山猫的荣耀X10Max(竞速蓝)”这类来源归并到具体型号） */
+const DEVICE_BRAND_RE = /(荣耀|HUAWEI|华为|REDMI|红米|小米|Xiaomi|OPPO|vivo|iPhone|iPad|GALAXY|SAMSUNG|三星|HTC|魅族|MEIZU|一加|ONEPLUS|realme|努比亚|nubia|中兴|ZTE|诺基亚|NOKIA)/i
+
 /** 简化人物引用 */
 interface PersonRef {
   uin: string
@@ -195,7 +307,7 @@ interface RawMessage {
   tid: string
   text: string
   time: string
-  /** 该说说下的互动者（评论/点赞） */
+  /** 该说说下的互动者（评论/点赞，不含本人） */
   interactors: PersonRef[]
   commenters: PersonRef[]
   likers: PersonRef[]
@@ -204,6 +316,31 @@ interface RawMessage {
   isRepost: boolean
   location: string
   charCount: number
+  /** 发布来源（设备）原始名称 */
+  source: string
+  /** 点赞总数（全量数据校准） */
+  likeCount: number
+  /** 顶层评论总数（全量数据校准） */
+  commentTotal: number
+  /** 二级回复数 */
+  replyCount: number
+  /** 本人发出的顶层评论 / 二级回复数 */
+  ownerCommentCount: number
+  ownerReplyCount: number
+  /** 前几条有内容的顶层评论摘录（最多 3 条） */
+  comments: CommentExcerpt[]
+}
+
+/** 全量日志（按年组织） */
+interface RawBlog {
+  year: number
+  blogId: string
+  title: string
+  category: string
+  time: string
+  chars: number
+  comments: number
+  likes: number
 }
 
 /* ==================== 工具 ==================== */
@@ -285,6 +422,65 @@ function cleanPlain(raw: unknown): string {
 /** 统计字数：不含空白 */
 function countChars(text: string): number {
   return cleanPlain(text).replace(/\s+/g, '').length
+}
+
+/** 文案内截断（调用方负责 escape） */
+function clipText(text: string, max: number): string {
+  const s = String(text || '').trim()
+  return s.length > max ? s.slice(0, max) + '…' : s
+}
+
+/**
+ * 来源设备规范化：
+ *  - 去掉“山猫的 / 山猫的脸红泡泡”等自定义前缀，只保留第一个品牌词开始的部分；
+ *  - 去掉“(竞速蓝) / (4G) / (5G)”等括号补充；
+ *  - 过滤“来自空间签到”这类非设备来源。
+ */
+export function normalizeDevice(raw: string): string {
+  let s = String(raw || '').trim()
+  if (!s) return ''
+  if (/空间签到|来自/.test(s)) return ''
+  const m = DEVICE_BRAND_RE.exec(s)
+  if (m && m.index > 0) s = s.slice(m.index)
+  s = s.replace(/\s*[（(][^）)]*[）)]\s*/g, ' ').trim()
+  s = s.replace(/[-_–—\s]*No\.?\s*\d+\s*$/i, '').trim()
+  s = s.replace(/\s+/g, ' ').trim()
+  if (!s || s.toLowerCase() === 'android') return ''
+  return s
+}
+
+/** 粗略判断是否为 base64（归档日志的 html 字段为 base64 后的 UTF-8 HTML） */
+function looksBase64(s: string): boolean {
+  return s.length > 64 && /^[A-Za-z0-9+/=\s]+$/.test(s)
+}
+
+/** base64 → UTF-8 文本（浏览器 / 现代 Node 均可用） */
+function decodeBase64Utf8(input: string): string {
+  try {
+    const bin = atob(input.replace(/\s+/g, ''))
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    if (typeof TextDecoder !== 'undefined') {
+      return new TextDecoder('utf-8').decode(bytes)
+    }
+    let out = ''
+    for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i])
+    return decodeURIComponent(escape(out))
+  } catch {
+    return ''
+  }
+}
+
+/** 从日志对象提取纯文本（兼容 base64 HTML / 明文 HTML / 摘要） */
+function extractBlogText(input: any): string {
+  if (!input) return ''
+  let raw = String(input.custom_html || input.html || input.abstract || input.desc || '')
+  if (!raw) return ''
+  if (!raw.includes('<') && looksBase64(raw)) {
+    const decoded = decodeBase64Utf8(raw)
+    if (decoded) raw = decoded
+  }
+  return cleanPlain(raw)
 }
 
 function fmtDate(d: Date | null, fallback = ''): string {
@@ -492,9 +688,9 @@ function describeModules(s: AnnualStats): ReportChapter {
 }
 
 /** § 04 起点与终点（第一条 / 最近一条说说） */
-function describeFirst(s: AnnualStats): ReportChapter {
-  const f = s.firstMessage
-  const l = s.lastMessage
+function describeFirst(s: AnnualStats, d?: AnnualDetail): ReportChapter {
+  const f = (d?.loaded && d.firstPost) ? d.firstPost : s.firstMessage
+  const l = (d?.loaded && d.lastPost) ? d.lastPost : s.lastMessage
   const scope = s.year === 'all' ? '' : `${s.year} 年`
   if (!f && !l) {
     return {
@@ -550,6 +746,10 @@ function describeYears(s: AnnualStats): ReportChapter {
     }
     if (counts.length > 1 && top) {
       text += `<br>在留下记录的 <em>${counts.length}</em> 个年份里，平均每年 ${Math.round(s.allTotalMessages / counts.length)} 条。`
+      const quiet = counts.reduce((a, b) => (b.count < a.count ? b : a))
+      if (quiet.year !== top.year && top.count >= 20 && quiet.count * 3 <= top.count) {
+        text += `<br>最热闹的 ${top.year} 年有 ${top.count.toLocaleString()} 条，而最安静的 ${quiet.year} 年只有 <em>${quiet.count}</em> 条——高峰与低谷，都是真实的日子。`
+      }
     }
   } else {
     const total = s.totalMessages
@@ -738,10 +938,10 @@ function describeInteractions(s: AnnualStats): ReportChapter {
   }
 }
 
-/** § 10 互动高光 */
-function describeHighlight(s: AnnualStats): ReportChapter {
-  const like = s.topLike
-  const comment = s.topComment
+/** § 10 互动高光（加载全量后优先用带完整正文的说说） */
+function describeHighlight(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  const like = (d.loaded && d.topLikePost) ? d.topLikePost : s.topLike
+  const comment = (d.loaded && d.topCommentPost) ? d.topCommentPost : s.topComment
   const topLikes = like ? like.likeCount : 0
   const topComments = comment ? comment.commentCount : 0
   const scope = s.year === 'all' ? '' : `${s.year} 年`
@@ -766,6 +966,70 @@ function describeHighlight(s: AnnualStats): ReportChapter {
     text,
     accent: Math.max(topLikes, topComments) > 0 ? `最多 ${Math.max(topLikes, topComments)}` : '安静记录',
     data: { topLike: like, topComment: comment }
+  }
+}
+
+/** § 11 评论区（评论 / 回复 / 本人自评 / 最热闹的一条与评论摘录） */
+function describeComments(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  const top = d.commentCount || 0
+  const replies = d.replyCount || 0
+  const ownerTop = d.ownerCommentCount || 0
+  const ownerReply = d.ownerReplyCount || 0
+  const owner = ownerTop + ownerReply
+  const post = d.topCommentPost || null
+  const others = (d.topCommenters || []).slice(0, 5)
+  const cells = top + replies > 0 ? [
+    { label: '收到评论', value: top },
+    { label: '二级回复', value: replies },
+    { label: '你的补充', value: owner }
+  ] : []
+  const data = { cells, post, topCommenters: others }
+  if (!d.loaded) {
+    return {
+      id: 'comments',
+      title: '评论区',
+      text: '正在翻阅这些年的评论区……',
+      data
+    }
+  }
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
+  if (top + replies === 0) {
+    return {
+      id: 'comments',
+      title: '评论区',
+      text: `${scope}的说说下面安安静静的——没有留下评论或回复。<em>有些记录不需要回应，写给当时的自己就够了。</em>`,
+      accent: '安静',
+      data
+    }
+  }
+  let text = `${scope}的说说一共收到 <em>${top.toLocaleString()}</em> 条评论`
+  if (replies > 0) text += `和 <em>${replies.toLocaleString()}</em> 条回复`
+  text += '。'
+  if (owner > 0) {
+    text += `其中 <em>${owner.toLocaleString()}</em> 条是你自己的补充——原来最常接住你话的人，常常是你自己。`
+  }
+  const totalPosts = s.totalMessages || d.totalMessages || 0
+  const withC = d.postsWithComments || 0
+  if (totalPosts > 0 && withC > 0 && withC < totalPosts) {
+    text += `<br>${totalPosts.toLocaleString()} 条说说里，有 ${withC.toLocaleString()} 条等来了留言，其余 ${(totalPosts - withC).toLocaleString()} 条安静地待着。`
+  } else if (totalPosts > 0 && withC >= totalPosts) {
+    text += '<br>每一条说说下面，都有人留下过回应。'
+  }
+  if (others.length && others[0].count > 0) {
+    text += `<br>除你之外，来得最勤的是「<em>${escHtml(others[0].name)}</em>」，留下了 ${others[0].count.toLocaleString()} 条评论。`
+  }
+  if (post && post.commentCount > 0) {
+    const excerpt = clipText(cleanPlain(post.title), 30)
+    text += `<br>最热闹的一条收到 <em>${post.commentCount}</em> 条评论${excerpt ? `，写的是「${escHtml(excerpt)}」` : ''}。`
+  }
+  return {
+    id: 'comments',
+    title: '评论区',
+    text,
+    accent: replies > 0
+      ? `评论 ${top.toLocaleString()} · 回复 ${replies.toLocaleString()}`
+      : `${top.toLocaleString()} 条评论`,
+    data
   }
 }
 
@@ -864,6 +1128,8 @@ function describeMix(s: AnnualStats, d: AnnualDetail): ReportChapter {
   const videoCount = d.loaded ? d.videoMessageCount : 0
   const repostCount = d.loaded ? d.repostCount : 0
   const pureTextCount = d.loaded ? d.pureTextCount : Math.max(0, total - s.imagePosts)
+  const totalImages = d.loaded && d.totalImageCount != null ? d.totalImageCount : s.messageImages
+  const imageOnlyCount = d.loaded ? (d.imageOnlyCount || 0) : 0
   const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0)
   const groups = [
     { label: '带图说说', value: imageCount, pct: pct(imageCount) },
@@ -881,6 +1147,11 @@ function describeMix(s: AnnualStats, d: AnnualDetail): ReportChapter {
     text = `${scope}的 <em>${total}</em> 条说说全是纯文字。<em>没有配图，文字就是全部的现场。</em>`
   } else {
     text = `${scope}的 <em>${total}</em> 条说说里，<em>${imageCount}</em> 条带图、<em>${videoCount}</em> 条带视频、<em>${repostCount}</em> 条是转发，另有 <em>${pureTextCount}</em> 条是纯文字。`
+    if (totalImages > 0) {
+      const avgImg = imageCount > 0 ? (totalImages / imageCount).toFixed(1) : '0'
+      text += `<br>带图的说说一共装了 <em>${totalImages.toLocaleString()}</em> 张图片，平均每条 ${avgImg} 张`
+      text += imageOnlyCount > 0 ? `；其中 <em>${imageOnlyCount}</em> 条只发了图、一个字也没写。` : '。'
+    }
     text += '<br><em>文字、照片和别人的故事，拼成了你的时间线。</em>'
   }
   return {
@@ -890,6 +1161,110 @@ function describeMix(s: AnnualStats, d: AnnualDetail): ReportChapter {
     text,
     accent: total > 0 ? `${imageCount} 条带图` : '',
     data: { groups: total > 0 && d.loaded ? groups : (total > 0 ? groups.slice(0, 2).filter(g => g.value > 0) : []) }
+  }
+}
+
+/** 常聊的主题（有命中时才出现） */
+function describeThemes(s: AnnualStats, d: AnnualDetail): ReportChapter | null {
+  const themes = (d.themes || []).filter(t => t.value > 0)
+  if (!d.loaded || !themes.length) return null
+  const top = themes.slice(0, 6)
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
+  const first = top[0]
+  const second = top[1]
+  const third = top[2]
+  let text = `${scope}的文字里，最常出现的主题是「<em>${escHtml(first.label)}</em>」——有 ${first.value.toLocaleString()} 条说说提到了它`
+  if (second) text += `；其次是「${escHtml(second.label)}」（${second.value} 条）`
+  if (third) text += `和「${escHtml(third.label)}」（${third.value} 条）`
+  text += '。'
+  const totalPosts = d.totalMessages || s.totalMessages || 0
+  if (first.value >= Math.max(3, Math.round(totalPosts * 0.15))) {
+    text += '<em>那些反复出现的字眼，悄悄标出了那段日子的重心。</em>'
+  } else {
+    text += '<em>你聊过的事很多，生活没有被某一个词概括。</em>'
+  }
+  return {
+    id: 'themes',
+    title: '常聊的主题',
+    text,
+    accent: `${first.label} · ${first.value} 条`,
+    data: { themes: top }
+  }
+}
+
+/** 记录的设备（有 source_name 时出现） */
+function describeDevices(s: AnnualStats, d: AnnualDetail): ReportChapter | null {
+  const devices = (d.devices || []).filter(x => x.value > 0)
+  if (!d.loaded || !devices.length) return null
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
+  const top = devices[0]
+  const second = devices[1]
+  const count = d.deviceCount || devices.length
+  const sourced = d.sourcedCount || devices.reduce((a, b) => a + b.value, 0)
+  let text = `${scope}有 <em>${sourced.toLocaleString()}</em> 条说说带着发布来源，来自 <em>${count}</em> 台设备。陪你最久的是「<em>${escHtml(top.label)}</em>」，有 ${top.value.toLocaleString()} 条说说来自它`
+  if (second) text += `；其次是「${escHtml(second.label)}」（${second.value} 条）`
+  text += '。'
+  if (d.firstDevice && d.latestDevice && d.firstDevice !== d.latestDevice) {
+    text += `<br>带来源的记录里，最早的来自「${escHtml(d.firstDevice)}」，最近的来自「${escHtml(d.latestDevice)}」——换过的设备，也记下了时间。`
+  } else if (d.latestDevice) {
+    text += `<br>带来源的记录里，最近的来自「${escHtml(d.latestDevice)}」。`
+  }
+  return {
+    id: 'devices',
+    title: '记录的设备',
+    text,
+    accent: `${count} 台设备`,
+    data: {
+      cells: [
+        { label: '用过的设备', value: count },
+        { label: '带来源的说说', value: sourced },
+        { label: '最多设备记录', value: top.value }
+      ],
+      groups: devices.slice(0, 6)
+    }
+  }
+}
+
+/** 日志与长文（有日志时出现） */
+function describeBlogs(s: AnnualStats, d: AnnualDetail): ReportChapter | null {
+  const count = d.blogCount || 0
+  if (!d.loaded || count === 0) return null
+  const chars = d.blogChars || 0
+  const topBlogs = d.topBlogs || []
+  const longest = topBlogs[0] || null
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
+  let text = `${scope}，除了说说，你还写过 <em>${count}</em> 篇日志${chars > 0 ? `，累计约 <em>${chars.toLocaleString()}</em> 字` : ''}。`
+  if (longest) {
+    text += `最长的一篇是《<em>${escHtml(longest.title || '无标题')}</em>》${longest.chars > 0 ? `，有 ${longest.chars.toLocaleString()} 字` : ''}`
+    const cats = d.blogCategories || []
+    if (cats.length && cats[0].value > 0) {
+      text += `；写得最多的是「${escHtml(cats[0].label)}」（${cats[0].value} 篇）。`
+    } else {
+      text += '。'
+    }
+  }
+  if (s.year === 'all') {
+    const firstTime = (d.firstBlogTime || '').slice(0, 7)
+    const lastTime = (d.lastBlogTime || '').slice(0, 7)
+    if (firstTime && lastTime && firstTime !== lastTime) {
+      text += `<br>从 ${firstTime} 到 ${lastTime}，长文和短句一起，拼成了更完整的你。`
+    } else if (firstTime) {
+      text += `<br>日志停在 ${firstTime}，那些认真写下的长文，也值得被重新翻开。`
+    }
+  }
+  return {
+    id: 'blogs',
+    title: '日志与长文',
+    text,
+    accent: `${count} 篇${chars > 0 ? ` · ${chars.toLocaleString()} 字` : ''}`,
+    data: {
+      cells: [
+        { label: '日志篇数', value: count },
+        ...(chars > 0 ? [{ label: '累计字数', value: chars }] : []),
+        ...(longest && longest.chars > 0 ? [{ label: '最长一篇', value: longest.chars }] : [])
+      ],
+      topBlogs: topBlogs.slice(0, 3)
+    }
   }
 }
 
@@ -1030,12 +1405,19 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
   const intimacy = s.topIntimacyFriend
   const hasDetailPeople = !!((d.topCommenter && d.topCommenter.count > 0) || (d.topLiker && d.topLiker.count > 0))
   const interactor = d.topInteractor
+  const commentRank: PersonCount[] = (d.topCommenters && d.topCommenters.length)
+    ? d.topCommenters
+    : (d.topCommenter && d.topCommenter.count > 0 ? [d.topCommenter] : [])
+  const likeRank: PersonCount[] = (d.topLikers && d.topLikers.length)
+    ? d.topLikers
+    : (d.topLiker && d.topLiker.count > 0 ? [d.topLiker] : [])
+  const hasRank = commentRank.length > 0 || likeRank.length > 0
   const scopeLabelText = s.year === 'all' ? '这些年来' : `${s.year} 年`
-  if (total === 0 && !hasDetailPeople && !interactor) {
+  if (total === 0 && !hasDetailPeople && !hasRank && !interactor) {
     const text = s.year !== 'all' && s.allFriendTotal > 0
       ? `${s.year} 年没有新增好友，说说的互动里也没有留下新的名字——<em>没关系，真正的朋友不需要被数据证明。</em>`
       : `${scopeLabelText}，好友档案里没有新的记录——<em>没关系，真正的朋友不需要被数据证明。</em>`
-    return { id: 'people', num: '§ 17', title: '人物志', text, data: { total, lines: [] } }
+    return { id: 'people', num: '§ 17', title: '人物志', text, data: { total, lines: [], commentRank, likeRank } }
   }
   let intro: string
   if (s.year === 'all') {
@@ -1117,7 +1499,14 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
   }
 
   const text = intro
-  return { id: 'people', num: '§ 17', title: '人物志', text, accent: total > 0 ? `${total} 位` : '互动里的人', data: { total, lines } }
+  return {
+    id: 'people',
+    num: '§ 17',
+    title: '人物志',
+    text,
+    accent: total > 0 ? `${total} 位` : '互动里的人',
+    data: { total, lines, commentRank, likeRank }
+  }
 }
 
 /** § 18 去过的地方（有地点数据时才出现） */
@@ -1227,12 +1616,14 @@ function describeConclusion(s: AnnualStats, d: AnnualDetail): ReportChapter {
   } else {
     text = `${s.year} 年，${mid}。${total} 条说说、${s.activeDays} 个记录日、${s.messageImages} 张配图，都被好好收进了这座档案馆。<em>愿来年，你的故事继续。</em>`
   }
+  const blogCount = s.moduleCounts.find(m => m.label === '日志')?.value || 0
   const summaryItems = [
     { label: '说说', value: total },
     { label: '配图', value: s.messageImages },
     { label: '照片', value: s.totalPhotos },
     { label: '获赞', value: s.totalLikes },
     { label: '评论', value: s.totalComments },
+    { label: '日志', value: blogCount },
     { label: '好友', value: s.friendTotal },
     { label: '访客', value: s.visitorsTotal }
   ].filter(x => x.value > 0)
@@ -1559,6 +1950,14 @@ function topOfMap(map: Map<string, { uin: string; name: string; count: number }>
   return top
 }
 
+/** 从互动者 Map 中取出现次数前 N 的人 */
+function topNOfMap(map: Map<string, { uin: string; name: string; count: number }>, n: number): PersonCount[] {
+  return Array.from(map.values())
+    .filter(x => x.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, n)
+}
+
 function bumpMap(map: Map<string, { uin: string; name: string; count: number }>, p: PersonRef, fallbackName?: string) {
   if (!p.uin) return
   let rec = map.get(p.uin)
@@ -1577,17 +1976,21 @@ export function buildChapters(s: AnnualStats, d: AnnualDetail): ReportChapter[] 
     describeCover(s),
     describeOverview(s),
     describeModules(s),
-    describeFirst(s),
+    describeFirst(s, d),
     describeYears(s),
     describeHabits(s),
     describeMonths(s),
     describeNight(s),
     describeInteractions(s),
-    describeHighlight(s),
+    describeHighlight(s, d),
+    describeComments(s, d),
     describeQuote(s, d),
     describeWriting(s, d),
+    describeBlogs(s, d),
     describeMix(s, d),
+    describeThemes(s, d),
     describeAlbum(s),
+    describeDevices(s, d),
     describeVisitors(s),
     describeFriendDist(s),
     describePeople(s, d),
@@ -1656,6 +2059,8 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
 
   /** 全量说说原文（按年缓存，loadDetail 后填充），供按年度重新聚合 */
   const rawItems = ref<RawMessage[]>([])
+  /** 全量日志（按年组织，loadDetail 后填充） */
+  const blogItems = ref<RawBlog[]>([])
   const detailLoaded = ref(false)
   const detailLoading = ref(false)
 
@@ -1675,8 +2080,8 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
   const likeFix = ref<Map<string, number>>(new Map())
 
   /**
-   * 按当前年度聚合的内容（金句 / 年度词 / 互动 / 内容构成 / 地点 / 特别的日子）
-   * 随 yearRef 变化即时重算
+   * 按当前年度聚合的内容（金句 / 年度词 / 互动 / 评论区 / 内容构成 / 地点 /
+   * 设备 / 主题 / 日志 / 特别的日子），随 yearRef 变化即时重算
    */
   const detail = computed<AnnualDetail>(() => {
     const scope = yearRef.value === 'all'
@@ -1692,20 +2097,51 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
     let videoMessageCount = 0
     let repostCount = 0
     let pureTextCount = 0
+    let totalImageCount = 0
+    let imageOnlyCount = 0
     let locationCount = 0
     const locationMap = new Map<string, number>()
+
+    // 评论 / 回复 / 本人自评
+    let commentCount = 0
+    let replyCount = 0
+    let ownerCommentCount = 0
+    let ownerReplyCount = 0
+    let postsWithComments = 0
 
     const interactorMap = new Map<string, { uin: string; name: string; count: number }>()
     const commenterMap = new Map<string, { uin: string; name: string; count: number }>()
     const likerMap = new Map<string, { uin: string; name: string; count: number }>()
 
+    // 设备
+    const deviceMap = new Map<string, number>()
+    let sourcedCount = 0
+    let firstDevice = ''
+    let latestDevice = ''
+    let firstDeviceTime = ''
+    let latestDeviceTime = ''
+
+    // 主题
+    let textPostCount = 0
+    const themeCount = new Map<string, number>()
+    const themeExample = new Map<string, { text: string; time: string; tid: string; year: number }>()
+
+    // 首尾 / 高光（全量正文）
+    let firstPost: ReportPost | null = null
+    let lastPost: ReportPost | null = null
+    let topLikePost: ReportPost | null = null
+    let topCommentPost: ReportPost | null = null
+
     for (const r of scope) {
       totalChars += r.charCount
+      if (r.text) textPostCount++
       if (r.text && r.charCount > longestLength) {
         longest = { text: r.text, time: r.time, tid: r.tid, year: r.year }
         longestLength = r.charCount
       }
       if (r.imageCount > 0) imageMessageCount++
+      totalImageCount += r.imageCount
+      if (r.imageCount > 0 && !r.text) imageOnlyCount++
       if (r.videoCount > 0) videoMessageCount++
       if (r.isRepost) repostCount++
       if (r.imageCount === 0 && r.videoCount === 0 && !r.isRepost) pureTextCount++
@@ -1716,11 +2152,79 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       for (const p of r.interactors) bumpMap(interactorMap, p)
       for (const p of r.commenters) bumpMap(commenterMap, p)
       for (const p of r.likers) bumpMap(likerMap, p)
+
+      // 评论区统计
+      commentCount += r.commentTotal
+      replyCount += r.replyCount
+      ownerCommentCount += r.ownerCommentCount
+      ownerReplyCount += r.ownerReplyCount
+      if (r.commentTotal > 0 || r.replyCount > 0) postsWithComments++
+
+      // 设备统计
+      if (r.source) {
+        sourcedCount++
+        deviceMap.set(r.source, (deviceMap.get(r.source) || 0) + 1)
+        if (!firstDeviceTime || r.time < firstDeviceTime) {
+          firstDeviceTime = r.time
+          firstDevice = r.source
+        }
+        if (!latestDeviceTime || r.time > latestDeviceTime) {
+          latestDeviceTime = r.time
+          latestDevice = r.source
+        }
+      }
+
+      // 主题统计（每条说说每个主题只计一次；代表说说取最近一条）
+      if (r.text) {
+        for (const theme of LIFE_THEMES) {
+          if (!theme.keywords.some(k => r.text.includes(k))) continue
+          themeCount.set(theme.key, (themeCount.get(theme.key) || 0) + 1)
+          const prevEx = themeExample.get(theme.key)
+          if (!prevEx || r.time > prevEx.time) {
+            themeExample.set(theme.key, {
+              text: clipText(cleanPlain(r.text), 72),
+              time: r.time,
+              tid: r.tid,
+              year: r.year
+            })
+          }
+        }
+      }
+
+      // 首尾说说
+      if (!firstPost || r.time < firstPost.time) {
+        firstPost = { tid: r.tid, time: r.time, title: r.text, likeCount: r.likeCount, commentCount: r.commentTotal }
+      }
+      if (!lastPost || r.time > lastPost.time) {
+        lastPost = { tid: r.tid, time: r.time, title: r.text, likeCount: r.likeCount, commentCount: r.commentTotal }
+      }
+
+      // 高光说说
+      if (r.likeCount > 0 && (!topLikePost || r.likeCount > topLikePost.likeCount)) {
+        topLikePost = { tid: r.tid, time: r.time, title: r.text, likeCount: r.likeCount, commentCount: r.commentTotal }
+      }
+      if (r.commentTotal > 0) {
+        const better = !topCommentPost
+          || r.commentTotal > topCommentPost.commentCount
+          || (r.commentTotal === topCommentPost.commentCount && r.time > topCommentPost.time)
+        if (better) {
+          topCommentPost = {
+            tid: r.tid,
+            time: r.time,
+            title: r.text,
+            likeCount: r.likeCount,
+            commentCount: r.commentTotal,
+            comments: r.comments
+          }
+        }
+      }
     }
 
     const topInteractor = topOfMap(interactorMap)
     const topCommenter = topOfMap(commenterMap)
     const topLiker = topOfMap(likerMap)
+    const topCommenters = topNOfMap(commenterMap, 5)
+    const topLikers = topNOfMap(likerMap, 5)
 
     // 常去地点
     const sortedLocations = Array.from(locationMap.entries())
@@ -1730,6 +2234,46 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       ...x,
       pct: locationCount ? Math.round((x.value / locationCount) * 100) : 0
     }))
+
+    // 设备排行
+    const devices = Array.from(deviceMap.entries())
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+      .slice(0, 8)
+      .map(x => ({ ...x, pct: sourcedCount ? Math.round((x.value / sourcedCount) * 100) : 0 }))
+
+    // 主题排行
+    const themes: ReportTheme[] = LIFE_THEMES
+      .map(t => ({
+        label: t.label,
+        value: themeCount.get(t.key) || 0,
+        pct: textPostCount ? Math.round(((themeCount.get(t.key) || 0) / textPostCount) * 100) : 0,
+        example: themeExample.get(t.key) || null
+      }))
+      .filter(t => t.value > 0)
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+
+    // 日志统计（按年度过滤）
+    const blogScope = yearRef.value === 'all'
+      ? blogItems.value
+      : blogItems.value.filter(b => b.year === yearRef.value)
+    const blogSortedByTime = [...blogScope].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+    const topBlogs = [...blogScope]
+      .sort((a, b) => b.chars - a.chars || (b.time || '').localeCompare(a.time || ''))
+      .slice(0, 5)
+    const blogChars = blogScope.reduce((sum, b) => sum + b.chars, 0)
+    const blogCatMap = new Map<string, number>()
+    for (const b of blogScope) {
+      const label = b.category || '未分类'
+      blogCatMap.set(label, (blogCatMap.get(label) || 0) + 1)
+    }
+    const blogCategories = Array.from(blogCatMap.entries())
+      .map(([label, value]) => ({
+        label,
+        value,
+        pct: blogScope.length ? Math.round((value / blogScope.length) * 100) : 0
+      }))
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
 
     // 特别的日子：按主题识别，每类取最近一条
     const specialDays: SpecialDay[] = []
@@ -1765,10 +2309,37 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       videoMessageCount,
       repostCount,
       pureTextCount,
+      totalImageCount,
+      imageOnlyCount,
       words: buildWordFreq(contents),
       topInteractor,
       topCommenter,
       topLiker,
+      topCommenters,
+      topLikers,
+      topLikePost,
+      topCommentPost,
+      firstPost,
+      lastPost,
+      commentCount,
+      replyCount,
+      ownerCommentCount,
+      ownerReplyCount,
+      postsWithComments,
+      zeroCommentPosts: Math.max(0, scope.length - postsWithComments),
+      commentRate: scope.length ? postsWithComments / scope.length : 0,
+      sourcedCount,
+      deviceCount: deviceMap.size,
+      devices,
+      firstDevice,
+      latestDevice,
+      themes,
+      blogCount: blogScope.length,
+      blogChars,
+      blogCategories,
+      topBlogs,
+      firstBlogTime: blogSortedByTime[0]?.time || '',
+      lastBlogTime: blogSortedByTime[blogSortedByTime.length - 1]?.time || '',
       specialDays,
       locationCount,
       uniqueLocations: locationMap.size,
@@ -1784,28 +2355,31 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
     if (detailLoaded.value || detailLoading.value) return
     detailLoading.value = true
     try {
+      // 直接从 #/report 进入时，基础索引可能仍在加载 —— 等它就绪，避免把空数据当“已加载”
+      if (!messagesStore.index.length) {
+        messagesStore.init()
+        let guard = 0
+        while (messagesStore.loading.value && guard++ < 120) {
+          await new Promise(r => setTimeout(r, 30))
+        }
+      }
+      if (!userStore.isReady) {
+        if (!userStore.loading) userStore.init()
+        let guard = 0
+        while (userStore.loading && guard++ < 120) {
+          await new Promise(r => setTimeout(r, 30))
+        }
+      }
+      const ownerUin = String(userStore.uin ?? '').trim()
+      const ownerName = String(userStore.nickname || '').trim()
+
       const years = messagesStore.yearGroups.map(([y]) => y)
       const items: RawMessage[] = []
       for (const y of years) {
         const list = await messagesStore.loadYear(y)
         const fallbackYear = parseInt(String(y), 10)
         for (const m of list as any[]) {
-          // 真实评论数（优先接口总数，回退全量评论列表长度），供年报统计修正
-          const commentTotal = m.commenttotal
-            || (m.custom_comments && m.custom_comments.length)
-            || 0
-          // 真实点赞数（like.total 或平铺 likes 数组长度），供年报统计修正
-          const likeTotal = m.like?.total
-            || (m.likes && m.likes.length)
-            || 0
           const tid = String(m.tid ?? '')
-          if (commentTotal > 0 && tid && commentTotal > (commentFix.value.get(tid) || 0)) {
-            commentFix.value.set(tid, commentTotal)
-          }
-          if (likeTotal > 0 && tid && likeTotal > (likeFix.value.get(tid) || 0)) {
-            likeFix.value.set(tid, likeTotal)
-          }
-
           // 原始正文：优先 content（全文），回退 custom_content / title
           const rawText = m.content || m.custom_content || m.title || ''
           const text = cleanPlain(rawText)
@@ -1845,33 +2419,64 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
             ).trim()
           }
 
-          // 互动者：评论（含二级回复）+ 点赞
+          // 人物解析（兼容评论 / 回复 / 旧版点赞数组：fuin + nick）
           const collectPerson = (p: any): PersonRef | null => {
             if (!p) return null
-            const uinRaw = p.uin ?? p.uin64 ?? p.id ?? p.poster?.uin ?? p.poster?.id
+            const uinRaw = p.uin ?? p.uin64 ?? p.fuin ?? p.id ?? p.poster?.uin ?? p.poster?.id
             const uin = uinRaw != null ? String(uinRaw).trim() : ''
             if (!uin) return null
             const name = String(
               p.name || p.nick || p.nickname || p.poster?.name || p.poster?.nickname || p.poster?.nick || ''
             ).trim()
-            return { uin, name: name || uin }
+            return { uin, name: name || '一位好友' }
           }
+          const isOwnerPerson = (p: PersonRef | null): boolean => {
+            if (!p) return false
+            if (ownerUin) return p.uin === ownerUin
+            return !!ownerName && p.name === ownerName
+          }
+
+          // 评论（含二级回复）：本人评论单独计数，不混入“最常评论的人”
           const commenters: PersonRef[] = []
+          const excerpt: CommentExcerpt[] = []
           const commentList = Array.isArray(m.custom_comments) && m.custom_comments.length
             ? m.custom_comments
             : Array.isArray(m.commentlist)
               ? m.commentlist
               : []
+          let topLevelComments = 0
+          let replyCount = 0
+          let ownerCommentCount = 0
+          let ownerReplyCount = 0
           for (const c of commentList) {
+            topLevelComments++
             const cp = collectPerson(c)
-            if (cp) commenters.push(cp)
+            const cpIsOwner = isOwnerPerson(cp)
+            if (cp) {
+              if (cpIsOwner) ownerCommentCount++
+              else commenters.push(cp)
+            }
+            const cText = cleanPlain(c?.content || c?.con || '')
+            if (cText && excerpt.length < 3) {
+              excerpt.push({
+                name: cp ? (cpIsOwner ? '你' : cp.name) : '匿名',
+                text: clipText(cText, 90),
+                isOwner: cpIsOwner
+              })
+            }
             if (Array.isArray(c?.list_3)) {
               for (const rep of c.list_3) {
+                replyCount++
                 const rp = collectPerson(rep)
-                if (rp) commenters.push(rp)
+                if (!rp) continue
+                if (isOwnerPerson(rp)) ownerReplyCount++
+                else commenters.push(rp)
               }
             }
           }
+          const commentTotal = Math.max(Number(m.commenttotal ?? m.cmtnum ?? 0) || 0, topLevelComments)
+
+          // 点赞：同样排除本人，兼容 fuin + nick
           const likers: PersonRef[] = []
           const likeList = Array.isArray(m.likes) && m.likes.length
             ? m.likes
@@ -1880,7 +2485,17 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
               : []
           for (const p of likeList) {
             const lp = collectPerson(p)
-            if (lp) likers.push(lp)
+            if (!lp || isOwnerPerson(lp)) continue
+            likers.push(lp)
+          }
+          const likeTotal = Math.max(Number(m.like?.total ?? m.likeTotal ?? 0) || 0, likeList.length)
+
+          // 真实评论 / 点赞数修正（供年报索引级统计使用）
+          if (commentTotal > 0 && tid && commentTotal > (commentFix.value.get(tid) || 0)) {
+            commentFix.value.set(tid, commentTotal)
+          }
+          if (likeTotal > 0 && tid && likeTotal > (likeFix.value.get(tid) || 0)) {
+            likeFix.value.set(tid, likeTotal)
           }
 
           items.push({
@@ -1895,10 +2510,53 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
             videoCount,
             isRepost,
             location,
-            charCount: text.replace(/\s+/g, '').length
+            charCount: text.replace(/\s+/g, '').length,
+            source: normalizeDevice(String(m.source_name || m.source || '')),
+            likeCount: likeTotal,
+            commentTotal,
+            replyCount,
+            ownerCommentCount,
+            ownerReplyCount,
+            comments: excerpt
           })
         }
       }
+
+      // 日志全文统计（无日志的档案不会产生额外读取）
+      if (!blogsStore.index.length) {
+        blogsStore.init()
+        let guard = 0
+        while (blogsStore.loading.value && guard++ < 80) {
+          await new Promise(r => setTimeout(r, 30))
+        }
+      }
+      const blogYears = blogsStore.yearGroups.map(([y]) => y)
+      const blogs: RawBlog[] = []
+      for (const y of blogYears) {
+        let list: any[] = []
+        try {
+          list = await blogsStore.loadYear(y)
+        } catch {
+          list = []
+        }
+        const idxList = blogsStore.index.filter(b => (b.time || '').startsWith(String(y)))
+        for (const idxItem of idxList) {
+          const full = list.find((b: any) => String(b.blogId ?? b.blogid ?? '') === String(idxItem.blogId))
+          const blogText = extractBlogText(full) || extractBlogText(idxItem)
+          blogs.push({
+            year: parseInt(String(y), 10),
+            blogId: String(idxItem.blogId || ''),
+            title: cleanPlain(idxItem.title || full?.title || ''),
+            category: idxItem.category || full?.category || full?.cate || '',
+            time: idxItem.time || String(full?.pubTime || ''),
+            chars: blogText ? blogText.replace(/\s+/g, '').length : 0,
+            comments: idxItem.commentCount || 0,
+            likes: idxItem.likeCount || 0
+          })
+        }
+      }
+
+      blogItems.value = blogs
       rawItems.value = items
       detailLoaded.value = true
     } finally {

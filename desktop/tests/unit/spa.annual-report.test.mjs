@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
   aggregateIndex,
   buildChapters,
+  normalizeDevice,
 } from '../../archive-viewer/src/composables/useAnnualReport.ts';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -110,6 +111,85 @@ const emptyDetail = {
   topLocations: [],
 };
 
+const richDetail = {
+  ...loadedDetail,
+  commentCount: 5,
+  replyCount: 2,
+  ownerCommentCount: 1,
+  ownerReplyCount: 1,
+  postsWithComments: 2,
+  zeroCommentPosts: 2,
+  commentRate: 0.5,
+  topCommenters: [
+    { uin: 'u1', name: '小明', count: 4 },
+    { uin: 'u3', name: '小刚', count: 2 },
+  ],
+  topLikers: [
+    { uin: 'u2', name: '小红', count: 5 },
+    { uin: 'u4', name: '小美', count: 3 },
+  ],
+  topLikePost: {
+    tid: 'm4',
+    time: '2024-03-08 09:10:00',
+    title: '隔了两个月，去北京，见了很多很久没见的人，也把想说的话都慢慢说完了。',
+    likeCount: 6,
+    commentCount: 4,
+  },
+  topCommentPost: {
+    tid: 'm4',
+    time: '2024-03-08 09:10:00',
+    title: '隔了两个月，去北京，见了很多很久没见的人，也把想说的话都慢慢说完了。',
+    likeCount: 6,
+    commentCount: 4,
+    comments: [
+      { name: '小明', text: '好久不见', isOwner: false },
+      { name: '你', text: '是呀', isOwner: true },
+    ],
+  },
+  firstPost: {
+    tid: 'm1',
+    time: '2023-01-01 10:00:00',
+    title: '2023 的第一条说说，记录生活（全量正文没有截断）',
+    likeCount: 5,
+    commentCount: 3,
+  },
+  lastPost: {
+    tid: 'm4',
+    time: '2024-03-08 09:10:00',
+    title: '隔了两个月，去北京，见了很多很久没见的人，也把想说的话都慢慢说完了。',
+    likeCount: 6,
+    commentCount: 4,
+  },
+  sourcedCount: 3,
+  deviceCount: 2,
+  devices: [
+    { label: '荣耀GT Pro', value: 2, pct: 67 },
+    { label: 'iPad', value: 1, pct: 33 },
+  ],
+  firstDevice: '荣耀GT Pro',
+  latestDevice: 'iPad',
+  themes: [
+    {
+      label: '学习与考试',
+      value: 2,
+      pct: 50,
+      example: { text: '隔了两个月，去北京', time: '2024-03-08 09:10:00', tid: 'm4', year: 2024 },
+    },
+    { label: '旅行与出行', value: 1, pct: 25, example: null },
+  ],
+  blogCount: 2,
+  blogChars: 500,
+  blogCategories: [{ label: '个人日记', value: 2, pct: 100 }],
+  topBlogs: [
+    { blogId: 'b1', title: '<b>长文</b>', category: '个人日记', time: '2024-03-08 09:10', year: 2024, chars: 400, comments: 0, likes: 0 },
+    { blogId: 'b2', title: '短文', category: '个人日记', time: '2024-02-01 09:10', year: 2024, chars: 100, comments: 0, likes: 0 },
+  ],
+  firstBlogTime: '2023-01-01 10:00',
+  lastBlogTime: '2024-03-08 09:10',
+  totalImageCount: 9,
+  imageOnlyCount: 2,
+};
+
 const byId = (chapters, id) => chapters.find((c) => c.id === id);
 
 describe('年报索引聚合（v5.6.2）', () => {
@@ -156,6 +236,23 @@ describe('年报索引聚合（v5.6.2）', () => {
     expect(s.uniqueVisitors).toBe(2);
     expect(s.topVisitor).toMatchObject({ uin: 'v1', name: '访客甲', count: 3 });
     expect(s.topVisitors).toHaveLength(2);
+  });
+});
+
+describe('设备来源规范化（v5.6.2）', () => {
+  it('去掉自定义前缀 / 颜色括号 / 网络制式 / 无意义后缀', () => {
+    expect(normalizeDevice('山猫的荣耀X10Max(竞速蓝) (4G)')).toBe('荣耀X10Max');
+    expect(normalizeDevice('山猫的脸红泡泡荣耀X10Max(竞速蓝) (5G)')).toBe('荣耀X10Max');
+    expect(normalizeDevice('荣耀X10Max (4G)')).toBe('荣耀X10Max');
+    expect(normalizeDevice('REDMI K80 Ultra (5G)')).toBe('REDMI K80 Ultra');
+    expect(normalizeDevice('GALAXY GRAND 2')).toBe('GALAXY GRAND 2');
+    expect(normalizeDevice('iPhone-No.5286045 (4G)')).toBe('iPhone');
+  });
+
+  it('过滤非设备的来源与 Android 占位', () => {
+    expect(normalizeDevice('[em]e10031[/em]来自空间签到')).toBe('');
+    expect(normalizeDevice('Android')).toBe('');
+    expect(normalizeDevice('')).toBe('');
   });
 });
 
@@ -285,6 +382,85 @@ describe('年报章节内容（v5.6.2）', () => {
     expect(chapters.map((c) => c.num)).toEqual(
       chapters.map((_, i) => `§ ${String(i + 1).padStart(2, '0')}`)
     );
+  });
+
+  it('评论区章节：评论/回复/本人补充统计，最热闹一条与评论摘录', () => {
+    const s = makeStats();
+    const chapters = buildChapters(s, { ...richDetail, totalMessages: 4 });
+    const ch = byId(chapters, 'comments');
+    expect(ch.data.cells).toEqual([
+      { label: '收到评论', value: 5 },
+      { label: '二级回复', value: 2 },
+      { label: '你的补充', value: 2 },
+    ]);
+    expect(ch.text).toContain('<em>5</em> 条评论');
+    expect(ch.text).toContain('<em>2</em> 条回复');
+    expect(ch.text).toContain('<em>2</em> 条是你自己的补充');
+    expect(ch.text).toContain('有 2 条等来了留言');
+    expect(ch.text).toContain('小明');
+    expect(ch.data.post.tid).toBe('m4');
+    expect(ch.data.post.comments).toHaveLength(2);
+    expect(ch.data.post.comments[1]).toMatchObject({ isOwner: true, text: '是呀' });
+  });
+
+  it('评论区章节：没有评论时文案克制、无卡片数据', () => {
+    const chapters = buildChapters(makeStats(), loadedDetail);
+    const ch = byId(chapters, 'comments');
+    expect(ch.data.cells).toEqual([]);
+    expect(ch.data.post).toBeNull();
+    expect(ch.text).toContain('安安静静');
+  });
+
+  it('互动高光 / 首尾卡片优先使用全量正文；人物志带评论/点赞榜；配图细节', () => {
+    const chapters = buildChapters(makeStats(), { ...richDetail, totalMessages: 4 });
+    expect(byId(chapters, 'highlight').data.topLike.title).toContain('也把想说的话都慢慢说完了');
+    expect(byId(chapters, 'highlight').data.topComment.title).toContain('也把想说的话都慢慢说完了');
+    expect(byId(chapters, 'first').data.first.title).toContain('全量正文没有截断');
+    const people = byId(chapters, 'people');
+    expect(people.data.commentRank.map((p) => p.name)).toEqual(['小明', '小刚']);
+    expect(people.data.likeRank.map((p) => p.name)).toEqual(['小红', '小美']);
+    const mix = byId(chapters, 'mix');
+    expect(mix.text).toContain('<em>9</em> 张图片');
+    expect(mix.text).toContain('<em>2</em> 条只发了图');
+  });
+
+  it('设备章节：设备榜、最早/最近设备，无设备时省略', () => {
+    const chapters = buildChapters(makeStats(), richDetail);
+    const ch = byId(chapters, 'devices');
+    expect(ch.title).toBe('记录的设备');
+    expect(ch.data.groups[0]).toMatchObject({ label: '荣耀GT Pro', value: 2 });
+    expect(ch.text).toContain('荣耀GT Pro');
+    expect(ch.text).toContain('最早的来自「荣耀GT Pro」');
+    expect(ch.text).toContain('最近的来自「iPad」');
+    const noDevices = buildChapters(makeStats(), { ...richDetail, sourcedCount: 0, devices: [] });
+    expect(byId(noDevices, 'devices')).toBeUndefined();
+  });
+
+  it('主题章节：主题条与代表说说，无主题时省略', () => {
+    const chapters = buildChapters(makeStats(), richDetail);
+    const ch = byId(chapters, 'themes');
+    expect(ch.title).toBe('常聊的主题');
+    expect(ch.data.themes).toHaveLength(2);
+    expect(ch.data.themes[0].example.tid).toBe('m4');
+    expect(ch.text).toContain('学习与考试');
+    const noThemes = buildChapters(makeStats(), { ...richDetail, themes: [] });
+    expect(byId(noThemes, 'themes')).toBeUndefined();
+  });
+
+  it('日志章节：篇数/字数/Top 列表与标题转义，无日志时省略', () => {
+    const chapters = buildChapters(makeStats(), richDetail);
+    const ch = byId(chapters, 'blogs');
+    expect(ch.title).toBe('日志与长文');
+    expect(ch.data.cells).toEqual([
+      { label: '日志篇数', value: 2 },
+      { label: '累计字数', value: 500 },
+      { label: '最长一篇', value: 400 },
+    ]);
+    expect(ch.data.topBlogs).toHaveLength(2);
+    expect(ch.text).toContain('&lt;b&gt;长文&lt;/b&gt;');
+    expect(ch.text).not.toContain('<b>长文</b>');
+    const noBlogs = buildChapters(makeStats(), { ...richDetail, blogCount: 0, topBlogs: [] });
+    expect(byId(noBlogs, 'blogs')).toBeUndefined();
   });
 
   it('文案中的用户名称统一转义（避免 v-html 注入）', () => {
