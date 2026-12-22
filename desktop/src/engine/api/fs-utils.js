@@ -22,16 +22,44 @@ const API_FS_METHODS = {
     },
 
     /**
+     * Content-Type（或旧式仅子类型）→ 文件后缀名（含点）
+     *
+     * 桌面端主进程返回完整 MIME（如 image/jpeg、text/plain; charset=utf-8），
+     * 直接拼 '.' 会得到 .image/jpeg：下载器落盘时会把文件名清洗成 .jpeg，
+     * 但数据里的 custom_filepath 仍是 .image/jpeg，查看器按路径加载 404
+     * （只能回退在线链接）。旧式 XHR 分支返回的是 '/' 后的子类型，这里一并兼容。
+     */
+    mimeToSuffix(contentType) {
+        let type = String(contentType || '').split(';')[0].trim().toLowerCase();
+        if (!type) {
+            return '';
+        }
+        if (type.includes('/')) {
+            type = type.split('/')[1];
+        }
+        // 去掉 x- 前缀与 +xml / +json 等结构后缀（image/svg+xml → svg）
+        type = type.replace(/^x-/, '').replace(/\+.*$/, '');
+        if (!/^[a-z0-9]+$/.test(type)) {
+            return '';
+        }
+        if (type === 'pjpeg') {
+            type = 'jpeg';
+        } else if (type === 'plain') {
+            type = 'txt';
+        } else if (type === 'octet-stream' || type === 'binary' || type === 'unknown') {
+            return '';
+        }
+        return '.' + type;
+    },
+
+    /**
      * 通过URL请求文件识别后缀名
      * @param {string} url 文件地址
      */
     async getFileSuffix(url) {
         let viewUrl = API.Utils.makeViewUrl(url);
         return await API.Utils.getMimeType(viewUrl).then((data) => {
-            if (data) {
-                return '.' + data;
-            }
-            return '';
+            return API.Utils.mimeToSuffix(data);
         }).catch((e) => {
             console.error('获取文件类型异常', viewUrl, e);
             return '';

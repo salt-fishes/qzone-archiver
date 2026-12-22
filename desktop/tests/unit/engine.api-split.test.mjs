@@ -71,7 +71,9 @@ const P23_REMOVED = { Shares: ['convert'], Favorites: ['convert'] };
  * 基线键集合是拆分产物的子集，故 Utils 只要求「基线键全部保留且源码一致」，允许新增。
  */
 const V47_CHANGED = {
-  Utils: ['get', 'post', 'initUin'],
+  // v5.6 现场回归：主进程返回完整 Content-Type（image/jpeg），getFileSuffix 旧实现
+  // 直接拼 '.' 得到 .image/jpeg；改为 mimeToSuffix 归一化，路径与落盘文件名一致
+  Utils: ['get', 'post', 'initUin', 'getFileSuffix'],
   Common: ['addEmoticonDowanloadTask', 'formatEmoticonPath'],
 };
 
