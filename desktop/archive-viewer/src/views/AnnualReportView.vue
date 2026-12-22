@@ -41,10 +41,16 @@
 
     <!-- ============ 封面（巨型排版，逐字升起） ============ -->
     <section v-if="cover" class="rp-hero" :key="`hero-${year}`">
-      <p class="rp-kicker">{{ cover.num }} · ANNUAL ARCHIVE</p>
+      <p class="rp-kicker">{{ cover.num }} · {{ scopeKicker }} · ANNUAL ARCHIVE</p>
       <h1 class="rp-title">{{ cover.title }}</h1>
       <p class="rp-text" v-html="cover.text"></p>
       <p v-if="cover.accent" class="rp-accent">{{ cover.accent }}</p>
+      <div v-if="cover.data?.stats?.length" class="rp-hero-stats">
+        <div v-for="st in cover.data.stats" :key="st.label" class="rp-hero-stat">
+          <span class="rp-hero-stat-num">{{ Number(st.value || 0).toLocaleString() }}</span>
+          <span class="rp-hero-stat-label">{{ st.label }}</span>
+        </div>
+      </div>
       <span class="rp-hero-num" aria-hidden="true">{{ spanLabel }}</span>
       <div class="rp-scroll-hint"><span>SCROLL</span><i>↓</i></div>
     </section>
@@ -65,7 +71,7 @@
       :id="`ch-${ch.id}`"
       class="rp-section"
     >
-      <span class="rp-big" aria-hidden="true">{{ ch.num }}</span>
+      <span class="rp-big" aria-hidden="true">{{ shortNum(ch.num) }}</span>
 
       <div class="rp-ch-head">
         <span class="rp-num">{{ ch.num }}</span>
@@ -91,16 +97,20 @@
         </div>
       </div>
 
-      <!-- 数字档案（通用 cells：互动总量 / 文字累积 / 访客 / 全档案） -->
+      <!-- 数字档案（通用 cells：总览 / 全档案 / 节律 / 互动 / 字数 / 访客） -->
       <div v-if="ch.data?.cells?.length" class="rp-cells">
         <div v-for="cell in ch.data.cells" :key="cell.label" class="rp-cell">
           <span class="rp-cell-num" :data-count="cell.value">0</span>
           <span class="rp-cell-label">{{ cell.label }}</span>
         </div>
-        <!-- 访客：常来的人 -->
-        <div v-if="ch.id === 'visitors' && ch.data?.topVisitor" class="rp-cell">
-          <span class="rp-cell-num" :data-count="ch.data.topVisitor.count">0</span>
-          <span class="rp-cell-label">常来 · {{ ch.data.topVisitor.name }}</span>
+      </div>
+
+      <!-- 访客常客榜 -->
+      <div v-if="ch.id === 'visitors' && ch.data?.topVisitors?.length > 1" class="rp-rank-list">
+        <div v-for="(v, i) in ch.data.topVisitors" :key="v.uin" class="rp-rank-row">
+          <span class="rp-rank-no">{{ String(i + 1).padStart(2, '0') }}</span>
+          <span class="rp-rank-name">{{ v.name || v.uin }}</span>
+          <span class="rp-rank-val">来访 {{ v.count }} 次</span>
         </div>
       </div>
 
@@ -113,12 +123,13 @@
         </div>
       </div>
 
-      <!-- 柱状图（年度 / 月度 / 时辰 / 词频 / 访客分布；少于 2 个数据点不渲染） -->
+      <!-- 柱状图（年份 / 星期 / 月度 / 时辰 / 访客分布；少于 2 个数据点不渲染） -->
       <div v-if="isBarChart(ch.id) && chartItems(ch).length > 1" class="rp-chart" :data-kind="ch.id">
         <div
           v-for="b in chartItems(ch)"
           :key="b.label"
           class="rp-col"
+          :class="{ 'is-peak': isPeakBar(ch, b), 'is-active': isActiveBar(ch, b) }"
         >
           <div class="rp-track">
             <div
@@ -132,8 +143,8 @@
         </div>
       </div>
 
-      <!-- 好友分布（横向条） -->
-      <div v-else-if="ch.id === 'friend-dist' && ch.data?.groups?.length" class="rp-hbars">
+      <!-- 横向条（好友分布 / 内容构成 / 常去地点） -->
+      <div v-else-if="ch.data?.groups?.length" class="rp-hbars">
         <div v-for="g in ch.data.groups" :key="g.label" class="rp-hbar">
           <span class="rp-hbar-label">{{ g.label }}</span>
           <div class="rp-hbar-track">
@@ -143,12 +154,13 @@
         </div>
       </div>
 
-      <!-- 金句（§10）：大引号 -->
+      <!-- 最长的一条：大引号 -->
       <blockquote v-else-if="ch.id === 'quote'" class="rp-quote">
         <span class="rp-quote-mark">“</span>
         <p class="rp-quote-main">{{ quoteText(ch) }}</p>
         <footer class="rp-quote-foot">
-          <RouterLink v-if="msgLink(ch.data?.longestContent)" :to="msgLink(ch.data.longestContent)" class="rp-link">查看原文 →</RouterLink>
+          <span v-if="quoteMeta(ch)" class="rp-quote-date">{{ quoteMeta(ch) }}</span>
+          <RouterLink v-if="msgLink(ch.data?.longest)" :to="msgLink(ch.data.longest)" class="rp-link">查看原文 →</RouterLink>
         </footer>
       </blockquote>
 
@@ -195,15 +207,31 @@
         </div>
       </div>
 
-      <!-- 年度词（§12）：词云 -->
+      <!-- 年度词：词云 -->
       <div v-else-if="ch.id === 'word' && ch.data?.words?.length" class="rp-word">
         <span
           v-for="(w, i) in ch.data.words"
           :key="w.word"
           class="rp-wtag"
+          :class="{ 'is-top': i === 0 }"
           :style="{ fontSize: wordSize(i) }"
           :title="`${w.word} · ${w.count} 次`"
         >{{ w.word }}</span>
+      </div>
+
+      <!-- 结语：年度总账 + 关键词 + 落款 -->
+      <div v-if="ch.id === 'conclusion' && ch.data?.summary" class="rp-final">
+        <div v-if="ch.data.summary.items?.length" class="rp-final-grid">
+          <div v-for="it in ch.data.summary.items" :key="it.label" class="rp-final-cell">
+            <span class="rp-final-num" :data-count="it.value">0</span>
+            <span class="rp-final-label">{{ it.label }}</span>
+          </div>
+        </div>
+        <div v-if="ch.data.summary.topWord" class="rp-final-word">
+          <span class="rp-final-word-label">{{ year === 'all' ? '这些年的关键词' : '这一年的关键词' }}</span>
+          <span class="rp-final-word-value">{{ ch.data.summary.topWord }}</span>
+        </div>
+        <div v-if="ch.data.summary.signature" class="rp-final-sign">—— {{ ch.data.summary.signature }}</div>
       </div>
     </section>
 
@@ -258,11 +286,14 @@ const year = ref<'all' | number>('all')
 
 const { stats, chapters, loadDetail, detailLoaded } = useAnnualReport(year)
 
-/** 可切换的年份列表 */
-const years = computed<number[]>(() => stats.value.yearCounts.map(x => x.year))
+/** 可切换的年份列表（全量年份，不随当前年度筛选收缩） */
+const years = computed<number[]>(() => stats.value.allYears)
 
 const cover = computed(() => chapters.value.find(c => c.id === 'cover'))
 const body = computed(() => chapters.value.filter(c => c.id !== 'cover'))
+
+/** 封面小标：全部年度 / 具体年份 */
+const scopeKicker = computed(() => (year.value === 'all' ? 'ALL YEARS' : String(year.value)))
 
 /** 封面背景年份区间（如 2020 — 2026） */
 const spanLabel = computed(() => {
@@ -271,6 +302,11 @@ const spanLabel = computed(() => {
   if (!f || !l) return ''
   return f === l ? String(f) : `${f} — ${l}`
 })
+
+/** 章节大号背景数字：去掉 § 符号 */
+function shortNum(num: string): string {
+  return String(num || '').replace(/^§\s*/, '')
+}
 
 /** 年报 → 说说详情跳转链接（/messages?year=YYYY&tid=XXX） */
 function msgLink(m: { tid?: string | number; time?: string } | null | undefined): string {
@@ -281,8 +317,10 @@ function msgLink(m: { tid?: string | number; time?: string } | null | undefined)
 
 /* ============ 图形辅助（沿用原数据逻辑） ============ */
 
+const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+
 function isBarChart(id: string): boolean {
-  return ['years', 'months', 'night', 'word', 'visitors'].includes(id)
+  return ['years', 'habits', 'months', 'night', 'visitors'].includes(id)
 }
 
 interface ChartItem { label: string; value: number }
@@ -291,12 +329,12 @@ function chartItems(ch: ReportChapter): ChartItem[] {
   switch (ch.id) {
     case 'years':
       return (ch.data?.yearCounts || []).map((x: any) => ({ label: String(x.year), value: x.count }))
+    case 'habits':
+      return (ch.data?.weekdayCounts || []).map((v: number, i: number) => ({ label: WEEKDAY_LABELS[i] || String(i), value: v }))
     case 'months':
       return (ch.data?.monthCounts || []).map((v: number, i: number) => ({ label: `${i + 1}月`, value: v }))
     case 'night':
       return (ch.data?.hourCounts || []).map((v: number, i: number) => ({ label: `${i}时`, value: v }))
-    case 'word':
-      return (ch.data?.words || []).map((w: any) => ({ label: w.word, value: w.count }))
     case 'visitors':
       return (ch.data?.yearCounts || []).map((x: any) => ({ label: String(x.year), value: x.count }))
     default:
@@ -312,22 +350,59 @@ function barH(ch: ReportChapter, value: number): string {
   return `${pct}%`
 }
 
+/** 当前选中的年份柱（年份分布图中金色高亮） */
+function isActiveBar(ch: ReportChapter, item: ChartItem): boolean {
+  if (ch.id !== 'years') return false
+  const active = ch.data?.activeYear
+  return active !== null && active !== undefined && Number(item.label) === Number(active)
+}
+
+/** 该章峰值柱（朱砂色高亮；选中柱优先） */
+function isPeakBar(ch: ReportChapter, item: ChartItem): boolean {
+  if (isActiveBar(ch, item)) return false
+  const items = chartItems(ch)
+  const max = Math.max(0, ...items.map(i => i.value))
+  if (max <= 0) return false
+  // 并列峰值只高亮第一个，避免多根柱子同时变色
+  return items.find(i => i.value === max)?.label === item.label
+}
+
 /** 词频字号：越大越突出 */
 function wordSize(index: number): string {
-  const sizes = ['3.2rem', '2.5rem', '2.1rem', '1.8rem', '1.6rem', '1.4rem', '1.25rem', '1.15rem']
+  const sizes = ['3.3rem', '2.6rem', '2.15rem', '1.85rem', '1.6rem', '1.45rem', '1.3rem', '1.18rem', '1.1rem', '1.04rem', '1rem', '0.95rem']
   return sizes[Math.min(index, sizes.length - 1)]
 }
 
-/** 金句正文（去首尾空白，截断超长） */
+/** 最长一条正文（清洗 + 截断超长） */
 function quoteText(ch: ReportChapter): string {
-  const t = ch.data?.longest?.text || ''
-  const clean = t.replace(/\[em\]e\d+\[\/em\]/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-  return clean.length > 200 ? clean.slice(0, 200) + '…' : clean
+  const clean = cleanText(ch.data?.longest?.text || '')
+  return clean.length > 280 ? clean.slice(0, 280) + '…' : clean
 }
 
-/** 说说文本清洗：去除 QQ 表情标记 [em]xxx[/em] */
+/** 最长一条的日期与字数 */
+function quoteMeta(ch: ReportChapter): string {
+  const l = ch.data?.longest
+  if (!l) return ''
+  const date = String(l.time || '').slice(0, 10)
+  const len = Number(l.length || cleanText(l.text || '').replace(/\s+/g, '').length || 0)
+  return [date, len ? `${len} 字` : ''].filter(Boolean).join(' · ')
+}
+
+/** 说说文本清洗：去 HTML / QQ 表情 / @ 提及编码 / 常见实体 */
 function cleanText(text: string): string {
-  return (text || '').replace(/\[em\]e\d+\[\/em\]/g, '').replace(/\[em\]\[\/em\]/g, '').trim()
+  return String(text || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/@?\{uin:[^,}]+,?\s*nick:([^,}]*)(?:,[^}]*)?\}/gi, (_m, nick: string) => (nick ? `@${nick}` : ''))
+    .replace(/\[em\]e\d+\[\/em\]/gi, '')
+    .replace(/\[em\]\[\/em\]/gi, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /* ============ three.js 粒子背景（石墨/金，极简低透明度） ============ */
@@ -447,7 +522,7 @@ function countUp(el: HTMLElement, to: number) {
   anims.push(animate(obj, {
     v: to,
     duration: 1200,
-    ease: 'easeOutCubic',
+    ease: 'outCubic',
     onUpdate: () => { el.textContent = Math.round(obj.v).toLocaleString() }
   }))
 }
@@ -483,7 +558,7 @@ function revealChars(chars: HTMLElement[], baseDelay = 0, perChar = 26, dur = 90
     rotate: [6, 0],
     duration: dur,
     delay: (_: any, i = 0) => baseDelay + i * perChar,
-    ease: 'easeOutCubic'
+    ease: 'outCubic'
   }))
 }
 
@@ -517,7 +592,7 @@ function runSectionAnim(sec: HTMLElement) {
 
   // 正文浮现
   const text = sec.querySelector('.rp-ch-text')
-  if (text) anims.push(animate(text, { opacity: [0, 1], translateY: [18, 0], duration: 720, delay: 200, ease: 'easeOutCubic' }))
+  if (text) anims.push(animate(text, { opacity: [0, 1], translateY: [18, 0], duration: 720, delay: 200, ease: 'outCubic' }))
 
   // 柱状图：从底部生长
   const bars = sec.querySelectorAll<HTMLElement>('.rp-bar')
@@ -525,57 +600,69 @@ function runSectionAnim(sec: HTMLElement) {
     bars.forEach((b, i) => {
       const target = b.dataset.h || '0%'
       b.style.height = '0%'
-      anims.push(animate(b, { opacity: [0, 1], height: target, duration: 850, delay: 250 + i * 40, ease: 'easeOutCubic' }))
+      anims.push(animate(b, { opacity: [0, 1], height: target, duration: 850, delay: 250 + i * 40, ease: 'outCubic' }))
     })
   }
 
   // 数字档案 cells：上浮 + 计数
   const cells = sec.querySelectorAll<HTMLElement>('.rp-cell')
   if (cells.length) anims.push(animate(cells, {
-    opacity: [0, 1], translateY: [26, 0], duration: 650, delay: stagger(70), ease: 'easeOutCubic'
+    opacity: [0, 1], translateY: [26, 0], duration: 650, delay: stagger(70), ease: 'outCubic'
   }))
 
   // 起点与终点：卡片左右滑入
   const milestones = sec.querySelectorAll<HTMLElement>('.rp-milestone')
   if (milestones.length) anims.push(animate(milestones, {
-    opacity: [0, 1], translateY: [34, 0], duration: 720, delay: stagger(140), ease: 'easeOutCubic'
+    opacity: [0, 1], translateY: [34, 0], duration: 720, delay: stagger(140), ease: 'outCubic'
   }))
 
   // 影像 TOP 相册：错峰浮现
   const albums = sec.querySelectorAll<HTMLElement>('.rp-album')
   if (albums.length) anims.push(animate(albums, {
-    opacity: [0, 1], translateY: [24, 0], duration: 620, delay: stagger(110), ease: 'easeOutCubic'
+    opacity: [0, 1], translateY: [24, 0], duration: 620, delay: stagger(110), ease: 'outCubic'
   }))
 
   // 好友分布：行滑入 + 条生长
   const hbars = sec.querySelectorAll<HTMLElement>('.rp-hbar')
   if (hbars.length) {
     anims.push(animate(hbars, {
-      opacity: [0, 1], translateX: [30, 0], duration: 600, delay: stagger(80), ease: 'easeOutCubic'
+      opacity: [0, 1], translateX: [30, 0], duration: 600, delay: stagger(80), ease: 'outCubic'
     }))
     hbars.forEach((row, i) => {
       const fill = row.querySelector<HTMLElement>('.rp-hbar-fill')
       const w = fill?.dataset.w || '0'
-      if (fill) anims.push(animate(fill, { width: ['0%', w + '%'], duration: 900, delay: 200 + i * 80, ease: 'easeOutCubic' }))
+      if (fill) anims.push(animate(fill, { width: ['0%', w + '%'], duration: 900, delay: 200 + i * 80, ease: 'outCubic' }))
     })
   }
 
   // 词云：弹出
   const tags = sec.querySelectorAll<HTMLElement>('.rp-wtag')
   if (tags.length) anims.push(animate(tags, {
-    opacity: [0, 1], scale: [0.6, 1], duration: 650, delay: stagger(55), ease: 'easeOutBack'
+    opacity: [0, 1], scale: [0.6, 1], duration: 650, delay: stagger(55), ease: 'outBack'
   }))
 
   // 人物志：左滑入
   const people = sec.querySelectorAll<HTMLElement>('.rp-person')
   if (people.length) anims.push(animate(people, {
-    opacity: [0, 1], translateX: [36, 0], duration: 640, delay: stagger(90), ease: 'easeOutCubic'
+    opacity: [0, 1], translateX: [36, 0], duration: 640, delay: stagger(90), ease: 'outCubic'
   }))
 
   // 特别的日子：上浮
   const cards = sec.querySelectorAll<HTMLElement>('.rp-scard')
   if (cards.length) anims.push(animate(cards, {
-    opacity: [0, 1], translateY: [36, 0], duration: 720, delay: stagger(110), ease: 'easeOutCubic'
+    opacity: [0, 1], translateY: [36, 0], duration: 720, delay: stagger(110), ease: 'outCubic'
+  }))
+
+  // 访客常客榜：逐行滑入
+  const rankRows = sec.querySelectorAll<HTMLElement>('.rp-rank-row')
+  if (rankRows.length) anims.push(animate(rankRows, {
+    opacity: [0, 1], translateX: [26, 0], duration: 600, delay: stagger(70), ease: 'outCubic'
+  }))
+
+  // 结语总账：上浮
+  const finalBox = sec.querySelector<HTMLElement>('.rp-final')
+  if (finalBox) anims.push(animate(finalBox, {
+    opacity: [0, 1], translateY: [28, 0], duration: 720, delay: 180, ease: 'outCubic'
   }))
 
   // 金句：引号弹出 + 正文浮现
@@ -583,8 +670,8 @@ function runSectionAnim(sec: HTMLElement) {
   if (quote) {
     const mark = quote.querySelector<HTMLElement>('.rp-quote-mark')
     const main = quote.querySelector<HTMLElement>('.rp-quote-main')
-    if (mark) anims.push(animate(mark, { opacity: [0, 1], scale: [0.5, 1], duration: 800, ease: 'easeOutBack' }))
-    if (main) anims.push(animate(main, { opacity: [0, 1], translateY: [16, 0], duration: 800, delay: 120, ease: 'easeOutCubic' }))
+    if (mark) anims.push(animate(mark, { opacity: [0, 1], scale: [0.5, 1], duration: 800, ease: 'outBack' }))
+    if (main) anims.push(animate(main, { opacity: [0, 1], translateY: [16, 0], duration: 800, delay: 120, ease: 'outCubic' }))
   }
 
   // 互动数字
@@ -617,17 +704,19 @@ function playCover() {
   const accent = document.querySelector<HTMLElement>('.rp-hero .rp-accent')
   const hint = document.querySelector<HTMLElement>('.rp-scroll-hint')
   const heroNum = document.querySelector<HTMLElement>('.rp-hero-num')
-  const tl = createTimeline({ defaults: { ease: 'easeOutCubic' } })
+  const heroStats = document.querySelector<HTMLElement>('.rp-hero-stats')
+  const tl = createTimeline({ defaults: { ease: 'outCubic' } })
   if (kicker) tl.add(kicker, { opacity: [0, 1], letterSpacing: ['0.6em', '0.3em'], duration: 800 })
   if (title) {
     const chars = (title as TitleElement).__chars || []
     if (chars.length) tl.add(chars, {
       opacity: [0, 1], translateY: ['120%', '0%'], rotate: [6, 0],
-      duration: 950, delay: stagger(32), ease: 'easeOutCubic'
+      duration: 950, delay: stagger(32), ease: 'outCubic'
     }, 150)
   }
   if (text) tl.add(text, { opacity: [0, 1], translateY: [22, 0], duration: 850 }, 500)
   if (accent) tl.add(accent, { opacity: [0, 1], duration: 700 }, 850)
+  if (heroStats) tl.add(heroStats, { opacity: [0, 1], translateY: [18, 0], duration: 800 }, 900)
   if (heroNum) tl.add(heroNum, { opacity: [0, 1], scale: [1.08, 1], duration: 1200 }, 700)
   if (hint) tl.add(hint, { opacity: [0, 1], duration: 800 }, 1100)
   anims.push(tl)
@@ -1003,13 +1092,13 @@ onBeforeUnmount(() => {
 /* ============ 封面 ============ */
 .rp-hero {
   position: relative;
-  min-height: 90vh;
+  min-height: 96vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 110px 24px 90px;
+  padding: 108px 24px 96px;
   z-index: 1;
 }
 
@@ -1048,6 +1137,45 @@ onBeforeUnmount(() => {
   letter-spacing: 0.22em;
   color: var(--rp-muted);
   margin-top: 26px;
+}
+
+/* 封面核心数字条（v5.6.2 内容重做新增） */
+.rp-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(100px, 1fr));
+  width: 100%;
+  max-width: 660px;
+  margin-top: 34px;
+  border-top: 1px solid var(--rp-line);
+  border-bottom: 1px solid var(--rp-line);
+  background: rgba(255, 253, 248, 0.35);
+}
+
+.rp-hero-stat {
+  padding: 16px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.rp-hero-stat + .rp-hero-stat {
+  border-left: 1px solid var(--rp-line);
+}
+
+.rp-hero-stat-num {
+  font-family: 'Fraunces', serif;
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--rp-ink);
+}
+
+.rp-hero-stat-label {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  color: var(--rp-muted);
 }
 
 /* 巨型背景年份 */
@@ -1125,8 +1253,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 84px max(24px, 6vw);
-  max-width: 1200px;
+  padding: 76px max(24px, 6vw);
+  max-width: 1120px;
   margin: 0 auto;
   border-top: 1px solid var(--rp-line);
   z-index: 1;
@@ -1152,6 +1280,8 @@ onBeforeUnmount(() => {
   gap: 20px;
   flex-wrap: wrap;
   position: relative;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rp-line);
 }
 
 .rp-num {
@@ -1212,8 +1342,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 4px;
   width: 100%;
-  height: 260px;
-  margin-top: 48px;
+  height: 252px;
+  margin-top: 42px;
 }
 
 .rp-col {
@@ -1243,6 +1373,20 @@ onBeforeUnmount(() => {
 
 .rp-bar:hover {
   background: var(--rp-accent);
+}
+
+.rp-col.is-peak .rp-bar {
+  background: var(--rp-accent);
+}
+
+.rp-col.is-active .rp-bar {
+  background: var(--rp-gold);
+}
+
+.rp-col.is-peak .rp-col-label,
+.rp-col.is-active .rp-col-label {
+  color: var(--rp-ink);
+  font-weight: 700;
 }
 
 .rp-col-label {
@@ -1289,6 +1433,21 @@ onBeforeUnmount(() => {
 
 .rp-quote-foot {
   margin-top: 24px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.rp-quote-foot .rp-link {
+  margin-top: 0;
+}
+
+.rp-quote-date {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--rp-muted);
 }
 
 /* ============ 互动高光 ============ */
@@ -1604,15 +1763,130 @@ onBeforeUnmount(() => {
   margin-top: 14px;
 }
 
+/* ============ 访客常客榜 / 通用排行 ============ */
+.rp-rank-list {
+  width: 100%;
+  max-width: 760px;
+  margin-top: 26px;
+  border-top: 1px solid var(--rp-line);
+  text-align: left;
+}
+
+.rp-rank-row {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: baseline;
+  gap: 14px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--rp-line);
+}
+
+.rp-rank-no {
+  font-family: 'Fraunces', serif;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: rgba(23, 19, 13, 0.32);
+}
+
+.rp-rank-name {
+  font-size: 1rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-rank-val {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--rp-muted);
+  white-space: nowrap;
+}
+
+/* ============ 结语总账 ============ */
+.rp-final {
+  width: 100%;
+  max-width: 900px;
+  margin-top: 42px;
+  padding-top: 26px;
+  border-top: 2px solid var(--rp-ink);
+  text-align: left;
+}
+
+.rp-final-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 0;
+  border-left: 1px solid var(--rp-line);
+}
+
+.rp-final-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 10px 14px;
+  border-right: 1px solid var(--rp-line);
+  border-bottom: 1px solid var(--rp-line);
+  background: rgba(255, 253, 248, 0.45);
+}
+
+.rp-final-num {
+  font-family: 'Fraunces', serif;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--rp-ink);
+}
+
+.rp-final-label {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  color: var(--rp-muted);
+}
+
+.rp-final-word {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+
+.rp-final-word-label {
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.18em;
+  color: var(--rp-muted);
+}
+
+.rp-final-word-value {
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--rp-accent);
+}
+
+.rp-final-sign {
+  margin-top: 18px;
+  text-align: right;
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-size: 0.98rem;
+  color: var(--rp-muted);
+  letter-spacing: 0.04em;
+}
+
 /* ============ 年度词 ============ */
 .rp-word {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
-  gap: 14px 30px;
+  gap: 16px 32px;
   max-width: 880px;
-  margin-top: 48px;
+  margin-top: 42px;
 }
 
 .rp-wtag {
@@ -1620,6 +1894,10 @@ onBeforeUnmount(() => {
   color: var(--rp-ink);
   cursor: default;
   transition: color 0.2s;
+}
+
+.rp-wtag.is-top {
+  color: var(--rp-accent);
 }
 
 .rp-wtag:hover {
@@ -1693,6 +1971,7 @@ onBeforeUnmount(() => {
 .rp-hero .rp-kicker,
 .rp-hero .rp-text,
 .rp-hero .rp-accent,
+.rp-hero-stats,
 .rp-hero .rp-hero-num,
 .rp-hero .rp-scroll-hint,
 .rp-section .rp-ch-text,
@@ -1706,6 +1985,8 @@ onBeforeUnmount(() => {
 .rp-wtag,
 .rp-person,
 .rp-scard,
+.rp-rank-row,
+.rp-final,
 .rp-hnum {
   opacity: 0;
 }
@@ -1723,6 +2004,7 @@ onBeforeUnmount(() => {
 .rp-page.rp-static .rp-hero .rp-kicker,
 .rp-page.rp-static .rp-hero .rp-text,
 .rp-page.rp-static .rp-hero .rp-accent,
+.rp-page.rp-static .rp-hero-stats,
 .rp-page.rp-static .rp-hero .rp-hero-num,
 .rp-page.rp-static .rp-hero .rp-scroll-hint,
 .rp-page.rp-static .rp-ch-text,
@@ -1736,6 +2018,8 @@ onBeforeUnmount(() => {
 .rp-page.rp-static .rp-wtag,
 .rp-page.rp-static .rp-person,
 .rp-page.rp-static .rp-scard,
+.rp-page.rp-static .rp-rank-row,
+.rp-page.rp-static .rp-final,
 .rp-page.rp-static .rp-hnum {
   opacity: 1;
 }
@@ -1754,14 +2038,34 @@ onBeforeUnmount(() => {
     padding: 4px 9px;
   }
   .rp-hero {
-    padding: 110px 16px 80px;
+    padding: 104px 16px 86px;
+  }
+  .rp-hero-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 420px;
+  }
+  .rp-hero-stat:nth-child(3) {
+    border-left: none;
+  }
+  .rp-hero-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--rp-line);
   }
   .rp-section {
-    padding: 64px 20px;
+    padding: 60px 20px;
     min-height: auto;
   }
   .rp-milestones {
     grid-template-columns: 1fr;
+  }
+  .rp-hbar {
+    grid-template-columns: 96px 1fr 34px;
+    gap: 10px;
+  }
+  .rp-final-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rp-rank-row {
+    grid-template-columns: 32px 1fr auto;
   }
   .rp-big {
     font-size: 7rem;

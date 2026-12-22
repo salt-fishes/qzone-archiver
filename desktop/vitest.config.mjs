@@ -8,9 +8,19 @@
  */
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [vue()],
+  resolve: {
+    alias: {
+      // archive-viewer/src 内部使用 @/ 指向自身源码（年报 composable 单测需要）
+      '@': resolve(__dirname, 'archive-viewer/src'),
+    },
+  },
   test: {
     include: ['tests/**/*.test.mjs'],
     environment: 'node',

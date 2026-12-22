@@ -2,12 +2,16 @@
  * 年度档案（年报）数据聚合与文案生成
  *
  * 数据来源：全部来自现有 Pinia store 的轻量索引（messages/photos/friends + user.stats），
- * 内容类统计（金句、年度词）按需加载各年份全量数据（loadDetail）。
+ * 内容类统计（金句、年度词、内容构成、地点等）按需加载各年份全量数据（loadDetail）。
  *
- * 文案设计：每个章节根据数据特征（数值区间 / 时间特征 / 互动情况）输出不同分支的
- * 温馨文案，第二人称"你"，延续档案馆情怀基调。
+ * v5.6.2 内容重做：
+ *  - “全部年度”与“单年”两套口径统一：所有章节文案按 scope 自适应，不再把单年说成“这些年”；
+ *  - 新增记录的节律（活跃天数 / 连续记录 / 最长沉默 / 星期分布）、内容构成、去过的地方；
+ *  - 人物志拆分最常评论 / 最常点赞，访客补充独立访客数与常客榜；
+ *  - 写作统计改用全量正文（不再被索引 50 字截断），金句改为“最长的一条”并修复原文链接；
+ *  - 所有用户内容进入 v-html 前统一 escape，避免正文中的 HTML/实体污染文案。
  */
-import { computed, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { useMessagesStore } from '@/stores/messages'
 import { useUserStore } from '@/stores/user'
 import { usePhotosStore } from '@/stores/photos'
@@ -30,7 +34,7 @@ export interface ReportChapter {
   num: string
   /** 主标题 */
   title: string
-  /** 温馨正文（可含 <em> 强调，页面 v-html 渲染） */
+  /** 温馨正文（可含 <em> 强调，页面 v-html 渲染；用户内容必须先 escape） */
   text: string
   /** 强调数字（展示于标题旁） */
   accent?: string
@@ -49,7 +53,12 @@ export interface AnnualStats {
   lastYear: number | null
   firstMessage: MessageIndex | null
   lastMessage: MessageIndex | null
+  /** 当前筛选口径下的年份分布（单年时仅一年） */
   yearCounts: { year: number; count: number }[]
+  /** 全量年份分布（不随当前筛选年度变化，用于年份切换与全年对比） */
+  allYearCounts: { year: number; count: number }[]
+  allYears: number[]
+  allTotalMessages: number
   topYear: { year: number; count: number } | null
   monthCounts: number[]
   topMonth: number | null
@@ -58,14 +67,32 @@ export interface AnnualStats {
   nightRatio: number
   /** 清晨（06:00-09:59）占比 0-1 */
   dawnRatio: number
+  /** 星期分布：0=周一 … 6=周日 */
+  weekdayCounts: number[]
+  topWeekday: number | null
+  /** 有记录的天数 */
+  activeDays: number
+  /** 平均每个活跃日的说说数 */
+  averagePerActiveDay: number
+  /** 连续记录的最长天数 */
+  longestStreak: number
+  /** 两次记录之间最长的空档天数 */
+  longestGapDays: number
   /** 索引 title 中最长的一条 */
   longestTitle: MessageIndex | null
   topComment: MessageIndex | null
   topLike: MessageIndex | null
+  /** 说说配图总数（索引 imgCount 累加） */
+  messageImages: number
+  /** 带图说说的条数（索引 imgCount > 0） */
+  imagePosts: number
   totalPhotos: number
+  albumCount: number
   topAlbums: AlbumIndex[]
   earliestAlbum: AlbumIndex | null
   friendTotal: number
+  allFriendTotal: number
+  careFriends: number
   earliestFriend: FriendIndex | null
   /** 亲密度最高的好友（intimacyScore 最大，可能为 null） */
   topIntimacyFriend: FriendIndex | null
@@ -77,12 +104,16 @@ export interface AnnualStats {
   maxLikes: number
   /** 单条最高评 */
   maxComments: number
-  /** 累计字数（说说 title 长度累加，近似） */
+  /** 累计字数（说说 title 长度累加，近似；loadDetail 后用全量正文替换） */
   totalChars: number
   /** 访客总人次 */
   visitorsTotal: number
+  /** 独立访客数 */
+  uniqueVisitors: number
   /** 最常来访者 */
   topVisitor: { uin: string; name: string; count: number } | null
+  /** 常客榜（最多 5 位） */
+  topVisitors: { uin: string; name: string; count: number }[]
   /** 访客按年份分布 */
   visitorYearCounts: { year: number; count: number }[]
   /** 全模块档案计数（按所选年度过滤） */
@@ -93,16 +124,41 @@ export interface AnnualStats {
 
 /** 需要加载全量数据后才能算出的内容（按当前年度计算） */
 export interface AnnualDetail {
-  /** 已加载的说说全文（去 HTML）列表 */
+  /** 全量说说是否已加载完成 */
+  loaded: boolean
+  /** 当前口径下的说说总数（含无文字/纯图片说说） */
+  totalMessages: number
+  /** 已加载的说说全文（去 HTML / 表情）列表 */
   contents: string[]
   /** 全文中最长的一条 */
   longestContent: { text: string; time: string; tid: string; year: number } | null
+  /** 最长一条的字数（不含空白） */
+  longestLength: number
+  /** 全量正文累计字数（不含空白） */
+  totalChars: number
+  /** 平均每条字数 */
+  averageChars: number
+  /** 带图片 / 带视频 / 转发 / 纯文字 的说说数 */
+  imageMessageCount: number
+  videoMessageCount: number
+  repostCount: number
+  pureTextCount: number
   /** 高频词 Top（双字词） */
   words: { word: string; count: number }[]
   /** 说说中互动最多的人（评论/点赞者出现频次） */
   topInteractor: { uin: string; name: string; count: number } | null
-  /** 特别的日子：按主题识别的说说（生日 / 跨年 / 节日 / 大事等） */
+  /** 最常评论的人 */
+  topCommenter: { uin: string; name: string; count: number } | null
+  /** 最常点赞的人 */
+  topLiker: { uin: string; name: string; count: number } | null
+  /** 特别的日子：按主题识别的说说（生日 / 跨年 / 节日 / 大事 / 旅行等） */
   specialDays: SpecialDay[]
+  /** 带地点的说说数 */
+  locationCount: number
+  /** 去过的不同地点数 */
+  uniqueLocations: number
+  /** 常去地点 Top */
+  topLocations: { label: string; value: number; pct: number }[]
 }
 
 /** 特别的日子条目 */
@@ -121,19 +177,33 @@ export interface SpecialDay {
 /** 特别的日子主题识别规则 */
 const SPECIAL_TOPICS: { key: string; label: string; mark: string; keywords: string[] }[] = [
   { key: 'birthday', label: '生日', mark: '♡', keywords: ['生日'] },
-  { key: 'newyear', label: '跨年', mark: '✷', keywords: ['新年', '跨年', '元旦'] },
-  { key: 'festival', label: '节日', mark: '◉', keywords: ['情人节', '圣诞节', '圣诞', '中秋', '国庆', '端午', '七夕'] },
-  { key: 'milestone', label: '大事', mark: '✎', keywords: ['毕业', '高考', '入职', '上班', '搬家', '结婚'] }
+  { key: 'newyear', label: '跨年', mark: '✷', keywords: ['新年', '跨年', '元旦', '除夕', '春节'] },
+  { key: 'festival', label: '节日', mark: '◉', keywords: ['情人节', '圣诞节', '圣诞', '中秋', '国庆', '端午', '七夕', '元宵', '儿童节'] },
+  { key: 'milestone', label: '大事', mark: '✎', keywords: ['毕业', '高考', '中考', '入职', '上班', '搬家', '结婚', '开学', '考研', '上岸', '离职', '退伍', '第一次'] },
+  { key: 'travel', label: '旅行', mark: '✈', keywords: ['旅行', '旅游', '出发', '机场', '火车站', '海边', '爬山', '自驾', '露营'] }
 ]
 
-/** 全量说说原文（按年组织，供按年度重新聚合） */
+/** 简化人物引用 */
+interface PersonRef {
+  uin: string
+  name: string
+}
+
+/** 全量说说（按年组织，供按年度重新聚合） */
 interface RawMessage {
   year: number
   tid: string
   text: string
   time: string
   /** 该说说下的互动者（评论/点赞） */
-  interactors: { uin: string; name: string }[]
+  interactors: PersonRef[]
+  commenters: PersonRef[]
+  likers: PersonRef[]
+  imageCount: number
+  videoCount: number
+  isRepost: boolean
+  location: string
+  charCount: number
 }
 
 /* ==================== 工具 ==================== */
@@ -142,10 +212,13 @@ const STOP_WORDS = new Set([
   '我们','你们','他们','她们','它们','这个','那个','一个','什么','可以','没有','自己',
   '今天','现在','已经','时候','这样','那样','就是','不是','然后','所以','因为','如果',
   '还是','只是','知道','觉得','真的','其实','有点','一下','起来','一起','一直','这么',
-  '那么','不会','不要','谢谢','哈哈','可以','怎么','多少','时间','生活','世界','大家',
-  '朋友','希望','喜欢','开始','感觉','还有','还是','那里','这里','突然','总是','一次',
-  '以后','过去','晚上','早上','下午','中午','昨天','明天','大家','快乐','真的','非常'
+  '那么','不会','不要','谢谢','哈哈','怎么','多少','时间','生活','世界','大家',
+  '朋友','希望','喜欢','开始','感觉','还有','那里','这里','突然','总是','一次',
+  '以后','过去','晚上','早上','下午','中午','昨天','明天','快乐','非常','不能','出来',
+  '东西','可能','应该','所有','需要','看到','发现','一样','虽然','但是','而且','或者'
 ])
+
+const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 function parseTime(t?: string): Date | null {
   if (!t) return null
@@ -164,6 +237,71 @@ function cnNum(n: number): string {
     return `${map[tens]}十${ones > 0 ? map[ones] : ''}`
   }
   return String(n)
+}
+
+/** v-html 文案中插入用户/动态文本前的 HTML 转义 */
+function escHtml(input: unknown): string {
+  return String(input ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/** 解码常见 HTML 实体（用于把归档正文转成纯文本统计/展示） */
+function decodeEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, n) => {
+      const code = Number(n)
+      return Number.isFinite(code) ? String.fromCodePoint(code) : ''
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, n) => {
+      const code = parseInt(n, 16)
+      return Number.isFinite(code) ? String.fromCodePoint(code) : ''
+    })
+}
+
+/** 正文清洗：去 HTML 标签 / QQ 表情 / @ 提及编码，解码实体并折叠空白 */
+function cleanPlain(raw: unknown): string {
+  const text = decodeEntities(String(raw ?? ''))
+  return text
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/@?\{uin:[^,}]+,?\s*nick:([^,}]*)(?:,[^}]*)?\}/gi, (_m, nick: string) => (nick ? `@${nick}` : ''))
+    .replace(/\[em\]e\d+\[\/em\]/gi, '')
+    .replace(/\[em\]\[\/em\]/gi, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 统计字数：不含空白 */
+function countChars(text: string): number {
+  return cleanPlain(text).replace(/\s+/g, '').length
+}
+
+function fmtDate(d: Date | null, fallback = ''): string {
+  if (!d) return fallback
+  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
+}
+
+function fmtShortDate(time?: string): string {
+  const d = parseTime(time)
+  if (!d) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** 当前口径的称呼：全部年度 → 这些年，单年 → YYYY 年 */
+function scopeLabel(s: AnnualStats): string {
+  return s.year === 'all' ? '这些年' : `${s.year} 年`
 }
 
 /**
@@ -217,266 +355,687 @@ function buildWordFreq(texts: string[]): { word: string; count: number }[] {
   return scored.slice(0, 12).map(({ word, count }) => ({ word, count }))
 }
 
-/** 去除说说内容中的 QQ 表情标记 [em]e401438[/em] */
-function stripEm(text: string): string {
-  return (text || '').replace(/\[em\]e\d+\[\/em\]/g, '').replace(/\[em\]\[\/em\]/g, '').replace(/\s+/g, ' ').trim()
-}
-
 /* ==================== 文案生成 ==================== */
 
-/** §01 封面 */
+/** § 01 封面 */
 function describeCover(s: AnnualStats): ReportChapter {
-  const span = s.spanYears
-  let text: string
+  const total = s.totalMessages
+  const avg = s.averagePerActiveDay
   let title: string
-  if (span >= 10) {
-    title = '十年的青春'
-    text = `从 ${s.firstYear} 到 ${s.lastYear}，${cnNum(span)}年。你把青春、心事与日常，一份份妥帖地收进了这里。<em>时间没有走远，它只是换了一种方式陪着你。</em>`
-  } else if (span >= 5) {
-    title = '多年的陪伴'
-    text = `从 ${s.firstYear} 到 ${s.lastYear}，${cnNum(span)}年光阴。这座城市、这些人、这些日子里，有你认真生活过的痕迹。<em>谢谢你还愿意保存它们。</em>`
-  } else if (span >= 2) {
-    title = '岁月的开始'
-    text = `从 ${s.firstYear} 到 ${s.lastYear}，${cnNum(span)}年。故事不算很长，但每一页都写满了「你」。<em>愿你往后的档案，越积越厚。</em>`
-  } else if (span === 1) {
-    title = '这一年的你'
-    text = `从 ${s.firstYear} 到 ${s.lastYear}，一年光景。刚刚开始记录的你还带着些许生涩，但<em>认真的开始，本身就是一件很温柔的事。</em>`
+  let text: string
+  if (s.year === 'all') {
+    const span = s.spanYears
+    if (span >= 10) {
+      title = '十年的青春'
+      text = `从 ${s.firstYear} 到 ${s.lastYear}，${cnNum(span)}年。你在 <em>${s.activeDays.toLocaleString()}</em> 个日子里写下了 <em>${total.toLocaleString()}</em> 条说说，把青春、心事与日常，一份份妥帖地收进了这里。<em>时间没有走远，它只是换了一种方式陪着你。</em>`
+    } else if (span >= 5) {
+      title = '多年的陪伴'
+      text = `从 ${s.firstYear} 到 ${s.lastYear}，${cnNum(span)}年光阴。你在 <em>${s.activeDays.toLocaleString()}</em> 个日子里留下 <em>${total.toLocaleString()}</em> 条记录，这座城市、这些人、这些日子里，有你认真生活过的痕迹。<em>谢谢你还愿意保存它们。</em>`
+    } else if (span >= 2) {
+      title = '岁月的开始'
+      text = `从 ${s.firstYear} 到 ${s.lastYear}，${cnNum(span)}年。你在 <em>${s.activeDays.toLocaleString()}</em> 个日子里写下 <em>${total.toLocaleString()}</em> 条说说，故事不算很长，但每一页都写满了「你」。<em>愿你往后的档案，越积越厚。</em>`
+    } else if (span === 1) {
+      title = '这一年的你'
+      text = `${s.firstYear} 年，你在 <em>${s.activeDays.toLocaleString()}</em> 个日子里写下 <em>${total.toLocaleString()}</em> 条说说。刚刚开始记录的你还带着些许生涩，但<em>认真的开始，本身就是一件很温柔的事。</em>`
+    } else {
+      title = '档案的序章'
+      text = '这座档案馆里，静静躺着属于你的每一份记录。<em>愿你在这里，重新遇见从前的自己。</em>'
+    }
   } else {
-    title = '档案的序章'
-    text = '这座档案馆里，静静躺着属于你的每一份记录。<em>愿你在这里，重新遇见从前的自己。</em>'
+    if (total === 0) {
+      title = '安静的这一年'
+      text = `${s.year} 年，档案里还没有说说。<em>空白也是生活的一部分，下一段故事随时可以开始。</em>`
+    } else if (s.nightRatio >= 0.45) {
+      title = '深夜的记录者'
+      text = `${s.year} 年，你在 <em>${s.activeDays}</em> 个日子里写下 <em>${total}</em> 条说说，其中 ${Math.round(s.nightRatio * 100)}% 诞生在深夜。<em>白天属于世界，夜里的话留给了自己。</em>`
+    } else if (total >= 300) {
+      title = '说不完的一年'
+      text = `${s.year} 年，你在 <em>${s.activeDays}</em> 个日子里写下了 <em>${total.toLocaleString()}</em> 条说说，平均每个记录日 ${avg.toFixed(1)} 条。<em>这一年，你一定有太多想留下的话。</em>`
+    } else if (total >= 100) {
+      title = '认真记录的一年'
+      text = `${s.year} 年，你在 <em>${s.activeDays}</em> 个日子里写下了 <em>${total}</em> 条说说。<em>把日子一条条记下来，本身就是很认真的事。</em>`
+    } else {
+      title = '这一年的你'
+      text = `${s.year} 年，你在 <em>${s.activeDays}</em> 个日子里留下了 <em>${total}</em> 条说说。<em>数量不多，却都是那一刻真实的你。</em>`
+    }
   }
-  if (s.totalMessages < 5) {
+  if (s.year === 'all' && total > 0 && total < 5) {
     text += '<br>记录不多也没关系——<em>愿意收藏日子的人，一定很珍视生活。</em>'
   }
-  return { id: 'cover', num: '§ 01', title, text, accent: `${s.nickname || '无名'} · ${s.firstYear || '——'}—${s.lastYear || '——'}` }
-}
-
-/** §02 总览 */
-function describeOverview(s: AnnualStats): ReportChapter {
-  const total = s.totalMessages
-  let text: string
-  if (total >= 1000) {
-    text = `这座档案馆里，存放着 <em>${total.toLocaleString()}</em> 条说说。上千次表达，拼成了你与这个世界对话的样子。`
-  } else if (total >= 100) {
-    text = `这里有 <em>${total}</em> 条说说。百来个瞬间，足够说明你是一个爱记录、爱生活的人。`
-  } else if (total > 0) {
-    text = `这里静静躺着 <em>${total}</em> 条说说。数量不多，但每一条都曾是那一刻真实的你。`
-  } else {
-    text = '说说档案还空着——也许你更习惯把日子过在别处。没有记录也没关系，<em>生活本身就在替你记录。</em>'
-  }
+  const accent = s.year === 'all'
+    ? `${s.nickname || '无名'} · ${s.firstYear || '——'}—${s.lastYear || '——'}`
+    : `${s.nickname || '无名'} · ${s.year}`
   return {
-    id: 'overview',
-    num: '§ 02',
-    title: '这一年的文字',
+    id: 'cover',
+    num: '§ 01',
+    title,
     text,
-    accent: `${total.toLocaleString()} 条`,
+    accent,
     data: {
-      totals: { ...s },
-      cells: [
-        { label: '说说总数', value: total },
-        { label: '跨越年数', value: s.spanYears },
-        { label: '照片总数', value: s.totalPhotos }
+      stats: [
+        { label: '说说', value: total },
+        { label: '活跃日', value: s.activeDays },
+        { label: '配图', value: s.messageImages },
+        { label: '互动', value: s.totalLikes + s.totalComments }
       ]
     }
   }
 }
 
-/** §03 起点与终点（第一条 / 最近一条说说） */
+/** § 02 总览 */
+function describeOverview(s: AnnualStats): ReportChapter {
+  const total = s.totalMessages
+  const avg = s.averagePerActiveDay
+  let text: string
+  if (s.year === 'all') {
+    if (total >= 1000) {
+      text = `这座档案馆里，存放着 <em>${total.toLocaleString()}</em> 条说说。你在 <em>${s.activeDays.toLocaleString()}</em> 个日子里留下过记录，平均每个记录日 ${avg.toFixed(1)} 条。上千次表达，拼成了你与这个世界对话的样子。`
+    } else if (total >= 100) {
+      text = `这里有 <em>${total}</em> 条说说，分布在 <em>${s.activeDays}</em> 个记录日里，平均每个记录日 ${avg.toFixed(1)} 条。百来个瞬间，足够说明你是一个爱记录、爱生活的人。`
+    } else if (total > 0) {
+      text = `这里静静躺着 <em>${total}</em> 条说说，来自 <em>${s.activeDays}</em> 个日子。数量不多，但每一条都曾是那一刻真实的你。`
+    } else {
+      text = '说说档案还空着——也许你更习惯把日子过在别处。没有记录也没关系，<em>生活本身就在替你记录。</em>'
+    }
+  } else {
+    if (total >= 300) {
+      text = `${s.year} 年，你在 <em>${s.activeDays}</em> 个日子里写下了 <em>${total}</em> 条说说，平均每个记录日 ${avg.toFixed(1)} 条。几乎每一次打开空间，都留下了一点什么。`
+    } else if (total > 0) {
+      text = `${s.year} 年，你在 <em>${s.activeDays}</em> 个日子里写下了 <em>${total}</em> 条说说，平均每个记录日 ${avg.toFixed(1)} 条。`
+    } else {
+      text = `${s.year} 年的说说档案还空着——<em>没有记录也没关系，生活本身就在替你记录。</em>`
+    }
+  }
+  return {
+    id: 'overview',
+    num: '§ 02',
+    title: s.year === 'all' ? '这些年的文字' : '这一年的文字',
+    text,
+    accent: `${total.toLocaleString()} 条`,
+    data: {
+      cells: [
+        { label: '说说总数', value: total },
+        { label: '活跃天数', value: s.activeDays },
+        { label: '说说配图', value: s.messageImages },
+        { label: '互动总量', value: s.totalLikes + s.totalComments }
+      ]
+    }
+  }
+}
+
+/** § 03 全档案（各模块计数总览） */
+function describeModules(s: AnnualStats): ReportChapter {
+  const modules = s.moduleCounts
+  const total = modules.reduce((a, m) => a + m.value, 0)
+  const sorted = [...modules].sort((a, b) => b.value - a.value)
+  const top = sorted.find(m => m.value > 0) || null
+  const second = sorted.filter(m => m.value > 0)[1] || null
+  const scope = s.year === 'all' ? '这座档案馆' : `${s.year} 年，你的档案馆`
+  let text: string
+  if (!top || total === 0) {
+    text = `${scope}里，所有格子都静悄悄的。<em>从第一条记录开始，故事就有了着落。</em>`
+  } else {
+    text = `${scope}共收纳了 <em>${total.toLocaleString()}</em> 件档案。其中「<em>${escHtml(top.label)}</em>」最多，有 ${top.value.toLocaleString()} 件`
+    text += second ? `；其次是「${escHtml(second.label)}」，有 ${second.value.toLocaleString()} 件。<em>文字、影像与人都被好好收在这里。</em>` : '。<em>从第一条记录开始，故事就有了着落。</em>'
+  }
+  return {
+    id: 'modules',
+    num: '§ 03',
+    title: '全档案',
+    text,
+    accent: `${total.toLocaleString()} 件`,
+    data: {
+      modules,
+      cells: sorted.filter(m => m.value > 0).map(m => ({ label: m.label, value: m.value }))
+    }
+  }
+}
+
+/** § 04 起点与终点（第一条 / 最近一条说说） */
 function describeFirst(s: AnnualStats): ReportChapter {
   const f = s.firstMessage
   const l = s.lastMessage
+  const scope = s.year === 'all' ? '' : `${s.year} 年`
   if (!f && !l) {
-    return { id: 'first', num: '§ 03', title: '起点与终点', text: '还没有找到说说——<em>起点未至，故事待写。</em>' }
+    return {
+      id: 'first',
+      num: '§ 04',
+      title: '起点与终点',
+      text: `${scope ? `${scope}的` : ''}说说档案还是空白——<em>起点未至，故事待写。</em>`
+    }
   }
+  const fDate = f ? fmtDate(parseTime(f.time), f.time) : ''
+  const lDate = l ? fmtDate(parseTime(l.time), l.time) : ''
   let text = ''
   let accent = ''
-  if (f) {
-    const d = parseTime(f.time)
-    const dateStr = d ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日` : f.time
-    const title = stripEm(f.title) || '（一条没有文字的说说）'
-    text += `${dateStr}，你写下了第一条说说：「<em>${title}</em>」。<br>`
-    accent = dateStr
+  if (s.year === 'all') {
+    if (f) {
+      text += `${fDate}，你写下了第一条说说。`
+      accent = fDate
+    }
+    if (l && l !== f) {
+      text += `<br>而最近的一条，停在 ${lDate}。`
+      accent = accent ? `${accent} → ${lDate}` : lDate
+    }
+    text += '<br><em>一头是开始，一头是现在——中间的每一天，都是你。</em>'
+  } else if (f && l && f !== l) {
+    text = `${fDate}，你写下了 ${s.year} 年的第一条说说；<br>而这一年最后一条，停在 ${lDate}。<br><em>从第一条到最后一条，这一年就有了头尾。</em>`
+    accent = `${fmtShortDate(f.time)} → ${fmtShortDate(l.time)}`
+  } else if (f) {
+    text = `${fDate}，你写下了 ${s.year} 年唯一的一条说说。<br><em>只有一条，也把这一年定了格。</em>`
+    accent = fmtDate(parseTime(f.time), f.time)
   }
-  if (l && l !== f) {
-    const d = parseTime(l.time)
-    const dateStr = d ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日` : l.time
-    const title = stripEm(l.title) || '（一条没有文字的说说）'
-    text += `而最近的一条，停在 ${dateStr}：「<em>${title}</em>」。<br>`
-    accent = accent ? `${accent} → ${dateStr}` : dateStr
-  }
-  text += '<em>一头是开始，一头是现在——中间的每一天，都是你。</em>'
-  return { id: 'first', num: '§ 03', title: '起点与终点', text, accent, data: { first: f, last: l } }
+  return { id: 'first', num: '§ 04', title: '起点与终点', text, accent, data: { first: f, last: l } }
 }
 
-/** §04 年度活跃 */
+/** § 05 年份分布 */
 function describeYears(s: AnnualStats): ReportChapter {
+  const counts = s.allYearCounts
+  if (!counts.length) {
+    return { id: 'years', num: '§ 05', title: '年份分布', text: '还没有足够的数据描绘你的年度轨迹。<em>别急，故事正在进行。</em>', data: { yearCounts: [], activeYear: null } }
+  }
   const top = s.topYear
-  if (!top) {
-    return { id: 'years', num: '§ 04', title: '年度活跃', text: '还没有足够的数据描绘你的活跃轨迹。<em>别急，故事正在进行。</em>' }
-  }
-  const span = s.spanYears
   let text: string
-  if (span >= 5 && top.count >= 500) {
-    text = `${top.year} 年，是你最话痨的一年——写了 <em>${top.count.toLocaleString()}</em> 条说说。那一年，你一定有太多想说的话。`
-  } else if (top.count >= 200) {
-    text = `${top.year} 年是你表达欲最盛的一年，共 <em>${top.count.toLocaleString()}</em> 条。那年发生的许多事，如今都成了档案里沉甸甸的一页。`
-  } else if (top.count >= 20) {
-    text = `${top.year} 年，你写了 <em>${top.count}</em> 条说说。不算多，但足以看出，那一年你在认真地记录。`
+  if (s.year === 'all') {
+    if (top && s.spanYears >= 5 && top.count >= 500) {
+      text = `${top.year} 年，是你最话痨的一年——写了 <em>${top.count.toLocaleString()}</em> 条说说。那一年，你一定有太多想说的话。`
+    } else if (top && top.count >= 200) {
+      text = `${top.year} 年是你表达欲最盛的一年，共 <em>${top.count.toLocaleString()}</em> 条。那年发生的许多事，如今都成了档案里沉甸甸的一页。`
+    } else if (top && top.count >= 20) {
+      text = `${top.year} 年，你写了 <em>${top.count}</em> 条说说。不算多，但足以看出，那一年你在认真地记录。`
+    } else if (top) {
+      text = `这些年来你偶有提笔，${top.year} 年的 ${top.count} 条记录，安静却真实。<em>记录不在多，贵在真挚。</em>`
+    } else {
+      text = '还没有可以对比的年份数据——<em>故事正在发生。</em>'
+    }
+    if (counts.length > 1 && top) {
+      text += `<br>在留下记录的 <em>${counts.length}</em> 个年份里，平均每年 ${Math.round(s.allTotalMessages / counts.length)} 条。`
+    }
   } else {
-    text = `这些年来你偶有提笔，${top.year} 年的 ${top.count} 条记录，安静却真实。<em>记录不在多，贵在真挚。</em>`
+    const total = s.totalMessages
+    const allTotal = s.allTotalMessages
+    const share = allTotal ? Math.round((total / allTotal) * 1000) / 10 : 0
+    if (total > 0) {
+      text = `${s.year} 年，你写下了 <em>${total}</em> 条说说，占全部记录的 <em>${share}%</em>。`
+      if (top && counts.length > 1) {
+        const rank = [...counts].sort((a, b) => b.count - a.count).findIndex(x => x.year === s.year) + 1
+        text += `在记录过的 ${counts.length} 个年份里排第 ${rank} 位`
+        text += top.year === s.year
+          ? '，也是你最活跃的一年。'
+          : `；最活跃的是 ${top.year} 年（${top.count.toLocaleString()} 条）。`
+      } else if (top) {
+        text += '这也是你目前唯一留下记录的年份。'
+      }
+      text += '<em>每一年都有自己的分量，不必和谁比较。</em>'
+    } else {
+      text = `${s.year} 年还没有留下说说。${top ? `你最活跃的一年是 ${top.year} 年，写了 ${top.count.toLocaleString()} 条。` : ''}<em>故事不在这里，也在别处。</em>`
+    }
   }
-  return { id: 'years', num: '§ 04', title: '年度活跃', text, accent: `${top.year} · ${top.count} 条`, data: { yearCounts: s.yearCounts } }
+  return {
+    id: 'years',
+    num: '§ 05',
+    title: '年份分布',
+    text,
+    accent: s.year === 'all' ? (top ? `${top.year} · ${top.count} 条` : '') : `${s.year} · ${s.totalMessages} 条`,
+    data: { yearCounts: counts, activeYear: s.year === 'all' ? null : s.year }
+  }
 }
 
-/** §05 月度偏好 */
+/** § 06 记录的节律（活跃天数 / 连续记录 / 最长沉默 / 星期分布） */
+function describeHabits(s: AnnualStats): ReportChapter {
+  const total = s.totalMessages
+  const cells = [
+    { label: '活跃天数', value: s.activeDays },
+    { label: '最长连续', value: s.longestStreak },
+    { label: '最长沉默', value: s.longestGapDays }
+  ]
+  if (total === 0) {
+    return {
+      id: 'habits',
+      num: '§ 06',
+      title: '记录的节律',
+      text: `还没有记录可以描绘你的节律——<em>等第一条说说落下，时间就有了刻度。</em>`,
+      accent: '0 个记录日',
+      data: { cells, weekdayCounts: s.weekdayCounts }
+    }
+  }
+  const avg = s.averagePerActiveDay
+  let text = `${scopeLabel(s)}，你在 <em>${s.activeDays.toLocaleString()}</em> 个日子里写下 ${total.toLocaleString()} 条说说，平均每个记录日 ${avg.toFixed(1)} 条。`
+  if (s.longestStreak >= 3) {
+    text += `你曾连续 <em>${s.longestStreak}</em> 天留下记录，`
+  } else if (s.longestStreak >= 2) {
+    text += `你有过连续 ${s.longestStreak} 天记录的日子，`
+  } else {
+    text += '你的记录大多是零星落下的，'
+  }
+  if (s.longestGapDays >= 30) {
+    text += `也经历过最长 <em>${s.longestGapDays}</em> 天的沉默。`
+  } else if (s.longestGapDays > 0) {
+    text += `两次记录之间最长隔了 ${s.longestGapDays} 天。`
+  } else {
+    text += '每一次都落在同一天或相邻的日子里。'
+  }
+  const topWeekday = s.topWeekday != null ? WEEKDAY_LABELS[s.topWeekday] : ''
+  if (topWeekday) {
+    const wc = s.weekdayCounts[s.topWeekday!] || 0
+    const ratio = total ? Math.round((wc / total) * 100) : 0
+    text += `<br>${escHtml(topWeekday)}是你最常提笔的日子，共 <em>${wc}</em> 条（${ratio}%）。<em>不管密集还是稀疏，都是你生活的节奏。</em>`
+  }
+  return {
+    id: 'habits',
+    num: '§ 06',
+    title: '记录的节律',
+    text,
+    accent: `${s.activeDays.toLocaleString()} 个记录日`,
+    data: { cells, weekdayCounts: s.weekdayCounts }
+  }
+}
+
+/** § 07 月度偏好 */
 function describeMonths(s: AnnualStats): ReportChapter {
   const topMonth = s.topMonth
   if (topMonth == null) {
-    return { id: 'months', num: '§ 05', title: '月度偏好', text: '数据尚在整理中，先让我们翻一翻旧历。' }
+    return { id: 'months', num: '§ 07', title: '月度偏好', text: '数据尚在整理中，先让我们翻一翻旧历。', data: { monthCounts: s.monthCounts } }
   }
-  let text: string
   const count = s.monthCounts[topMonth - 1] || 0
+  const total = s.monthCounts.reduce((a, b) => a + b, 0)
+  const ratio = total ? Math.round((count / total) * 100) : 0
+  let text: string
+  const monthWord = `${cnNum(topMonth)}月`
   if (count >= 100) {
-    text = `${cnNum(topMonth)}月，是你最想分享的季节——那个月你写下了 <em>${count}</em> 条说说。大概是春风、夏雨或秋意，总在撩拨你的表达欲。`
+    text = `${scopeLabel(s)}，${monthWord}是你最常提笔的月份——写下了 <em>${count}</em> 条说说，占全部的 ${ratio}%。大概是春风、夏雨或秋意，总在撩拨你的表达欲。`
   } else if (count >= 10) {
-    text = `${cnNum(topMonth)}月是你最活跃的月份，共 <em>${count}</em> 条。有些月份天生适合说话，而${cnNum(topMonth)}月，是你的主场。`
+    text = `${scopeLabel(s)}，${monthWord}是你最活跃的月份，共 <em>${count}</em> 条（${ratio}%）。有些月份天生适合说话，而${monthWord}是你的主场。`
+  } else if (count > 0) {
+    text = `${scopeLabel(s)}，你的分享随心而至，${monthWord}偶尔冒头（${count} 条）。<em>不挑日子记录的，都是好日子。</em>`
   } else {
-    text = `你的分享随心而至，${cnNum(topMonth)}月偶尔冒头。<em>不挑日子记录的，都是好日子。</em>`
+    text = '还没有足够的数据描绘你的月度偏好——<em>等故事再多一些，我们再来翻旧历。</em>'
   }
-  return { id: 'months', num: '§ 05', title: '月度偏好', text, accent: `${cnNum(topMonth)}月`, data: { monthCounts: s.monthCounts } }
+  return {
+    id: 'months',
+    num: '§ 07',
+    title: '月度偏好',
+    text,
+    accent: count > 0 ? `${monthWord} · ${count} 条` : '暂无记录',
+    data: { monthCounts: s.monthCounts }
+  }
 }
 
-/** §06 时辰（深夜/清晨） */
+/** § 08 时辰（深夜/清晨） */
 function describeNight(s: AnnualStats): ReportChapter {
   const hourCounts = s.hourCounts
   const total = hourCounts.reduce((a, b) => a + b, 0)
   if (total === 0) {
-    return { id: 'night', num: '§ 06', title: '时辰的偏爱', text: '还未积累足够的时间样本——<em>等你的故事再多一些，我们再来谈深夜与清晨。</em>' }
+    return {
+      id: 'night',
+      num: '§ 08',
+      title: '时辰的偏爱',
+      text: '还未积累足够的时间样本——<em>等你的故事再多一些，我们再来谈深夜与清晨。</em>',
+      data: { hourCounts, nightRatio: 0, dawnRatio: 0, peakHour: null }
+    }
   }
-  const night = s.nightRatio
-  const dawn = s.dawnRatio
-  const nightPct = Math.round(night * 100)
-  const dawnPct = Math.round(dawn * 100)
-  // 峰值时段
+  const nightPct = Math.round(s.nightRatio * 100)
+  const dawnPct = Math.round(s.dawnRatio * 100)
   const peakHour = hourCounts.indexOf(Math.max(...hourCounts))
   const peakCount = hourCounts[peakHour] || 0
-  const peakRatio = total ? peakCount / total : 0
+  const peakRatio = peakCount / total
+  const peakPct = Math.round(peakRatio * 100)
   const peakLabel = peakHour < 6 ? `凌晨 ${peakHour} 点` : peakHour < 12 ? `上午 ${peakHour} 点` : peakHour < 18 ? `下午 ${peakHour} 点` : `晚上 ${peakHour} 点`
+  const scope = scopeLabel(s)
   let text: string
-  if (night >= 0.5) {
-    text = `<em>夜越深，你越清醒。</em>${nightPct}% 的说说诞生在深夜。白天属于世界，深夜才留给自己——那是你和自己说悄悄话的时间。`
-  } else if (night >= 0.3) {
-    text = `你的文字常在夜里悄悄生长，${nightPct}% 的说说写在深夜。<em>夜深人静时的心事，往往最真。</em>`
-  } else if (dawn >= 0.3) {
-    text = `你是被晨光叫醒的记录者——${dawnPct}% 的说说诞生在清晨。<em>第一缕光里，藏着你对新一天的期待。</em>`
+  if (s.nightRatio >= 0.5) {
+    text = `<em>夜越深，你越清醒。</em>${scope}有 <em>${nightPct}%</em> 的说说诞生在深夜（22 点至次日 6 点）。白天属于世界，深夜才留给自己——那是你和自己说悄悄话的时间。最常落笔的时刻是${peakLabel}（${peakCount} 条）。`
+  } else if (s.nightRatio >= 0.3) {
+    text = `${scope}有 <em>${nightPct}%</em> 的说说写在深夜，你的文字常在夜里悄悄生长。<em>夜深人静时的心事，往往最真。</em>最常落笔的时刻是${peakLabel}（${peakCount} 条）。`
+  } else if (s.dawnRatio >= 0.3) {
+    text = `你是被晨光叫醒的记录者——${scope}有 <em>${dawnPct}%</em> 的说说诞生在清晨（6 点到 10 点）。<em>第一缕光里，藏着你对新一天的期待。</em>最常落笔的时刻是${peakLabel}（${peakCount} 条）。`
   } else if (peakRatio >= 0.13 && peakCount >= 10) {
-    text = `你的记录有一个悄悄偏爱的时间——${peakLabel}（${peakCount} 条）。<em>那些准点冒出的心情，大概是习惯，也是仪式。</em>`
+    text = `你的记录有一个悄悄偏爱的时间——${peakLabel}（<em>${peakCount}</em> 条，占 ${peakPct}%）。<em>那些准点冒出的心情，大概是习惯，也是仪式。</em>`
   } else {
-    text = `你的表达不挑时辰，白天黑夜都认真记录。<em>无论何时动笔，都是对生活的回应。</em>`
+    text = `你的表达不挑时辰，白天黑夜都认真记录。最常落笔的时刻是${peakLabel}（${peakCount} 条）。<em>无论何时动笔，都是对生活的回应。</em>`
   }
   return {
     id: 'night',
-    num: '§ 06',
+    num: '§ 08',
     title: '时辰的偏爱',
     text,
     accent: `最爱 ${peakLabel}`,
-    data: { hourCounts, nightRatio: night, dawnRatio: dawn, peakHour }
+    data: { hourCounts, nightRatio: s.nightRatio, dawnRatio: s.dawnRatio, peakHour }
   }
 }
 
-/** §07 金句（最长的一条） */
-function describeQuote(s: AnnualStats, d: AnnualDetail): ReportChapter {
-  const longest = d.longestContent || (s.longestTitle ? { text: s.longestTitle.title, time: s.longestTitle.time } : null)
-  if (!longest || !longest.text) {
-    return { id: 'quote', num: '§ 07', title: '年度金句', text: '你似乎不善长文，更爱用只言片语表达。<em>短句有短句的浪漫。</em>' }
-  }
-  const len = longest.text.length
-  const d2 = parseTime(longest.time)
-  const dateStr = d2 ? `${d2.getFullYear()} 年 ${d2.getMonth() + 1} 月 ${d2.getDate()} 日` : ''
-  let intro: string
-  if (len >= 500) {
-    intro = `那一天（${dateStr}），你写下整整 ${len} 个字的长文。${dateStr ? '那天的你，一定有太多想说的话。' : '大概是那天，你有太多话想对某个人、或对自己说。'}`
-  } else if (len >= 100) {
-    intro = `你最长的一段话，写在 ${dateStr}，共 ${len} 个字。`
+/** § 09 互动总量 */
+function describeInteractions(s: AnnualStats): ReportChapter {
+  const likes = s.totalLikes
+  const comments = s.totalComments
+  const hasLikes = likes > 0
+  const scope = s.year === 'all' ? '这些说说' : `${s.year} 年的说说`
+  let text: string
+  if (comments === 0 && !hasLikes) {
+    text = `${scope}几乎没有留下互动，但安静不表示没人认真看过。<em>被记得，比被点赞更重要。</em>`
+  } else if (!hasLikes) {
+    text = `${scope}共收到了 <em>${comments.toLocaleString()}</em> 条评论。<em>每一次回应，都是隔空的一次点头。</em>`
+  } else if (likes >= 1000 || comments >= 1000) {
+    text = `${scope}累计收到 <em>${likes.toLocaleString()}</em> 次点赞、<em>${comments.toLocaleString()}</em> 条评论。你随手写下的日常，曾在很多人的屏幕上停留。`
   } else {
-    intro = `你最长的一条说说，写在 ${dateStr}：`
+    text = `${scope}共收获了 <em>${likes.toLocaleString()}</em> 次点赞与 <em>${comments.toLocaleString()}</em> 条评论。<em>每一次回应，都是隔空的一次点头。</em>`
   }
-  const snippet = stripEm(longest.text).slice(0, 120)
+  const cells: { label: string; value: number }[] = [
+    { label: '总评论', value: comments },
+    { label: '单条最高评', value: s.maxComments }
+  ]
+  if (hasLikes) {
+    cells.unshift({ label: '总点赞', value: likes })
+    cells.push({ label: '单条最高赞', value: s.maxLikes })
+  }
   return {
-    id: 'quote',
-    num: '§ 07',
-    title: '年度金句',
-    text: `${intro}<br>「<em>${snippet}${stripEm(longest.text).length > 120 ? '…' : ''}</em>」`,
-    accent: `${len} 字`,
-    data: { longest }
+    id: 'interactions',
+    num: '§ 09',
+    title: '互动总量',
+    text,
+    accent: `${(comments + likes).toLocaleString()} 次`,
+    data: { cells }
   }
 }
 
-/** §08 互动高光 */
+/** § 10 互动高光 */
 function describeHighlight(s: AnnualStats): ReportChapter {
   const like = s.topLike
   const comment = s.topComment
   const topLikes = like ? like.likeCount : 0
   const topComments = comment ? comment.commentCount : 0
+  const scope = s.year === 'all' ? '' : `${s.year} 年`
   let text: string
   if (topLikes >= 100) {
-    text = `你有一条被 <em>${topLikes}</em> 次喜欢的说说——原来你的日常，有这么多人一直在悄悄共鸣。<em>被喜欢的感觉，应该很暖吧。</em>`
+    text = `${scope ? `${scope}，` : ''}你有一条被 <em>${topLikes}</em> 次喜欢的说说——原来你的日常，有这么多人一直在悄悄共鸣。<em>被喜欢的感觉，应该很暖吧。</em>`
   } else if (topLikes >= 10 && topComments >= 5) {
-    text = `你最有话题的一条说说，收获了 <em>${topLikes} 次喜欢</em>、${topComments} 条评论。那些愿意停下来与你说话的人，都值得被记住。`
+    text = `${scope ? `${scope}，` : ''}你最有话题的一条说说，收获了 <em>${topLikes} 次喜欢</em>、${topComments} 条评论。那些愿意停下来与你说话的人，都值得被记住。`
   } else if (topLikes >= 10) {
-    text = `你收到过最多的一次是 <em>${topLikes} 次喜欢</em>。无需太多，被记住的瞬间本身就是礼物。`
+    text = `${scope ? `${scope}，` : ''}你收到过最多的一次是 <em>${topLikes} 次喜欢</em>。无需太多，被记住的瞬间本身就是礼物。`
   } else if (topComments > 0) {
-    text = `虽然少有人按下喜欢，但有人愿意在你的说说下留言——最多的一条收到 <em>${topComments}</em> 条评论。<em>那些回应，是真实发生过的对话。</em>`
+    text = `${scope ? `${scope}，` : ''}虽然少有人按下喜欢，但有人愿意在你的说说下留言——最多的一条收到 <em>${topComments}</em> 条评论。<em>那些回应，是真实发生过的对话。</em>`
   } else if (topLikes > 0) {
-    text = `你的说说曾被 <em>${topLikes}</em> 次喜欢。<em>每一次小小的回应，都是隔空的点头。</em>`
+    text = `${scope ? `${scope}，` : ''}你的说说曾被 <em>${topLikes}</em> 次喜欢。<em>每一次小小的回应，都是隔空的点头。</em>`
   } else {
-    text = '你的说说几乎没有留下互动，但这并不妨碍它们的珍贵——<em>有些记录没有掌声，却忠实地替你把日子过了两遍。</em>'
+    text = `${scope ? `${scope}的` : ''}说说几乎没有留下互动，但这并不妨碍它们的珍贵——<em>有些记录没有掌声，却忠实地替你把日子过了两遍。</em>`
   }
-  const winner = topLikes >= topComments ? like : comment
-  const winnerText = winner && winner.title ? `（「${stripEm(winner.title).slice(0, 30)}」）` : ''
   return {
     id: 'highlight',
-    num: '§ 08',
+    num: '§ 10',
     title: '互动高光',
     text,
-    accent: `最多 ${Math.max(topLikes, topComments)}`,
-    data: { topLike: like, topComment: comment, winnerText }
+    accent: Math.max(topLikes, topComments) > 0 ? `最多 ${Math.max(topLikes, topComments)}` : '安静记录',
+    data: { topLike: like, topComment: comment }
   }
 }
 
-/** §09 影像档案 */
+/** § 11 最长的一条（原“年度金句”） */
+function describeQuote(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  const detailLongest = d.longestContent
+  const fallback = s.longestTitle
+  let longest: { text: string; time: string; tid?: string | number; year?: number } | null = null
+  if (detailLongest && detailLongest.text) {
+    longest = detailLongest
+  } else if (fallback && fallback.title) {
+    const cleaned = cleanPlain(fallback.title)
+    if (cleaned) {
+      longest = {
+        text: cleaned,
+        time: fallback.time,
+        tid: fallback.tid,
+        year: parseTime(fallback.time)?.getFullYear()
+      }
+    }
+  }
+  if (!longest || !longest.text) {
+    return {
+      id: 'quote',
+      num: '§ 11',
+      title: '最长的一条',
+      text: '你似乎不擅长长文，更爱用只言片语表达。<em>短句有短句的浪漫。</em>'
+    }
+  }
+  const textClean = cleanPlain(longest.text)
+  const len = countChars(textClean)
+  const dateStr = fmtDate(parseTime(longest.time), longest.time || '')
+  const shortDate = fmtShortDate(longest.time)
+  const scope = s.year === 'all' ? '这些年里，' : `${s.year} 年，`
+  let intro: string
+  if (len >= 500) {
+    intro = `${scope}你写得最长的一条写在 ${dateStr}，整整 <em>${len}</em> 个字。那天的你，一定有太多想说的话。`
+  } else if (len >= 100) {
+    intro = `${scope}你写得最长的一条写在 ${dateStr}，共 <em>${len}</em> 个字。`
+  } else {
+    intro = `${scope}你写得最长的一条写在 ${dateStr}，只有 <em>${len}</em> 个字——简短，却也是当时最完整的表达。`
+  }
+  return {
+    id: 'quote',
+    num: '§ 11',
+    title: '最长的一条',
+    text: intro,
+    accent: `${len} 字${shortDate ? ` · ${shortDate}` : ''}`,
+    data: {
+      longest: {
+        ...longest,
+        text: textClean,
+        length: len
+      }
+    }
+  }
+}
+
+/** § 12 文字累积（优先使用全量正文，加载前退回索引估算） */
+function describeWriting(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  const total = s.totalMessages
+  const chars = d.loaded ? d.totalChars : s.totalChars
+  const avg = total ? Math.round(chars / total) : 0
+  const scope = scopeLabel(s)
+  let text: string
+  if (total === 0) {
+    text = '文字档案暂时空白——<em>等第一条说说落下，这里就会开始生长。</em>'
+  } else if (chars === 0) {
+    text = `${scope}的说说里没有留下文字，也许你更习惯用图片记下日子。<em>形式不同，珍重相同。</em>`
+  } else if (chars >= 10000) {
+    text = `${scope}，你在说说里写下了约 <em>${(chars / 10000).toFixed(1)} 万字</em>，平均每条 ${avg} 字，最长的一条有 ${d.loaded ? d.longestLength : Math.max(0, s.longestTitle?.title.length || 0)} 字。这些字，都是你认真生活过的证据。`
+  } else if (chars >= 1000) {
+    text = `${scope}，你的说说累计约 <em>${chars.toLocaleString()}</em> 字，平均每条 ${avg} 字。字不在多，每一句都是当时的真心。`
+  } else {
+    text = `${scope}，你的说说累计约 <em>${chars.toLocaleString()}</em> 字，平均每条 ${avg} 字。<em>字不在多，句句是真。</em>`
+  }
+  const cells: { label: string; value: number }[] = [
+    { label: '累计字数', value: chars },
+    { label: '平均每条', value: avg }
+  ]
+  if (d.loaded) cells.push({ label: '最长一条', value: d.longestLength })
+  return {
+    id: 'writing',
+    num: '§ 12',
+    title: '文字累积',
+    text,
+    accent: `${chars.toLocaleString()} 字`,
+    data: { cells }
+  }
+}
+
+/** § 13 内容构成（带图 / 带视频 / 转发 / 纯文字） */
+function describeMix(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  const total = s.totalMessages
+  const imageCount = d.loaded ? d.imageMessageCount : s.imagePosts
+  const videoCount = d.loaded ? d.videoMessageCount : 0
+  const repostCount = d.loaded ? d.repostCount : 0
+  const pureTextCount = d.loaded ? d.pureTextCount : Math.max(0, total - s.imagePosts)
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0)
+  const groups = [
+    { label: '带图说说', value: imageCount, pct: pct(imageCount) },
+    { label: '纯文字说说', value: pureTextCount, pct: pct(pureTextCount) },
+    { label: '转发说说', value: repostCount, pct: pct(repostCount) },
+    { label: '带视频说说', value: videoCount, pct: pct(videoCount) }
+  ]
+  const scope = scopeLabel(s)
+  let text: string
+  if (total === 0) {
+    text = '还没有内容可以拆解——<em>故事正在等待第一笔。</em>'
+  } else if (!d.loaded) {
+    text = `${scope}，你留下了 <em>${total}</em> 条说说，其中 <em>${imageCount}</em> 条带着图片。完整的图文、视频与转发构成正在整理中……`
+  } else if (imageCount === 0 && videoCount === 0 && repostCount === 0) {
+    text = `${scope}的 <em>${total}</em> 条说说全是纯文字。<em>没有配图，文字就是全部的现场。</em>`
+  } else {
+    text = `${scope}的 <em>${total}</em> 条说说里，<em>${imageCount}</em> 条带图、<em>${videoCount}</em> 条带视频、<em>${repostCount}</em> 条是转发，另有 <em>${pureTextCount}</em> 条是纯文字。`
+    text += '<br><em>文字、照片和别人的故事，拼成了你的时间线。</em>'
+  }
+  return {
+    id: 'mix',
+    num: '§ 13',
+    title: '记录的样子',
+    text,
+    accent: total > 0 ? `${imageCount} 条带图` : '',
+    data: { groups: total > 0 && d.loaded ? groups : (total > 0 ? groups.slice(0, 2).filter(g => g.value > 0) : []) }
+  }
+}
+
+/** § 14 影像档案 */
 function describeAlbum(s: AnnualStats): ReportChapter {
   const photos = s.totalPhotos
-  const albums = s.topAlbums.length
+  const albums = s.albumCount
+  const albumsText = albums > 0 ? `${albums} 个相册` : '相册'
+  const topAlbum = s.topAlbums[0]
+  const topAlbumName = topAlbum ? escHtml(topAlbum.name || '(未命名相册)') : ''
   let text: string
-  if (photos >= 1000) {
-    text = `你用 <em>${photos.toLocaleString()}</em> 张照片，收进了生活里闪光的瞬间。${albums > 0 ? `其中「${s.topAlbums[0].name}」相册装了最多回忆。` : ''}<em>影像不会说话，却替你把日子记得清清楚楚。</em>`
-  } else if (photos >= 100) {
-    text = `<em>${photos}</em> 张照片，${albums} 个相册。按下快门的每一次，都是你不舍得忘记的一刻。`
-  } else if (photos > 0) {
-    text = `你有 <em>${photos}</em> 张照片收藏在这里。不多，但每一张都值得被好好对待。`
+  let accent: string
+  if (s.year === 'all') {
+    if (photos >= 1000) {
+      text = `你用 <em>${photos.toLocaleString()}</em> 张照片，收进了生活里闪光的瞬间。${topAlbum ? `其中「${topAlbumName}」相册装了最多回忆（${topAlbum.photoCount} 张）。` : ''}<em>影像不会说话，却替你把日子记得清清楚楚。</em>`
+    } else if (photos >= 100) {
+      text = `<em>${photos}</em> 张照片，${albumsText}。按下快门的每一次，都是你不舍得忘记的一刻。${topAlbum ? `最多的是「${topAlbumName}」，有 ${topAlbum.photoCount} 张。` : ''}`
+    } else if (photos > 0) {
+      text = `你有 <em>${photos}</em> 张照片收藏在${albums > 0 ? ` ${albums} 个相册` : '这里'}里。不多，但每一张都值得被好好对待。`
+    } else if (s.messageImages > 0) {
+      text = `相册档案暂时空白，但你在说说里留下了 <em>${s.messageImages}</em> 张配图。<em>影像不一定都在相册里。</em>`
+    } else {
+      text = '影像档案暂时空白——也许你更习惯用文字记下日子。<em>形式不同，珍重相同。</em>'
+    }
+    accent = photos > 0 ? `${photos.toLocaleString()} 张` : `${s.messageImages} 张配图`
   } else {
-    text = '影像档案暂时空白——也许你更习惯用文字记下日子。<em>形式不同，珍重相同。</em>'
+    if (photos > 0) {
+      text = `${s.year} 年新建了 ${albums > 0 ? albumsText : '相册'}，收进了 <em>${photos}</em> 张照片。${topAlbum ? `其中「${topAlbumName}」最多，有 ${topAlbum.photoCount} 张。` : ''}${s.messageImages > 0 ? `此外，你在说说里还留下了 ${s.messageImages} 张配图。` : ''}`
+      accent = `${photos.toLocaleString()} 张`
+    } else if (s.messageImages > 0) {
+      text = `${s.year} 年没有新建相册，但你在说说里留下了 <em>${s.messageImages}</em> 张配图。<em>影像不一定都在相册里。</em>`
+      accent = `${s.messageImages} 张配图`
+    } else {
+      text = `${s.year} 年的影像档案暂时空白——也许你更习惯用文字记下日子。<em>形式不同，珍重相同。</em>`
+      accent = '0 张'
+    }
   }
   return {
     id: 'album',
-    num: '§ 09',
+    num: '§ 14',
     title: '影像档案',
     text,
-    accent: `${photos.toLocaleString()} 张`,
-    data: { totalPhotos: photos, topAlbums: s.topAlbums }
+    accent,
+    data: { totalPhotos: photos, topAlbums: s.topAlbums, messageImages: s.messageImages }
   }
 }
 
-/** §10 人物志 */
+/** § 15 访客足迹 */
+function describeVisitors(s: AnnualStats): ReportChapter {
+  const total = s.visitorsTotal
+  const scope = s.year === 'all' ? '' : `${s.year} 年，`
+  if (total === 0) {
+    return {
+      id: 'visitors',
+      num: '§ 15',
+      title: '访客足迹',
+      text: `${scope}访客记录还不多——也许你的空间安静，但安静有时也是一种偏爱。<em>来过的人，都被记住了。</em>`,
+      accent: '0 人次',
+      data: { cells: [{ label: '访客总人次', value: 0 }], topVisitors: [], yearCounts: s.visitorYearCounts }
+    }
+  }
+  const tv = s.topVisitor
+  let text: string
+  if (tv && tv.count >= 5) {
+    text = `${scope}共有 <em>${total.toLocaleString()}</em> 人次到访，来自 <em>${s.uniqueVisitors}</em> 位访客。「<em>${escHtml(tv.name)}</em>」是最常来看你的人，出现了 <em>${tv.count}</em> 次。<em>有些人嘴上不说，却一直在悄悄关注你。</em>`
+  } else if (tv) {
+    text = `${scope}共有 <em>${total.toLocaleString()}</em> 人次到访，来自 <em>${s.uniqueVisitors}</em> 位访客。「${escHtml(tv.name)}」来过 ${tv.count} 次，是与你最有默契的访客。`
+  } else {
+    text = `${scope}共有 <em>${total.toLocaleString()}</em> 人次到访过你的空间。<em>每一次来访，都是一次无声的惦记。</em>`
+  }
+  return {
+    id: 'visitors',
+    num: '§ 15',
+    title: '访客足迹',
+    text,
+    accent: `${total.toLocaleString()} 人次`,
+    data: {
+      cells: [
+        { label: '访客总人次', value: total },
+        { label: '访客人数', value: s.uniqueVisitors }
+      ],
+      topVisitor: tv,
+      topVisitors: s.topVisitors,
+      yearCounts: s.visitorYearCounts
+    }
+  }
+}
+
+/** § 16 好友分布 */
+function describeFriendDist(s: AnnualStats): ReportChapter {
+  const groups = s.friendGroupCounts
+  const total = s.friendTotal
+  if (!groups.length) {
+    if (s.year !== 'all' && s.allFriendTotal > 0) {
+      return {
+        id: 'friend-dist',
+        num: '§ 16',
+        title: '好友分布',
+        text: `${s.year} 年没有新加入的好友。老朋友还在，<em>陪伴不一定需要新的名字。</em>`,
+        accent: '0 位新增',
+        data: { groups: [] }
+      }
+    }
+    return {
+      id: 'friend-dist',
+      num: '§ 16',
+      title: '好友分布',
+      text: '好友档案还空着——<em>真正的朋友，不需要被数据证明。</em>',
+      accent: '0 位',
+      data: { groups: [] }
+    }
+  }
+  const top = groups[0]
+  let text: string
+  if (s.year === 'all') {
+    if (total >= 100) {
+      text = `你的 <em>${total}</em> 位好友，分布在 ${groups.length} 个分组里。「${escHtml(top.label)}」人最多，有 ${top.value} 位。${s.careFriends > 0 ? `其中 ${s.careFriends} 位在「特别关心」里。` : ''}<em>圈子有大有小，真心最要紧。</em>`
+    } else {
+      text = `你有 <em>${total}</em> 位好友，分成了 ${groups.length} 个分组。「${escHtml(top.label)}」是最大的一群（${top.value} 人）。${s.careFriends > 0 ? `其中 ${s.careFriends} 位在「特别关心」里。` : ''}`
+    }
+  } else {
+    text = `${s.year} 年，你新认识了 <em>${total}</em> 位朋友，分布在 ${groups.length} 个分组里。「${escHtml(top.label)}」人最多，有 ${top.value} 位。${s.careFriends > 0 ? `其中 ${s.careFriends} 位被你放进了「特别关心」。` : ''}<em>新的名字，也是新的故事。</em>`
+  }
+  return {
+    id: 'friend-dist',
+    num: '§ 16',
+    title: '好友分布',
+    text,
+    accent: s.year === 'all' ? `${total} 位` : `+${total} 位`,
+    data: { groups }
+  }
+}
+
+/** § 17 人物志 */
 function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
   const total = s.friendTotal
   const first = s.earliestFriend
   const intimacy = s.topIntimacyFriend
+  const hasDetailPeople = !!((d.topCommenter && d.topCommenter.count > 0) || (d.topLiker && d.topLiker.count > 0))
   const interactor = d.topInteractor
-  const scopeLabel = s.year === 'all' ? '这些年来' : `${s.year} 年`
-  if (total === 0 && !interactor) {
-    return { id: 'people', num: '§ 10', title: '人物志', text: `${scopeLabel}，好友档案里没有新的记录——<em>没关系，真正的朋友不需要被数据证明。</em>` }
+  const scopeLabelText = s.year === 'all' ? '这些年来' : `${s.year} 年`
+  if (total === 0 && !hasDetailPeople && !interactor) {
+    const text = s.year !== 'all' && s.allFriendTotal > 0
+      ? `${s.year} 年没有新增好友，说说的互动里也没有留下新的名字——<em>没关系，真正的朋友不需要被数据证明。</em>`
+      : `${scopeLabelText}，好友档案里没有新的记录——<em>没关系，真正的朋友不需要被数据证明。</em>`
+    return { id: 'people', num: '§ 17', title: '人物志', text, data: { total, lines: [] } }
   }
   let intro: string
   if (s.year === 'all') {
@@ -485,8 +1044,8 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
     else if (total > 0) intro = `有 <em>${total}</em> 位朋友在你的档案里。`
     else intro = '好友列表暂时空白，但在说说的互动里，我们记住了一些名字。'
   } else {
-    if (total > 0) intro = `${scopeLabel}，你的好友列表里新加入了 <em>${total}</em> 位朋友。`
-    else intro = `${scopeLabel} 没有新增好友，但在说说的互动里，我们记住了一些名字。`
+    if (total > 0) intro = `${s.year} 年，你的好友列表里新加入了 <em>${total}</em> 位朋友。`
+    else intro = `${s.year} 年没有新增好友，但在说说的互动里，我们记住了一些名字。`
   }
 
   const lines: { key: string; label: string; text: string; note: string; status: string }[] = []
@@ -505,48 +1064,107 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
       status: stillFriend ? '如今仍在你的好友列表里' : '如今已不在你的好友列表'
     })
   }
-  // 互动最多：优先说说互动统计，回退亲密度
-  if (interactor && interactor.count >= 2) {
+  // 最常评论 / 最常点赞（全量互动统计；未加载时回退到综合互动者 / 亲密度）
+  if (d.topCommenter && d.topCommenter.count > 0) {
     lines.push({
-      key: 'talk',
-      label: s.year === 'all' ? '常来聊天' : '这一年常来聊天',
-      text: `「${interactor.name}」`,
-      note: `在你的说说里出现过 ${interactor.count} 次`,
-      status: ''
-    })
-  } else if (intimacy) {
-    const iname = (intimacy.remark || intimacy.name || '').trim() || `好友 ${intimacy.uin}`
-    lines.push({
-      key: 'intimacy',
-      label: '互动最多',
-      text: `「${iname}」`,
-      note: `亲密度 ${intimacy.intimacyScore}`,
+      key: 'commenter',
+      label: s.year === 'all' ? '最常评论' : '这一年最常评论',
+      text: `「${d.topCommenter.name}」`,
+      note: `在你的说说下留下了 ${d.topCommenter.count} 条评论`,
       status: ''
     })
   }
+  if (d.topLiker && d.topLiker.count > 0) {
+    lines.push({
+      key: 'liker',
+      label: s.year === 'all' ? '最常点赞' : '这一年最常点赞',
+      text: `「${d.topLiker.name}」`,
+      note: `为你的说说点过 ${d.topLiker.count} 次赞`,
+      status: ''
+    })
+  }
+  if (!hasDetailPeople) {
+    if (interactor && interactor.count >= 1) {
+      lines.push({
+        key: 'talk',
+        label: s.year === 'all' ? '常来聊天' : '这一年常来聊天',
+        text: `「${interactor.name}」`,
+        note: `在你的说说里出现过 ${interactor.count} 次`,
+        status: ''
+      })
+    } else if (intimacy) {
+      const iname = (intimacy.remark || intimacy.name || '').trim() || `好友 ${intimacy.uin}`
+      lines.push({
+        key: 'intimacy',
+        label: '亲密度最高',
+        text: `「${iname}」`,
+        note: `亲密度 ${intimacy.intimacyScore}`,
+        status: intimacy.care ? '特别关心' : ''
+      })
+    }
+  } else if (intimacy) {
+    const sameAsFirst = first && String(first.uin) === String(intimacy.uin)
+    if (!sameAsFirst) {
+      const iname = (intimacy.remark || intimacy.name || '').trim() || `好友 ${intimacy.uin}`
+      lines.push({
+        key: 'intimacy',
+        label: '亲密度最高',
+        text: `「${iname}」`,
+        note: `亲密度 ${intimacy.intimacyScore}`,
+        status: intimacy.care ? '特别关心' : ''
+      })
+    }
+  }
 
-  const text = intro + (lines.length
-    ? '<br>' + lines.map(l => `· <em>${l.label}</em>：${l.text}${l.note}${l.status ? '，' + l.status : ''}`).join('<br>')
-    : '')
-  return { id: 'people', num: '§ 10', title: '人物志', text, accent: `${total} 位`, data: { total, lines } }
+  const text = intro
+  return { id: 'people', num: '§ 17', title: '人物志', text, accent: total > 0 ? `${total} 位` : '互动里的人', data: { total, lines } }
 }
 
-/** §11 特别的日子（按主题识别：生日 / 跨年 / 节日 / 大事） */
+/** § 18 去过的地方（有地点数据时才出现） */
+function describePlaces(s: AnnualStats, d: AnnualDetail): ReportChapter | null {
+  if (!d.loaded || d.locationCount === 0 || !d.topLocations.length) return null
+  const top = d.topLocations[0]
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
+  let text = `${scope}里，你在 <em>${d.locationCount}</em> 条说说中标记了地点，一共留下 <em>${d.uniqueLocations}</em> 个不同的地方。`
+  if (top) {
+    text += `最常出现的是「<em>${escHtml(top.label)}</em>」，有 ${top.value} 次。`
+  }
+  text += '<em>走过的路，都替你记得。</em>'
+  return {
+    id: 'places',
+    num: '§ 18',
+    title: '去过的地方',
+    text,
+    accent: `${d.uniqueLocations} 个地方`,
+    data: { groups: d.topLocations }
+  }
+}
+
+/** § 19 特别的日子（按主题识别：生日 / 跨年 / 节日 / 大事 / 旅行） */
 function describeSpecialDay(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  if (!d.loaded) {
+    return {
+      id: 'special',
+      num: '§ 19',
+      title: '特别的日子',
+      text: '正在翻找那些特别的日子……'
+    }
+  }
   const days = d.specialDays
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
   if (!days.length) {
     return {
       id: 'special',
-      num: '§ 11',
+      num: '§ 19',
       title: '特别的日子',
-      text: `${s.year === 'all' ? '这些年来' : s.year + ' 年'}，存档里没有发现特别的标注——也许你更习惯把那些日子过在心里。<em>没被记录的热闹，也值得被记得。</em>`
+      text: `${scope}，存档里没有发现特别的标注——也许你更习惯把那些日子过在心里。<em>没被记录的热闹，也值得被记得。</em>`
     }
   }
-  const text = `${s.year === 'all' ? '这些年来' : s.year + ' 年'}，我们还帮你记下了这些特别的日子：<br>` +
-    days.map(x => `· <em>${x.label}</em>：${x.text}`).join('<br>')
+  const labels = days.map(x => x.label).join('、')
+  const text = `${scope}，我们从文字里认出了 <em>${days.length}</em> 个特别的日子（${escHtml(labels)}）。<br>画面里的这些片段，也许你早已忘了，但档案替你留着。`
   return {
     id: 'special',
-    num: '§ 11',
+    num: '§ 19',
     title: '特别的日子',
     text,
     accent: `${days.length} 个`,
@@ -554,31 +1172,41 @@ function describeSpecialDay(s: AnnualStats, d: AnnualDetail): ReportChapter {
   }
 }
 
-/** §12 年度词 */
-function describeWord(d: AnnualDetail): ReportChapter {
+/** § 20 年度词 */
+function describeWord(s: AnnualStats, d: AnnualDetail): ReportChapter {
+  if (!d.loaded) {
+    return { id: 'word', num: '§ 20', title: '年度词', text: '正在整理文字里的高频词……', data: { words: [] } }
+  }
   const words = d.words
   if (!words.length) {
-    return { id: 'word', num: '§ 12', title: '年度词', text: '你的表达自由而散漫，不轻易被某个词概括。<em>这样也很好。</em>' }
+    return { id: 'word', num: '§ 20', title: '年度词', text: '你的表达自由而散漫，不轻易被某个词概括。<em>这样也很好。</em>', data: { words: [] } }
   }
   const top = words[0]
-  const list = words.slice(0, 5).map(w => w.word).join(' · ')
+  const rest = words.slice(1, 5).map(w => escHtml(w.word))
+  const scope = s.year === 'all' ? '这些年' : `${s.year} 年`
+  let text = `${scope}，「<em>${escHtml(top.word)}</em>」是你提起最多的字眼，出现了 <em>${top.count}</em> 次。`
+  if (rest.length) text += `紧随其后的还有：${rest.join(' · ')}。`
+  text += '<em>原来这些，一直住在你的心里。</em>'
   return {
     id: 'word',
-    num: '§ 12',
+    num: '§ 20',
     title: '年度词',
-    text: `这一年，「<em>${top.word}</em>」是你提起最多的字眼，出现了 ${top.count} 次。其他常伴你左右的还有：${list}。<em>原来这些，一直住在你的心里。</em>`,
+    text,
     accent: top.word,
     data: { words }
   }
 }
 
-/** §13 结语 */
+/** § 21 结语 */
 function describeConclusion(s: AnnualStats, d: AnnualDetail): ReportChapter {
   const total = s.totalMessages
   const night = s.nightRatio
-  const likes = Math.max(s.topLike?.likeCount || 0, 0)
+  const likes = s.totalLikes
+  const scope = s.year === 'all' ? '全部年度' : `${s.year} 年`
   let mid: string
-  if (night >= 0.4) {
+  if (total === 0) {
+    mid = ''
+  } else if (night >= 0.4) {
     mid = '夜里的你，说了很多温柔的话'
   } else if (total >= 500) {
     mid = '你一直勤勉地记录着生活'
@@ -587,160 +1215,41 @@ function describeConclusion(s: AnnualStats, d: AnnualDetail): ReportChapter {
   } else {
     mid = '你安静而认真地过着自己的日子'
   }
+  const topWord = d.loaded && d.words.length ? d.words[0].word : ''
   let text: string
-  if (total >= 1000) {
-    text = `${mid}。这一年的每一段文字、每一张照片，都被好好收进了这座档案馆。辛苦了，<em>愿来年，你的故事继续，档案继续增厚。</em>`
-  } else if (total >= 100) {
-    text = `${mid}。这一年辛苦了，你走过的路、说过的话、拍下的光，都有人（哪怕只是未来的你）替你保管。`
-  } else if (total > 0) {
-    text = `${mid}。记录不多，但字字珍贵。<em>愿今后的每一年，你都有值得写下的日子。</em>`
-  } else {
-    text = '档案虽空，生活却从未停笔。<em>愿你从今天起，把值得的瞬间，都存进这座档案馆。</em>'
-  }
-  return { id: 'conclusion', num: '§ 13', title: '结语', text, accent: `${d.words.length ? d.words[0].word : ''}` }
-}
-
-/** § 全档案（各模块计数总览） */
-function describeModules(s: AnnualStats): ReportChapter {
-  const modules = s.moduleCounts
-  const total = modules.reduce((a, m) => a + m.value, 0)
-  const top = modules.length ? modules.reduce((a, b) => (b.value > a.value ? b : a)) : null
-  const scope = s.year === 'all' ? '这座档案馆' : `${s.year} 年，你的档案馆`
-  let text: string
-  if (!top || total === 0) {
-    text = `${scope}里，所有格子都静悄悄的。<em>从第一条记录开始，故事就有了着落。</em>`
-  } else if (top.value === 0) {
-    text = `${scope}暂时空白。<em>你更习惯把日子过在别处——没关系，生活本身就在替你记录。</em>`
-  } else {
-    text = `${scope}共收纳了 <em>${total.toLocaleString()}</em> 件档案。其中「<em>${top.label}</em>」最多，有 ${top.value.toLocaleString()} 件。`
-  }
-  return { id: 'modules', num: '§', title: '全档案', text, accent: `${total.toLocaleString()} 件`, data: { modules } }
-}
-
-/** § 互动总量 */
-function describeInteractions(s: AnnualStats): ReportChapter {
-  const likes = s.totalLikes
-  const comments = s.totalComments
-  const hasLikes = likes > 0
-  let text: string
-  if (comments === 0 && !hasLikes) {
-    text = '这些说说几乎没有留下互动，但安静不表示没人认真看过。<em>被记得，比被点赞更重要。</em>'
-  } else if (!hasLikes) {
-    text = `这些说说共收到了 <em>${comments.toLocaleString()}</em> 条评论。<em>每一次回应，都是隔空的一次点头。</em>`
-  } else if (likes >= 1000 || comments >= 1000) {
-    text = `这些说说累计收到 <em>${likes.toLocaleString()}</em> 次点赞、<em>${comments.toLocaleString()}</em> 条评论。你随手写下的日常，曾在很多人的屏幕上停留。`
-  } else {
-    text = `你的说说共收获了 <em>${likes}</em> 次点赞与 <em>${comments}</em> 条评论。<em>每一次回应，都是隔空的一次点头。</em>`
-  }
-  const cells: { label: string; value: number }[] = [
-    { label: '总评论', value: comments },
-    { label: '单条最高评', value: s.maxComments }
-  ]
-  if (hasLikes) {
-    cells.unshift({ label: '总点赞', value: likes })
-    cells.push({ label: '单条最高赞', value: s.maxLikes })
-  }
-  return {
-    id: 'interactions',
-    num: '§',
-    title: '互动总量',
-    text,
-    accent: `${(comments + likes).toLocaleString()} 次`,
-    data: { cells }
-  }
-}
-
-/** § 文字累积 */
-function describeWriting(s: AnnualStats): ReportChapter {
-  const chars = s.totalChars
-  const avg = s.totalMessages ? Math.round(chars / s.totalMessages) : 0
-  let text: string
-  if (chars === 0) {
-    text = '文字档案暂时空白——你更习惯用别的方式记下日子。<em>形式不同，珍重相同。</em>'
-  } else if (chars >= 10000) {
-    text = `你在说说里写下了约 <em>${(chars / 10000).toFixed(1)} 万字</em>，平均每条 ${avg} 字。这些字，都是你认真生活过的证据。`
-  } else {
-    text = `你的说说累计约 <em>${chars.toLocaleString()}</em> 字，平均每条 ${avg} 字。<em>字不在多，句句是真。</em>`
-  }
-  return {
-    id: 'writing',
-    num: '§',
-    title: '文字累积',
-    text,
-    accent: `${chars.toLocaleString()} 字`,
-    data: {
-      cells: [
-        { label: '累计字数', value: chars },
-        { label: '平均每条', value: avg }
-      ]
-    }
-  }
-}
-
-/** § 访客足迹 */
-function describeVisitors(s: AnnualStats): ReportChapter {
-  const total = s.visitorsTotal
   if (total === 0) {
-    return {
-      id: 'visitors',
-      num: '§',
-      title: '访客足迹',
-      text: '访客记录还不多——也许你的空间安静，但安静有时也是一种偏爱。<em>来过的人，都被记住了。</em>',
-      accent: '0 人次',
-      data: { cells: [{ label: '访客总人次', value: 0 }], yearCounts: [] }
-    }
-  }
-  const tv = s.topVisitor
-  let text: string
-  if (tv && tv.count >= 5) {
-    text = `共有 <em>${total.toLocaleString()}</em> 人次到访。「<em>${tv.name}</em>」是最常来看你的人，出现了 ${tv.count} 次。<em>有些人嘴上不说，却一直在悄悄关注你。</em>`
-  } else if (tv) {
-    text = `共有 <em>${total.toLocaleString()}</em> 人次到访。「${tv.name}」来过 ${tv.count} 次，是与你最有默契的访客。`
+    text = '档案虽空，生活却从未停笔。<em>愿你从今天起，把值得的瞬间，都存进这座档案馆。</em>'
+  } else if (s.year === 'all') {
+    const range = s.spanYears >= 2 && s.firstYear && s.lastYear
+      ? `从 ${s.firstYear} 到 ${s.lastYear}，`
+      : ''
+    text = `${mid}。${range}每一段文字、每一张照片，都被好好收进了这座档案馆。<em>愿往后的日子，故事继续，档案继续增厚。</em>`
   } else {
-    text = `共有 <em>${total.toLocaleString()}</em> 人次到访过你的空间。<em>每一次来访，都是一次无声的惦记。</em>`
+    text = `${s.year} 年，${mid}。${total} 条说说、${s.activeDays} 个记录日、${s.messageImages} 张配图，都被好好收进了这座档案馆。<em>愿来年，你的故事继续。</em>`
   }
+  const summaryItems = [
+    { label: '说说', value: total },
+    { label: '配图', value: s.messageImages },
+    { label: '照片', value: s.totalPhotos },
+    { label: '获赞', value: s.totalLikes },
+    { label: '评论', value: s.totalComments },
+    { label: '好友', value: s.friendTotal },
+    { label: '访客', value: s.visitorsTotal }
+  ].filter(x => x.value > 0)
   return {
-    id: 'visitors',
-    num: '§',
-    title: '访客足迹',
+    id: 'conclusion',
+    num: '§ 21',
+    title: '结语',
     text,
-    accent: `${total.toLocaleString()} 人次`,
+    accent: `${scope} · ${total.toLocaleString()} 条`,
     data: {
-      cells: [{ label: '访客总人次', value: total }],
-      topVisitor: tv,
-      yearCounts: s.visitorYearCounts
+      summary: {
+        scope,
+        items: summaryItems,
+        topWord,
+        signature: s.nickname || ''
+      }
     }
-  }
-}
-
-/** § 好友分布 */
-function describeFriendDist(s: AnnualStats): ReportChapter {
-  const groups = s.friendGroupCounts
-  const total = s.friendTotal
-  if (!groups.length) {
-    return {
-      id: 'friend-dist',
-      num: '§',
-      title: '好友分布',
-      text: '好友档案还空着——<em>真正的朋友，不需要被数据证明。</em>',
-      accent: '0 位',
-      data: { groups: [] }
-    }
-  }
-  const top = groups[0]
-  let text: string
-  if (total >= 100) {
-    text = `你的 <em>${total}</em> 位好友，分布在 ${groups.length} 个分组里。「${top.label}」人最多，有 ${top.value} 位。<em>圈子有大有小，真心最要紧。</em>`
-  } else {
-    text = `你有 <em>${total}</em> 位好友，分成了 ${groups.length} 个分组。「${top.label}」是最大的一群（${top.value} 人）。`
-  }
-  return {
-    id: 'friend-dist',
-    num: '§',
-    title: '好友分布',
-    text,
-    accent: `${total} 位`,
-    data: { groups }
   }
 }
 
@@ -753,7 +1262,7 @@ function countByYear(arr: { time?: string }[], year: number | 'all'): number {
   return arr.filter(x => (x.time || '').startsWith(p)).length
 }
 
-function aggregateIndex(input: {
+export function aggregateIndex(input: {
   messages: MessageIndex[]
   albums: AlbumIndex[]
   friends: FriendIndex[]
@@ -778,13 +1287,35 @@ function aggregateIndex(input: {
   // 排序（时间升序，取最早/最晚）
   const sorted = [...filtered].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
 
+  // 全量年份分布（用于年份切换、全年图表与单年对比）
+  const allYearMap = new Map<number, number>()
+  for (const m of index) {
+    const d = parseTime(m.time)
+    if (!d) continue
+    const y = d.getFullYear()
+    allYearMap.set(y, (allYearMap.get(y) || 0) + 1)
+  }
+  const allYearCounts = Array.from(allYearMap.entries())
+    .map(([y, count]) => ({ year: y, count }))
+    .sort((a, b) => a.year - b.year)
+  const allYears = allYearCounts.map(x => x.year)
+  const allTotalMessages = allYearCounts.reduce((sum, x) => sum + x.count, 0)
+  const topYear = allYearCounts.length
+    ? allYearCounts.reduce((a, b) => (b.count > a.count ? b : a))
+    : null
+
   // 年度统计
   const yearMap = new Map<number, number>()
   // 月度统计（1-12）
   const monthCounts = Array(12).fill(0)
   // 时段统计（0-23）
   const hourCounts = Array(24).fill(0)
+  // 星期统计（0=周一 … 6=周日）
+  const weekdayCounts = Array(7).fill(0)
+  const dayTimestamps = new Set<number>()
   let totalMessages = 0
+  let messageImages = 0
+  let imagePosts = 0
 
   for (const m of filtered) {
     const d = parseTime(m.time)
@@ -794,6 +1325,10 @@ function aggregateIndex(input: {
     yearMap.set(y, (yearMap.get(y) || 0) + 1)
     monthCounts[d.getMonth()]++
     hourCounts[d.getHours()]++
+    weekdayCounts[(d.getDay() + 6) % 7]++
+    dayTimestamps.add(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+    messageImages += m.imgCount || 0
+    if ((m.imgCount || 0) > 0) imagePosts++
   }
 
   const yearCounts = Array.from(yearMap.entries())
@@ -805,9 +1340,36 @@ function aggregateIndex(input: {
   const lastYear = years.length ? years[years.length - 1] : null
   const spanYears = firstYear && lastYear ? lastYear - firstYear + 1 : 0
 
-  const topYear = yearCounts.length
-    ? yearCounts.reduce((a, b) => (b.count > a.count ? b : a))
-    : null
+  // 活跃天 / 连续记录 / 最长沉默 / 最常提笔的星期
+  const dayList = Array.from(dayTimestamps).sort((a, b) => a - b)
+  const activeDays = dayList.length
+  const averagePerActiveDay = activeDays ? totalMessages / activeDays : 0
+  let longestStreak = 0
+  let longestGapDays = 0
+  if (dayList.length) {
+    let streak = 1
+    longestStreak = 1
+    for (let i = 1; i < dayList.length; i++) {
+      const diffDays = Math.round((dayList[i] - dayList[i - 1]) / 86400000)
+      if (diffDays === 1) {
+        streak++
+      } else {
+        if (diffDays > 1) longestGapDays = Math.max(longestGapDays, diffDays - 1)
+        streak = 1
+      }
+      if (streak > longestStreak) longestStreak = streak
+    }
+  }
+  let topWeekday: number | null = null
+  if (totalMessages > 0) {
+    let maxW = 0
+    for (let i = 0; i < 7; i++) {
+      if (weekdayCounts[i] > maxW) {
+        maxW = weekdayCounts[i]
+        topWeekday = i
+      }
+    }
+  }
 
   const topMonth = (() => {
     let idx = -1
@@ -835,15 +1397,21 @@ function aggregateIndex(input: {
   const topComment = byComment[0] && byComment[0].commentCount > 0 ? byComment[0] : null
   const topLike = byLike[0] && byLike[0].likeCount > 0 ? byLike[0] : null
 
-  // 影像
-  const totalPhotos = albumIndex.reduce((sum, a) => sum + (a.photoCount || 0), 0)
-  const topAlbums = [...albumIndex].sort((a, b) => (b.photoCount || 0) - (a.photoCount || 0)).slice(0, 3)
-  const withTime = albumIndex.filter(a => a.createTimestamp)
+  // 影像（按年度过滤相册；相册无逐张照片时间，单年口径按相册创建年份）
+  const albumScope = year === 'all' ? albumIndex : albumIndex.filter(a => (a.createTime || '').startsWith(String(year)))
+  const totalPhotos = albumScope.reduce((sum, a) => sum + (a.photoCount || 0), 0)
+  const albumCount = albumScope.filter(a => (a.photoCount || 0) > 0).length
+  const topAlbums = [...albumScope]
+    .filter(a => (a.photoCount || 0) > 0)
+    .sort((a, b) => (b.photoCount || 0) - (a.photoCount || 0))
+    .slice(0, 3)
+  const withTime = albumScope.filter(a => a.createTimestamp)
   const earliestAlbum = withTime.length
     ? withTime.reduce((a, b) => (b.createTimestamp < a.createTimestamp ? b : a))
     : null
 
   // 好友（year 非 all 时仅统计该年新增的好友）
+  const allFriendTotal = friendIndex.length
   const friendScope = year === 'all'
     ? friendIndex
     : friendIndex.filter(f => {
@@ -851,6 +1419,7 @@ function aggregateIndex(input: {
         return new Date(f.addFriendTime * 1000).getFullYear() === year
       })
   const friendTotal = friendScope.length
+  const careFriends = friendScope.filter(f => f.care).length
   const friendWithTime = friendScope.filter(f => f.addFriendTime && f.addFriendTime > 0)
   const earliestFriend = friendWithTime.length
     ? friendWithTime.reduce((a, b) => (b.addFriendTime < a.addFriendTime ? b : a))
@@ -860,7 +1429,7 @@ function aggregateIndex(input: {
     ? intimacyFriends.reduce((a, b) => (b.intimacyScore > a.intimacyScore ? b : a))
     : null
 
-  // 互动总量 / 累计字数
+  // 互动总量 / 累计字数（索引 title 仅前 50 字，先作近似值）
   let totalLikes = 0
   let totalComments = 0
   let totalChars = 0
@@ -885,24 +1454,25 @@ function aggregateIndex(input: {
     const key = String(v.uin ?? v.name ?? '')
     if (!key) continue
     const rec = visitorFreq.get(key) || { uin: key, name: v.name || key, count: 0 }
+    if (v.name && v.name !== key) rec.name = v.name
     rec.count++
     visitorFreq.set(key, rec)
   }
   const visitorYearCounts = Array.from(visitorYearMap.entries())
     .map(([y, c]) => ({ year: y, count: c }))
     .sort((a, b) => a.year - b.year)
-  let topVisitor: { uin: string; name: string; count: number } | null = null
-  visitorFreq.forEach(rec => {
-    if (!topVisitor || rec.count > topVisitor.count) topVisitor = rec
-  })
+  const topVisitors = Array.from(visitorFreq.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5)
+  const topVisitor = topVisitors[0] || null
+  const uniqueVisitors = visitorFreq.size
 
   // 全模块档案计数（按年度过滤；相册按照片总数计，而非相册个数）
-  const albumScope = year === 'all' ? albumIndex : albumIndex.filter(a => (a.createTime || '').startsWith(String(year)))
   const moduleCounts = [
     { label: '说说', value: totalMessages },
     { label: '日志', value: countByYear(blogs, year) },
     { label: '日记', value: countByYear(diaries, year) },
-    { label: '照片', value: albumScope.reduce((sum, a) => sum + (a.photoCount || 0), 0) },
+    { label: '照片', value: totalPhotos },
     { label: '视频', value: countByYear(videos, year) },
     { label: '留言', value: countByYear(boards, year) },
     { label: '收藏', value: countByYear(favorites, year) },
@@ -936,19 +1506,33 @@ function aggregateIndex(input: {
     firstMessage: sorted[0] || null,
     lastMessage: sorted[sorted.length - 1] || null,
     yearCounts,
+    allYearCounts,
+    allYears,
+    allTotalMessages,
     topYear,
     monthCounts,
     topMonth,
     hourCounts,
     nightRatio,
     dawnRatio,
+    weekdayCounts,
+    topWeekday,
+    activeDays,
+    averagePerActiveDay,
+    longestStreak,
+    longestGapDays,
     longestTitle,
     topComment,
     topLike,
+    messageImages,
+    imagePosts,
     totalPhotos,
+    albumCount,
     topAlbums,
     earliestAlbum,
     friendTotal,
+    allFriendTotal,
+    careFriends,
     earliestFriend,
     topIntimacyFriend,
     totalLikes,
@@ -957,11 +1541,62 @@ function aggregateIndex(input: {
     maxComments,
     totalChars,
     visitorsTotal,
+    uniqueVisitors,
     topVisitor,
+    topVisitors,
     visitorYearCounts,
     moduleCounts,
     friendGroupCounts
   }
+}
+
+/** 从互动者 Map 中取出现次数最多的人 */
+function topOfMap(map: Map<string, { uin: string; name: string; count: number }>): { uin: string; name: string; count: number } | null {
+  let top: { uin: string; name: string; count: number } | null = null
+  map.forEach(rec => {
+    if (!top || rec.count > top.count) top = rec
+  })
+  return top
+}
+
+function bumpMap(map: Map<string, { uin: string; name: string; count: number }>, p: PersonRef, fallbackName?: string) {
+  if (!p.uin) return
+  let rec = map.get(p.uin)
+  if (!rec) {
+    rec = { uin: p.uin, name: p.name || fallbackName || p.uin, count: 0 }
+    map.set(p.uin, rec)
+  } else if (p.name && p.name !== p.uin) {
+    rec.name = p.name
+  }
+  rec.count++
+}
+
+/** 由统计与全量详情生成章节列表（纯函数，便于单测与 SSR） */
+export function buildChapters(s: AnnualStats, d: AnnualDetail): ReportChapter[] {
+  const list = [
+    describeCover(s),
+    describeOverview(s),
+    describeModules(s),
+    describeFirst(s),
+    describeYears(s),
+    describeHabits(s),
+    describeMonths(s),
+    describeNight(s),
+    describeInteractions(s),
+    describeHighlight(s),
+    describeQuote(s, d),
+    describeWriting(s, d),
+    describeMix(s, d),
+    describeAlbum(s),
+    describeVisitors(s),
+    describeFriendDist(s),
+    describePeople(s, d),
+    describePlaces(s, d),
+    describeSpecialDay(s, d),
+    describeWord(s, d),
+    describeConclusion(s, d)
+  ].filter((x): x is ReportChapter => !!x)
+  return list.map((ch, i) => ({ ...ch, num: `§ ${String(i + 1).padStart(2, '0')}` }))
 }
 
 /**
@@ -1040,7 +1675,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
   const likeFix = ref<Map<string, number>>(new Map())
 
   /**
-   * 按当前年度聚合的内容（金句 / 年度词 / 互动 / 特别的日子）
+   * 按当前年度聚合的内容（金句 / 年度词 / 互动 / 内容构成 / 地点 / 特别的日子）
    * 随 yearRef 变化即时重算
    */
   const detail = computed<AnnualDetail>(() => {
@@ -1049,37 +1684,59 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       : rawItems.value.filter(r => r.year === yearRef.value)
     const contents = scope.map(r => r.text)
 
-    // 金句：最长的一条
+    // 最长的一条：只考虑有正文的说说
     let longest: { text: string; time: string; tid: string; year: number } | null = null
+    let longestLength = 0
+    let totalChars = 0
+    let imageMessageCount = 0
+    let videoMessageCount = 0
+    let repostCount = 0
+    let pureTextCount = 0
+    let locationCount = 0
+    const locationMap = new Map<string, number>()
+
+    const interactorMap = new Map<string, { uin: string; name: string; count: number }>()
+    const commenterMap = new Map<string, { uin: string; name: string; count: number }>()
+    const likerMap = new Map<string, { uin: string; name: string; count: number }>()
+
     for (const r of scope) {
-      if (!longest || r.text.length > longest.text.length) {
+      totalChars += r.charCount
+      if (r.text && r.charCount > longestLength) {
         longest = { text: r.text, time: r.time, tid: r.tid, year: r.year }
+        longestLength = r.charCount
       }
+      if (r.imageCount > 0) imageMessageCount++
+      if (r.videoCount > 0) videoMessageCount++
+      if (r.isRepost) repostCount++
+      if (r.imageCount === 0 && r.videoCount === 0 && !r.isRepost) pureTextCount++
+      if (r.location) {
+        locationCount++
+        locationMap.set(r.location, (locationMap.get(r.location) || 0) + 1)
+      }
+      for (const p of r.interactors) bumpMap(interactorMap, p)
+      for (const p of r.commenters) bumpMap(commenterMap, p)
+      for (const p of r.likers) bumpMap(likerMap, p)
     }
 
-    // 互动最多的人
-    const interactorMap = new Map<string, { uin: string; name: string; count: number }>()
-    for (const r of scope) {
-      for (const p of r.interactors) {
-        let rec = interactorMap.get(p.uin)
-        if (!rec) {
-          rec = { uin: p.uin, name: p.name, count: 0 }
-          interactorMap.set(p.uin, rec)
-        }
-        rec.count++
-      }
-    }
-    let topInteractor: { uin: string; name: string; count: number } | null = null
-    interactorMap.forEach(rec => {
-      if (!topInteractor || rec.count > topInteractor.count) topInteractor = rec
-    })
+    const topInteractor = topOfMap(interactorMap)
+    const topCommenter = topOfMap(commenterMap)
+    const topLiker = topOfMap(likerMap)
+
+    // 常去地点
+    const sortedLocations = Array.from(locationMap.entries())
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value)
+    const topLocations = sortedLocations.slice(0, 8).map(x => ({
+      ...x,
+      pct: locationCount ? Math.round((x.value / locationCount) * 100) : 0
+    }))
 
     // 特别的日子：按主题识别，每类取最近一条
     const specialDays: SpecialDay[] = []
     for (const topic of SPECIAL_TOPICS) {
       let hit: RawMessage | null = null
       for (const r of scope) {
-        if (topic.keywords.some(k => r.text.includes(k))) {
+        if (r.text && topic.keywords.some(k => r.text.includes(k))) {
           if (!hit || r.time > hit.time) hit = r
         }
       }
@@ -1088,7 +1745,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
           key: topic.key,
           label: topic.label,
           mark: topic.mark,
-          text: stripEm(hit.text).slice(0, 60),
+          text: cleanPlain(hit.text).slice(0, 60),
           time: hit.time,
           tid: hit.tid,
           year: hit.year
@@ -1097,11 +1754,25 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
     }
 
     return {
+      loaded: detailLoaded.value,
+      totalMessages: scope.length,
       contents,
       longestContent: longest,
+      longestLength,
+      totalChars,
+      averageChars: scope.length ? Math.round(totalChars / scope.length) : 0,
+      imageMessageCount,
+      videoMessageCount,
+      repostCount,
+      pureTextCount,
       words: buildWordFreq(contents),
       topInteractor,
-      specialDays
+      topCommenter,
+      topLiker,
+      specialDays,
+      locationCount,
+      uniqueLocations: locationMap.size,
+      topLocations
     }
   })
 
@@ -1117,40 +1788,114 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       const items: RawMessage[] = []
       for (const y of years) {
         const list = await messagesStore.loadYear(y)
-        const yearNum = parseInt(String(y), 10)
-        for (const m of list) {
+        const fallbackYear = parseInt(String(y), 10)
+        for (const m of list as any[]) {
           // 真实评论数（优先接口总数，回退全量评论列表长度），供年报统计修正
-          const commentTotal = (m as any).commenttotal
-            || ((m as any).custom_comments && (m as any).custom_comments.length)
+          const commentTotal = m.commenttotal
+            || (m.custom_comments && m.custom_comments.length)
             || 0
           // 真实点赞数（like.total 或平铺 likes 数组长度），供年报统计修正
-          const likeTotal = (m as any).like?.total
-            || ((m as any).likes && (m as any).likes.length)
+          const likeTotal = m.like?.total
+            || (m.likes && m.likes.length)
             || 0
-          const tid = String((m as any).tid ?? '')
-          if (commentTotal > 0 && tid) commentFix.value.set(tid, commentTotal)
-          if (likeTotal > 0 && tid) likeFix.value.set(tid, likeTotal)
-          const raw = (m as any).content || m.title || ''
-          const text = String(raw).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-          if (!text) continue
-          // 该说说下的互动者（评论 / 点赞）
-          const interactors: { uin: string; name: string }[] = []
-          const lists = [(m as any).commentlist || [], (m as any).likes || []]
-          for (const list2 of lists) {
-            for (const p of list2) {
-              const uin = p && (p.uin || p.uin64 || p.id)
-              if (!uin) continue
-              const k = String(uin)
-              const name = (p.name || p.nickname || p.nick || '').trim() || k
-              interactors.push({ uin: k, name })
+          const tid = String(m.tid ?? '')
+          if (commentTotal > 0 && tid && commentTotal > (commentFix.value.get(tid) || 0)) {
+            commentFix.value.set(tid, commentTotal)
+          }
+          if (likeTotal > 0 && tid && likeTotal > (likeFix.value.get(tid) || 0)) {
+            likeFix.value.set(tid, likeTotal)
+          }
+
+          // 原始正文：优先 content（全文），回退 custom_content / title
+          const rawText = m.content || m.custom_content || m.title || ''
+          const text = cleanPlain(rawText)
+          const time = String(m.custom_create_time || m.time || '')
+          const parsed = parseTime(time)
+          const yearNum = parsed ? parsed.getFullYear() : fallbackYear
+
+          // 媒体与转发
+          const pics = Array.isArray(m.custom_images)
+            ? m.custom_images
+            : Array.isArray(m.pic)
+              ? m.pic
+              : Array.isArray(m.pic_list)
+                ? m.pic_list
+                : []
+          const videoArr = Array.isArray(m.custom_videos)
+            ? m.custom_videos
+            : Array.isArray(m.video)
+              ? m.video
+              : []
+          const hasEmbeddedVideo = pics.some((p: any) => p && p.is_video && p.video_info)
+          const imageCount = pics.length
+          const videoCount = videoArr.length + (hasEmbeddedVideo && !videoArr.length ? 1 : 0)
+          const isRepost = !!(m.rt_tid || m.rt_con)
+
+          // 地点
+          let location = ''
+          const lbs = m.lbs
+          if (lbs) {
+            location = String(lbs.idname || lbs.name || '').trim()
+          }
+          if (!location && m.custom_lbsInfo) {
+            location = String(
+              m.custom_lbsInfo.formatted_addresses?.recommend
+              || m.custom_lbsInfo.address
+              || ''
+            ).trim()
+          }
+
+          // 互动者：评论（含二级回复）+ 点赞
+          const collectPerson = (p: any): PersonRef | null => {
+            if (!p) return null
+            const uinRaw = p.uin ?? p.uin64 ?? p.id ?? p.poster?.uin ?? p.poster?.id
+            const uin = uinRaw != null ? String(uinRaw).trim() : ''
+            if (!uin) return null
+            const name = String(
+              p.name || p.nick || p.nickname || p.poster?.name || p.poster?.nickname || p.poster?.nick || ''
+            ).trim()
+            return { uin, name: name || uin }
+          }
+          const commenters: PersonRef[] = []
+          const commentList = Array.isArray(m.custom_comments) && m.custom_comments.length
+            ? m.custom_comments
+            : Array.isArray(m.commentlist)
+              ? m.commentlist
+              : []
+          for (const c of commentList) {
+            const cp = collectPerson(c)
+            if (cp) commenters.push(cp)
+            if (Array.isArray(c?.list_3)) {
+              for (const rep of c.list_3) {
+                const rp = collectPerson(rep)
+                if (rp) commenters.push(rp)
+              }
             }
           }
+          const likers: PersonRef[] = []
+          const likeList = Array.isArray(m.likes) && m.likes.length
+            ? m.likes
+            : Array.isArray(m.like?.list)
+              ? m.like.list
+              : []
+          for (const p of likeList) {
+            const lp = collectPerson(p)
+            if (lp) likers.push(lp)
+          }
+
           items.push({
             year: yearNum,
-            tid: String((m as any).tid ?? ''),
+            tid,
             text,
-            time: (m as any).custom_create_time || m.time || '',
-            interactors
+            time,
+            interactors: commenters.concat(likers),
+            commenters,
+            likers,
+            imageCount,
+            videoCount,
+            isRepost,
+            location,
+            charCount: text.replace(/\s+/g, '').length
           })
         }
       }
@@ -1161,31 +1906,8 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
     }
   }
 
-  /** 章节文案（自动按顺序编号） */
-  const chapters = computed<ReportChapter[]>(() => {
-    const s = stats.value
-    const d = detail.value
-    return [
-      describeCover(s),
-      describeOverview(s),
-      describeModules(s),
-      describeFirst(s),
-      describeYears(s),
-      describeMonths(s),
-      describeNight(s),
-      describeInteractions(s),
-      describeHighlight(s),
-      describeQuote(s, d),
-      describeWriting(s),
-      describeAlbum(s),
-      describeVisitors(s),
-      describeFriendDist(s),
-      describePeople(s, d),
-      describeSpecialDay(s, d),
-      describeWord(d),
-      describeConclusion(s, d)
-    ].map((ch, i) => ({ ...ch, num: `§ ${String(i + 1).padStart(2, '0')}` }))
-  })
+  /** 章节文案（自动按顺序编号；可选章节无数据时跳过） */
+  const chapters = computed<ReportChapter[]>(() => buildChapters(stats.value, detail.value))
 
   /** 首页用的第一条说说（无需年报） */
   const firstMessage = computed<MessageIndex | null>(() => {
