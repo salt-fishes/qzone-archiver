@@ -13,6 +13,8 @@
  * 占位图使用内联 SVG data URL，不新增 spa-dist 产物文件，file:// 离线可用。
  */
 
+import { legacyMediaCandidates } from './formatContent'
+
 const PLACEHOLDER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
 <rect width="400" height="300" fill="#F6F1E7"/>
 <rect x="12" y="12" width="376" height="276" rx="2" fill="none" stroke="#D8CFBC" stroke-width="2" stroke-dasharray="7 7"/>
@@ -36,6 +38,48 @@ function isExcluded(el: Element): boolean {
 }
 
 /**
+ * 旧档案本地媒体路径回退：当前地址失败时尝试 candidate 列表里的下一个地址。
+ * 命中候选时阻止 error 继续传递（避免组件 @error 提前渲染占位 / 失败态）。
+ */
+function tryLegacyMediaRetry(
+  node: HTMLImageElement | HTMLVideoElement,
+  isImage: boolean,
+  event: Event
+): boolean {
+  const dataset = (node as HTMLElement).dataset
+  const failing = (node as HTMLImageElement).src || (node as HTMLVideoElement).currentSrc || ''
+  if (!dataset || !failing) return false
+  // 元素被虚拟滚动复用到新地址：清理上一轮回退状态
+  if (dataset.legacyBase) {
+    const known =
+      failing === dataset.legacyBase || legacyMediaCandidates(dataset.legacyBase).includes(failing)
+    if (!known) {
+      delete dataset.legacyBase
+      delete dataset.legacyTried
+    }
+  }
+  if (!dataset.legacyBase) dataset.legacyBase = failing
+  const candidates = legacyMediaCandidates(dataset.legacyBase)
+  if (!candidates.length) return false
+  const tried = new Set((dataset.legacyTried || '').split('|').filter(Boolean))
+  tried.add(dataset.legacyBase)
+  tried.add(failing)
+  const next = candidates.find(c => !tried.has(c))
+  if (!next) return false
+  tried.add(next)
+  dataset.legacyTried = Array.from(tried).join('|')
+  node.src = next
+  if (!isImage) {
+    const video = node as HTMLVideoElement
+    if (typeof video.load === 'function') video.load()
+  }
+  // 捕获阶段拦截：不触发组件自身的 @error 占位逻辑
+  event.stopPropagation?.()
+  event.stopImmediatePropagation?.()
+  return true
+}
+
+/**
  * 处理一次资源加载失败事件（在 document 捕获阶段调用）
  *
  * `<img>` / `<video>` 的 error 事件不冒泡，但可在捕获阶段于祖先拦截，
@@ -50,6 +94,9 @@ export function onMediaError(event: Event): void {
 
   const node = el as HTMLImageElement | HTMLVideoElement
   if (isExcluded(node)) return
+
+  // 旧档案路径先尝试裸文件 / 嵌套 MIME 目录，全部失败后才进入影像缺失占位
+  if (tryLegacyMediaRetry(node, isImage, event)) return
 
   const dataset = (node as HTMLElement).dataset
   if (dataset) dataset.mediaFallback = '1'

@@ -35,7 +35,8 @@ export function useFlexSearch(source: Ref<MessageIndex[]>) {
     results.value = source.value
     const lib = await ensureLib()
     index = new lib.Document({
-      tokenize: 'forward',
+      // full：中文连续词也能按任意子串命中（forward 仅能匹配词首，搜「手机壳」会漏掉整句）
+      tokenize: 'full',
       optimize: true,
       document: {
         id: 'tid',

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   normalizeLegacyMimeSuffix,
   resolveModulePath,
+  legacyMediaCandidates,
 } from '../../archive-viewer/src/utils/formatContent.ts';
 
 describe('SPA 历史 MIME 风格后缀归一化', () => {
@@ -42,5 +43,30 @@ describe('SPA 历史 MIME 风格后缀归一化', () => {
     const album = resolveModulePath('Albums/其他/说说和日志相册/01.jpeg', 'Albums');
     expect(album.endsWith('/Albums/其他/说说和日志相册/01.jpeg')).toBe(true);
     expect(album).not.toContain('/Albums/Albums/');
+  });
+
+  it('legacyMediaCandidates 为主路径失败提供裸文件 / 嵌套 MIME 目录回退', () => {
+    const dev = legacyMediaCandidates('http://127.0.0.1:5175/Shares/images/c716791f.jpeg');
+    expect(dev).toEqual([
+      'http://127.0.0.1:5175/Shares/images/c716791f',
+      'http://127.0.0.1:5175/Shares/images/c716791f.image/jpeg',
+    ]);
+
+    // 旧路径本身以 .image/jpeg 结尾时，回退裸文件与归一化 .jpeg，不重复原地址
+    const legacy = legacyMediaCandidates('file:///D:/shanmao/Shares/images/c716791f.image/jpeg');
+    expect(legacy).toContain('file:///D:/shanmao/Shares/images/c716791f');
+    expect(legacy).toContain('file:///D:/shanmao/Shares/images/c716791f.jpeg');
+    expect(legacy).not.toContain('file:///D:/shanmao/Shares/images/c716791f.image/jpeg');
+
+    // 视频条目（.video/mp4）
+    const video = legacyMediaCandidates('http://127.0.0.1:5175/Messages/images/abc.mp4');
+    expect(video).toEqual([
+      'http://127.0.0.1:5175/Messages/images/abc',
+      'http://127.0.0.1:5175/Messages/images/abc.video/mp4',
+    ]);
+
+    // 远程地址、模块外路径不参与回退
+    expect(legacyMediaCandidates('https://example.com/broken.jpg')).toEqual([]);
+    expect(legacyMediaCandidates('http://127.0.0.1:5175/Common/images/avatar.jpeg')).toEqual([]);
   });
 });

@@ -59,8 +59,28 @@ function loadScript<T>(src: string, varName?: string): Promise<T> {
       }
       resolve(data as T)
     }
-    script.onerror = () => reject(new Error(`数据文件加载失败: ${src}`))
+    script.onerror = () => {
+      const err = new Error(`数据文件加载失败: ${src}`) as Error & { code?: string }
+      err.code = 'SCRIPT_LOAD_ERROR'
+      reject(err)
+    }
     document.head.appendChild(script)
+  })
+}
+
+/**
+ * 索引脚本加载：旧版导出器可能不生成「0 条记录」模块的索引文件
+ * （如 D:\shanmao 无 Diaries / Favorites / Friends 目录）。
+ * 仅当脚本网络/路径加载失败（SCRIPT_LOAD_ERROR）时按空索引 [] 处理，
+ * 让页面展示友好的空状态；脚本存在但变量缺失等异常仍按错误抛出。
+ */
+function loadIndexScript<T>(src: string, varName: string): Promise<T[]> {
+  return loadScript<T[]>(src, varName).catch((e: any) => {
+    if (e?.code === 'SCRIPT_LOAD_ERROR') {
+      console.info(`[data-loader] 索引文件未导出，按空数据处理: ${src}`)
+      return []
+    }
+    throw e
   })
 }
 
@@ -76,7 +96,7 @@ export async function loadUserInfo(): Promise<UserInfo> {
  * SPA 启动时立即调用，用于侧边栏目录与搜索
  */
 export async function loadMessagesIndex(): Promise<MessageIndex[]> {
-  return loadScript<MessageIndex[]>(`${MESSAGES_BASE}data/messages-index.js`, 'messagesIndex')
+  return loadIndexScript<MessageIndex>(`${MESSAGES_BASE}data/messages-index.js`, 'messagesIndex')
 }
 
 /**
@@ -104,7 +124,7 @@ export async function loadMessagesDeleted(): Promise<DeletedMessage[]> {
  * SPA 启动时立即调用，用于侧边栏目录与搜索
  */
 export async function loadVisitorsIndex(): Promise<VisitorIndex[]> {
-  return loadScript<VisitorIndex[]>(`${VISITORS_BASE}data/visitors-index.js`, 'visitorsIndex')
+  return loadIndexScript<VisitorIndex>(`${VISITORS_BASE}data/visitors-index.js`, 'visitorsIndex')
 }
 
 /**
@@ -123,7 +143,7 @@ export async function loadVisitorsByYear(year: number | string): Promise<Visitor
  * SPA 启动时立即调用，用于侧边栏目录与搜索
  */
 export async function loadFavoritesIndex(): Promise<FavoriteIndex[]> {
-  return loadScript<FavoriteIndex[]>(`${FAVORITES_BASE}data/favorites-index.js`, 'favoritesIndex')
+  return loadIndexScript<FavoriteIndex>(`${FAVORITES_BASE}data/favorites-index.js`, 'favoritesIndex')
 }
 
 /**
@@ -142,7 +162,7 @@ export async function loadFavoritesByYear(year: number | string): Promise<Favori
  * SPA 启动时立即调用，用于侧边栏目录与搜索
  */
 export async function loadBoardsIndex(): Promise<BoardIndex[]> {
-  return loadScript<BoardIndex[]>(`${BOARDS_BASE}data/boards-index.js`, 'boardsIndex')
+  return loadIndexScript<BoardIndex>(`${BOARDS_BASE}data/boards-index.js`, 'boardsIndex')
 }
 
 /**
@@ -168,7 +188,7 @@ export async function loadBoardsByYear(year: number | string): Promise<Board[]> 
  * SPA 启动时立即调用，用于侧边栏目录与搜索
  */
 export async function loadSharesIndex(): Promise<ShareIndex[]> {
-  return loadScript<ShareIndex[]>(`${SHARES_BASE}data/shares-index.js`, 'sharesIndex')
+  return loadIndexScript<ShareIndex>(`${SHARES_BASE}data/shares-index.js`, 'sharesIndex')
 }
 
 /**
@@ -187,7 +207,7 @@ export async function loadSharesByYear(year: number | string): Promise<Share[]> 
  * SPA 启动时立即调用，用于侧边栏目录与搜索
  */
 export async function loadVideosIndex(): Promise<VideoIndex[]> {
-  return loadScript<VideoIndex[]>(`${VIDEOS_BASE}data/videos-index.js`, 'videosIndex')
+  return loadIndexScript<VideoIndex>(`${VIDEOS_BASE}data/videos-index.js`, 'videosIndex')
 }
 
 /**
@@ -208,7 +228,7 @@ export async function loadVideosByYear(year: number | string): Promise<Video[]> 
  * 好友不按年份分片，索引即全量列表（轻量字段）
  */
 export async function loadFriendsIndex(): Promise<FriendIndex[]> {
-  return loadScript<FriendIndex[]>(`${FRIENDS_BASE}data/friends-index.js`, 'friendsIndex')
+  return loadIndexScript<FriendIndex>(`${FRIENDS_BASE}data/friends-index.js`, 'friendsIndex')
 }
 
 /**
@@ -225,7 +245,7 @@ export async function loadFriendsGroup(): Promise<FriendGroup[]> {
  * 加载日志索引（位于 Blogs/data/blogs-index.js）
  */
 export async function loadBlogsIndex(): Promise<BlogIndex[]> {
-  return loadScript<BlogIndex[]>(`${BLOGS_BASE}data/blogs-index.js`, 'blogsIndex')
+  return loadIndexScript<BlogIndex>(`${BLOGS_BASE}data/blogs-index.js`, 'blogsIndex')
 }
 
 /**
@@ -245,7 +265,7 @@ export async function loadBlogsByYear(year: number | string): Promise<Blog[]> {
  * 加载日记索引（位于 Diaries/data/diaries-index.js）
  */
 export async function loadDiariesIndex(): Promise<DiaryIndex[]> {
-  return loadScript<DiaryIndex[]>(`${DIARIES_BASE}data/diaries-index.js`, 'diariesIndex')
+  return loadIndexScript<DiaryIndex>(`${DIARIES_BASE}data/diaries-index.js`, 'diariesIndex')
 }
 
 /**
@@ -266,7 +286,7 @@ export async function loadDiariesByYear(year: number | string): Promise<Diary[]>
  * 仅含相册元信息，不含 photoList
  */
 export async function loadPhotosIndex(): Promise<AlbumIndex[]> {
-  return loadScript<AlbumIndex[]>(`${PHOTOS_BASE}data/photos-index.js`, 'photosIndex')
+  return loadIndexScript<AlbumIndex>(`${PHOTOS_BASE}data/photos-index.js`, 'photosIndex')
 }
 
 /**

@@ -367,8 +367,8 @@ export interface BoardIndex {
   nickname: string
   /** 已格式化时间字符串 'YYYY-MM-DD HH:mm:ss' */
   time: string
-  /** 原始 unix 秒，用于排序与唯一性 */
-  pubtime: number
+  /** 原始 unix 秒或旧版导出器的 'YYYY-MM-DD HH:mm:ss' 字符串 */
+  pubtime: number | string
   /** 是否私密留言 */
   secret: boolean
   /** 回复数量 */
@@ -401,8 +401,8 @@ export interface Board {
   nickname: string
   /** 已含本地图片路径的 HTML 内容 */
   htmlContent: string
-  /** unix 秒 */
-  pubtime: number
+  /** unix 秒或旧版导出器的 'YYYY-MM-DD HH:mm:ss' 字符串 */
+  pubtime: number | string
   secret: number
   replyList?: BoardReply[]
   [key: string]: any

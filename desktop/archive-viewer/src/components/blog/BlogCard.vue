@@ -57,8 +57,12 @@ const emit = defineEmits<{ open: [index: BlogIndex] }>()
 
 // 无标题时显示占位文案
 const displayTitle = computed(() => props.index.title || '(无标题)')
-// 摘要去格式化后展示
-const displayDesc = computed(() => stripFormatting(props.index.desc || ''))
+// 摘要去格式化后展示；旧导出器会把内部 effect1 写进 desc（纯数字，如 134218249），
+// 不是正文摘要，直接忽略，避免卡片出现无意义数字
+const displayDesc = computed(() => {
+  const clean = stripFormatting(props.index.desc || '')
+  return /^\d+$/.test(clean) ? '' : clean
+})
 
 function handleClick() {
   if (props.clickable) emit('open', props.index)

@@ -7,11 +7,11 @@
     @close="handleClose"
   >
     <div v-if="loading" class="loading-tip">正在加载相册详情…</div>
-    <div v-else-if="!album" class="empty-tip">相册数据未找到</div>
+    <div v-else-if="!album && !isNoAccess" class="empty-tip">相册数据未找到</div>
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.createTime || formatUnixTime(album.createtime || 0) }}</span>
+        <span class="meta">{{ index?.createTime || formatUnixTime(album?.createtime || 0) }}</span>
         <span v-if="displayClassName" class="meta meta-tag">{{ displayClassName }}</span>
         <span v-if="modifyTimeText" class="meta">修改于 {{ modifyTimeText }}</span>
         <span class="meta">{{ isNoAccess ? '未采集' : `照片 ${photoList.length}` }}</span>
@@ -20,11 +20,11 @@
       <!-- 标题 -->
       <h3 class="detail-title">{{ displayTitle }}</h3>
 
-      <!-- 描述 -->
+      <!-- 描述（未备份相册详情分片可能缺失，全部可选访问） -->
       <div
-        v-if="album.desc"
+        v-if="album?.desc"
         class="detail-text"
-        v-html="formatContent(album.desc)"
+        v-html="formatContent(album?.desc || '')"
       ></div>
 
       <!-- 未备份（无权限相册）：明确说明原因，不再显示空白网格 -->

@@ -11,7 +11,7 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.time || formatUnixTime(board.pubtime) }}</span>
+        <span class="meta">{{ index?.time || boardTimeText(board.pubtime) }}</span>
         <span class="meta">№ {{ board.uin }}</span>
         <span v-if="board.secret == 1" class="meta meta-tag">私密</span>
       </div>
@@ -90,9 +90,15 @@ const visible = computed({
   set: v => emit('update:modelValue', v)
 })
 
+/** 兼容新档案 unix 秒与旧档案日期字符串两种 pubtime */
+function boardTimeText(pubtime: number | string | undefined): string {
+  if (typeof pubtime === 'string' && pubtime.trim()) return pubtime
+  return formatUnixTime(Number(pubtime) || 0)
+}
+
 const titleText = computed(() => {
   const name = props.index?.nickname || props.board?.nickname || '留言'
-  const time = props.index?.time || (props.board ? formatUnixTime(props.board.pubtime) : '')
+  const time = props.index?.time || (props.board ? boardTimeText(props.board.pubtime) : '')
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 

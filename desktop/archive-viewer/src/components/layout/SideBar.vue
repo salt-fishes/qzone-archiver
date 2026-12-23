@@ -175,7 +175,8 @@ const subEntries = computed<SubEntry[]>(() => {
       return photosStore.index.map(album => ({
         to: `/photos?album=${album.albumId}`,
         label: album.name || '(未命名相册)',
-        count: album.photoCount,
+        // 未备份相册不展示「照片数」以免被误认为已下载；改为标明未备份
+        count: album.noAccess ? '未备' : album.photoCount,
       }))
     case '/friends':
       // groupLists 是 [组名, 好友数组][] 二元组数组——

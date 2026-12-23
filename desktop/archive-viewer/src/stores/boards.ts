@@ -80,16 +80,30 @@ export const useBoardsStore = defineStore('boards', () => {
 
   /**
    * 根据索引项获取单条留言全量数据。
-   * 索引项的 time 为 'YYYY-MM-DD HH:mm:ss'，全量数据 pubtime 为 unix 秒，
-   * 索引项 pubtime 与全量数据 pubtime 均为 unix 秒，直接数值比较。
-   * 留言无唯一 tid，用 uin + pubtime 双重匹配。
+   * 留言无唯一 tid，用 uin + 时间匹配。
+   * 注意：不同版本导出器的时间字段类型不一致——新档案 pubtime 为 unix 秒，
+   * 旧档案（如 D:\shanmao）pubtime 为 'YYYY-MM-DD HH:mm:ss' 字符串；
+   * 统一做字符串 / 数值双比较，并允许回退到索引的 time 字段。
    */
+  function sameBoardTime(b: Board, idx: BoardIndex): boolean {
+    const bp = b.pubtime as unknown
+    const ip = idx.pubtime as unknown
+    if (bp === undefined || bp === null || bp === '') return false
+    if (String(bp) === String(ip)) return true
+    const bn = Number(bp)
+    const inn = Number(ip)
+    if (Number.isFinite(bn) && Number.isFinite(inn) && bn === inn) return true
+    if (idx.time && String(bp) === String(idx.time)) return true
+    return !!(b as any).time && !!idx.time && String((b as any).time) === String(idx.time)
+  }
+
   async function getBoardByIndex(idx: BoardIndex): Promise<Board | undefined> {
     const year = (idx.time || '').substring(0, 4)
     if (!year) return undefined
     const items = await loadYear(year)
-    return items.find(b =>
-      String(b.uin) === String(idx.uin) && Number(b.pubtime) === Number(idx.pubtime)
+    return (
+      items.find(b => String(b.uin) === String(idx.uin) && sameBoardTime(b, idx)) ||
+      items.find(b => sameBoardTime(b, idx))
     )
   }
 

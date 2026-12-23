@@ -377,6 +377,64 @@ describe('列表类型标签左移与分段折叠', () => {
   });
 });
 
+describe('富数据档案适配（山猫档案）', () => {
+  it('说说搜索使用 full 分词，支持中文连续词任意子串命中', () => {
+    const src = readFileSync(join(SPA_SRC, 'composables/useFlexSearch.ts'), 'utf8');
+    expect(src).toContain("tokenize: 'full'");
+    expect(src).not.toContain("tokenize: 'forward'");
+  });
+
+  it('日志卡片忽略旧导出器写入的纯数字摘要；分享来源标题按正常正文展示', () => {
+    const blog = readFileSync(join(SPA_SRC, 'components/blog/BlogCard.vue'), 'utf8');
+    expect(blog).toContain('/^\\d+$/.test(clean)');
+    expect(blog).toContain("return /^\\d+$/.test(clean) ? '' : clean");
+    const share = readFileSync(join(SPA_SRC, 'components/share/ShareCard.vue'), 'utf8');
+    expect(share).toContain('<p v-else-if="index.sourceTitle" class="entry-text"');
+    expect(share).not.toContain('index.sourceTitle" class="entry-text entry-text-empty"');
+  });
+
+  it('相册筛选摘要按当前结果汇总照片数，不再固定用全量 totalPhotos', () => {
+    const src = readFileSync(join(SPA_SRC, 'views/PhotosView.vue'), 'utf8');
+    expect(src).toContain('const resultsPhotoCount = computed');
+    expect(src).toContain('album.photoCount || 0');
+    expect(src).toContain('${resultsPhotoCount.value} 张照片');
+    expect(src).not.toContain('${photosStore.totalPhotos} 张照片 · ${sortLabel.value}');
+  });
+
+  it('侧栏相册子索引对未备份相册显示「未备」而非照片数', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/layout/SideBar.vue'), 'utf8');
+    expect(src).toContain("album.noAccess ? '未备' : album.photoCount");
+  });
+
+  it('未备份相册详情分片缺失时仍显示未备份说明', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/photo/AlbumDetailModal.vue'), 'utf8');
+    expect(src).toContain('!album && !isNoAccess');
+    expect(src).toContain('album?.desc');
+    expect(src).toContain('album?.createtime || 0');
+    expect(src).toContain('isNoAccess ? \'未采集\'');
+  });
+
+  it('留言详情匹配兼容 pubtime 为 unix 秒或日期字符串两种旧格式', () => {
+    const stores = readFileSync(join(SPA_SRC, 'stores/boards.ts'), 'utf8');
+    expect(stores).toContain('function sameBoardTime');
+    expect(stores).toContain('String(bp) === String(ip)');
+    expect(stores).toContain('Number.isFinite(bn) && Number.isFinite(inn) && bn === inn');
+    expect(stores).toContain('String(bp) === String(idx.time)');
+    expect(stores).not.toContain('Number(b.pubtime) === Number(idx.pubtime)');
+    const modal = readFileSync(join(SPA_SRC, 'components/board/BoardDetailModal.vue'), 'utf8');
+    expect(modal).toContain('function boardTimeText');
+    expect(modal).toContain('typeof pubtime === \'string\' && pubtime.trim()');
+  });
+
+  it('缺失的模块索引按空数组处理，避免空模块页显示原始 404 错误', () => {
+    const loader = readFileSync(join(SPA_SRC, 'api/data-loader.ts'), 'utf8');
+    expect(loader).toContain('function loadIndexScript<T>');
+    expect(loader).toContain("e?.code === 'SCRIPT_LOAD_ERROR'");
+    // 10 个模块索引加载函数全部改用空索引回退
+    expect((loader.match(/loadIndexScript</g) || []).length).toBeGreaterThanOrEqual(11); // 含函数自身定义
+  });
+});
+
 describe('设计令牌有效性（P2）', () => {
   it('--line-1 是合法边框简写（不再嵌套 --rule 导致 border 计算为 none）', () => {
     const tokens = readFileSync(join(SPA_SRC, 'styles/tokens.scss'), 'utf8');

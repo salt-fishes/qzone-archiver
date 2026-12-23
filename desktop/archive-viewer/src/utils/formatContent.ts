@@ -55,6 +55,53 @@ export function normalizeLegacyMimeSuffix(filepath: string): string {
   )
 }
 
+/** 归档模块图片目录（用于识别本地媒体失败后是否可尝试旧布局回退） */
+const LEGACY_MEDIA_PATH_RE =
+  /\/(?:Messages|Albums|Blogs|Videos|Boards|Favorites|Shares|Friends|Visitors|Diaries)\/images\//i
+const LEGACY_NESTED_SUFFIX_RE = /^(.*)\.(image|video|audio)\/([a-z0-9.+-]+)$/i
+const NORMAL_MEDIA_EXT_RE = /\.([a-z0-9]+)$/i
+const VIDEO_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov'])
+const AUDIO_EXTS = new Set(['mp3', 'm4a', 'mpeg', 'ogg', 'wav'])
+
+/**
+ * 旧档案本地媒体路径的回退候选（按优先级：无后缀裸文件 → 嵌套 MIME 目录 → 归一化扩展名）。
+ *
+ * 背景：v5.6.0 及更早导出数据里的 custom_filepath 形如
+ * `images/<hash>.image/jpeg`。不同版本/环境的落盘结果并不一致：
+ *   - 现代下载器清洗为 `<hash>.jpeg`（resolveModulePath 当前主路径）；
+ *   - 旧版归档保留了裸文件 `<hash>` 与嵌套目录 `<hash>.image/jpeg`。
+ * 仅当主路径加载失败时，由全局媒体兜底按候选依次重试，避免旧档案图片全部变成「影像缺失」。
+ * 仅处理归档模块 `images/` 下的路径；远程 URL、头像、表情不参与。
+ */
+export function legacyMediaCandidates(url: string): string[] {
+  if (!url) return []
+  const split = url.match(/^([^?#]*)([?#].*)?$/)
+  const pathPart = split?.[1] || ''
+  const suffix = split?.[2] || ''
+  if (!LEGACY_MEDIA_PATH_RE.test(pathPart)) return []
+  let stem = ''
+  let ext = ''
+  const nested = pathPart.match(LEGACY_NESTED_SUFFIX_RE)
+  if (nested) {
+    stem = nested[1]
+    ext = nested[3].replace(/\+.*$/, '').toLowerCase()
+  } else {
+    const m = pathPart.match(NORMAL_MEDIA_EXT_RE)
+    if (!m) return []
+    ext = m[1].toLowerCase()
+    stem = pathPart.slice(0, -m[0].length)
+  }
+  if (!stem || !ext) return []
+  const group = VIDEO_EXTS.has(ext) ? 'video' : AUDIO_EXTS.has(ext) ? 'audio' : 'image'
+  const subtype = ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext
+  const variants = [
+    `${stem}${suffix}`,
+    `${stem}.${group}/${subtype}${suffix}`,
+    `${stem}.${ext}${suffix}`,
+  ]
+  return [...new Set(variants)].filter(v => v !== url)
+}
+
 /**
  * 将模块内的相对路径（如 'images/xxx.jpeg'）转换为 SPA 可访问的 URL
  * @param filepath 模块内相对路径

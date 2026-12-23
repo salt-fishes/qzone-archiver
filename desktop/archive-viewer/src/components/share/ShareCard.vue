@@ -11,7 +11,7 @@
 
     <!-- 描述 -->
     <p v-if="index.desc" class="entry-text" :title="index.desc">{{ displayDesc }}</p>
-    <p v-else-if="index.sourceTitle" class="entry-text entry-text-empty" :title="index.sourceTitle">
+    <p v-else-if="index.sourceTitle" class="entry-text" :title="index.sourceTitle">
       {{ displaySourceTitle }}
     </p>
     <p v-else class="entry-text entry-text-empty">（无描述）</p>

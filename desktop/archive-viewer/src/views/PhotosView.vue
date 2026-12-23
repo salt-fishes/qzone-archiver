@@ -168,13 +168,18 @@ const baseResults = computed<AlbumIndex[]>(() => {
 
 const results = computed(() => sortByTime(baseResults.value, it => it.createTime, sortOrder.value))
 
+/** 当前筛选 / 搜索结果的相册照片总数（不再固定显示全部相册的 totalPhotos） */
+const resultsPhotoCount = computed(() =>
+  results.value.reduce((sum, album) => sum + (album.photoCount || 0), 0)
+)
+
 const searchMeta = computed(() => {
   if (query.value) {
     return `查询「${query.value}」 · 命中 ${results.value.length} 个相册 · ${sortLabel.value}`
   }
   const f = filterChips.value.find(c => c.key === filter.value)
   const prefix = f && f.key !== 'all' ? `${f.label} · ` : ''
-  return `${prefix}共 ${results.value.length} 个相册 · ${photosStore.totalPhotos} 张照片 · ${sortLabel.value}`
+  return `${prefix}共 ${results.value.length} 个相册 · ${resultsPhotoCount.value} 张照片 · ${sortLabel.value}`
 })
 
 async function handleOpen(idx: AlbumIndex) {
