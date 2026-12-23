@@ -47,14 +47,21 @@ const API_COMMON = {
      * @param {Comment} comment 评论
      */
     getCommentUser(comment) {
+        // 统一走共享 QZoneFields（poster/扁平字段、uin/id/fuin、nickname/nick/name 同一口径）
+        const fields = window.QZoneFields;
         if (comment.poster) {
             comment.poster.id = comment.poster.id || comment.poster.uin || comment.poster.fuin;
             comment.poster.uin = comment.poster.uin || comment.poster.id || comment.poster.fuin;
+            if (fields) {
+                const author = fields.commentAuthor(comment);
+                comment.poster.name = fields.personName(comment.poster) || author.name || '';
+            }
             return comment.poster;
         }
+        const author = fields ? fields.commentAuthor(comment) : null;
         return {
             uin: comment.uin || comment.fuin,
-            name: comment.name || comment.nick || comment.nickname
+            name: author ? author.name : (comment.nickname || comment.nick || comment.name)
         }
     },
 
@@ -146,19 +153,6 @@ const API_COMMON = {
     },
 
     /**
-     * 获取用户统计信息
-     */
-    getUserStatistics() {
-        let params = {
-            "uin": QZone.Common.Target.uin || API.Utils.initUin().Target.uin,
-            "param": 16,
-            "g_tk": QZone.Common.Config.gtk || API.Utils.initGtk(),
-            "qzonetoken": QZone.Common.Config.token || API.Utils.getQZoneToken()
-        }
-        return API.Utils.get(REST_URLS.USER_OVERVIEW_URL, params);
-    },
-
-    /**
      * 获取用户信息
      */
     getUserInfos() {
@@ -183,7 +177,7 @@ const API_COMMON = {
             "unikey": unikey,
             "g_tk": QZone.Common.Config.gtk || API.Utils.initGtk(),
         }
-        return API.Utils.get(LIKE_COUNT_URL, params);
+        return API.Utils.get(REST_URLS.LIKE_COUNT_URL, params);
     },
 
     /**
@@ -307,14 +301,14 @@ const API_COMMON = {
     getUserLogoUrl(uin) {
         // 桌面端修复：接口返回的 uin 可能是数字字符串（'2568678134'），
         // _.isFinite 对字符串返回 false 会误入 py.qlogo.cn/friend（该端点已失效，返回 400）；
-        // 统一按「纯数字」判断走 store.qq.com，仅真正的非数字 uin（朋友网/腾讯微博）走 py 分支。
-        if (!/^\d+$/.test(String(uin == null ? '' : uin))) {
+        // 统一按「纯数字」判断走共享 qzoneAvatarUrl，仅真正的非数字 uin（朋友网/腾讯微博）走 py 分支。
+        const raw = String(uin == null ? '' : uin);
+        if (!/^\d+$/.test(raw)) {
             // 这里简单判断一下，不是数字，就认为是朋友网的，腾讯微博的，也当朋友网，使用who判断太麻烦了。
             return 'http://py.qlogo.cn/friend/{0}/audited/100'.format(uin);
         }
-        return "https://qlogo{host}.store.qq.com/qzone/{uin}/{uin}/{size}".format({
-            host: QZone_Config.Common.AvatarHost <= 0 ? uin % 4 || 1 : QZone_Config.Common.AvatarHost,
-            uin: uin,
+        return window.QZoneFields.qzoneAvatarUrl(raw, {
+            host: QZone_Config.Common.AvatarHost,
             size: 100
         });
     },

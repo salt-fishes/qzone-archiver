@@ -11,7 +11,13 @@
     <ul v-else ref="likesListRef" class="likes-list">
       <li v-for="(item, i) in likes" :key="itemKey(item, i)" class="like-item">
         <div class="like-avatar">
-          <img v-if="avatarUrl(item)" :src="avatarUrl(item)" :alt="displayName(item)" />
+          <img
+            v-if="avatarUrl(item)"
+            :src="avatarUrl(item)"
+            :alt="displayName(item)"
+            loading="lazy"
+            @error="onAvatarError"
+          />
           <span v-else class="like-avatar-placeholder">{{ (displayName(item) || '?')[0] }}</span>
         </div>
         <div class="like-info">
@@ -29,11 +35,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ModalDialog from './ModalDialog.vue'
-import type { LikeItem } from '@/types'
+import { buildQzoneAvatarUrl } from '@/utils/formatContent'
+import { personAvatarUrl, personName } from '@/utils/people'
+import type { Person } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
-  likes: LikeItem[]
+  likes: Person[]
   loading?: boolean
   count?: number
 }>(), {
@@ -52,19 +60,25 @@ const titleText = computed(() => {
   return `点赞列表 · ${c}`
 })
 
-function displayName(item: LikeItem): string {
-  return item.nick || item.name || '匿名'
+function displayName(item: Person): string {
+  return personName(item, '匿名')
 }
 
-function avatarUrl(item: LikeItem): string {
-  if (!item.portrait) return ''
-  // QQ 头像 portrait 字段：可能是相对路径或完整 URL
-  if (item.portrait.startsWith('http')) return item.portrait
-  if (item.portrait.startsWith('//')) return 'https:' + item.portrait
-  return item.portrait
+function avatarUrl(item: Person): string {
+  return personAvatarUrl(item)
 }
 
-function itemKey(item: LikeItem, i: number): string {
+function onAvatarError(e: Event) {
+  const img = e.target as HTMLImageElement
+  if (!img.dataset.uin) return
+  if (img.src.includes('qlogo')) {
+    img.style.display = 'none'
+    return
+  }
+  img.src = buildQzoneAvatarUrl(img.dataset.uin)
+}
+
+function itemKey(item: Person, i: number): string {
   return item.uin ? String(item.uin) : `k${i}`
 }
 </script>

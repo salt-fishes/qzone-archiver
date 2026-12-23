@@ -3,9 +3,6 @@
  */
 const REST_URLS = {
 
-    /** 空间概览信息，可用于判断权限 */
-    USER_OVERVIEW_URL: "https://user.qzone.qq.com/proxy/domain/r.qzone.qq.com/cgi-bin/main_page_cgi",
-
     /** 个人信息 */
     USER_INFO_URL: "https://user.qzone.qq.com/proxy/domain/base.qzone.qq.com/cgi-bin/user/cgi_userinfo_get_all",
 

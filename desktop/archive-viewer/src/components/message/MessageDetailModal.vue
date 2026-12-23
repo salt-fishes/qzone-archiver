@@ -11,19 +11,19 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ formatDate(message) }}</span>
-        <span v-if="message.tid" class="meta">№ {{ message.tid }}</span>
-        <span v-if="message.lbs?.idname" class="meta">◷ {{ message.lbs.idname }}</span>
+        <span class="meta">{{ formatDateText(message) }}</span>
+        <span v-if="message.id" class="meta">№ {{ message.id }}</span>
+        <span v-if="message.location?.name" class="meta">◷ {{ message.location.name }}</span>
       </div>
 
       <!-- 引用块（转发说说） -->
-      <blockquote v-if="message.rt_con?.content" class="detail-quote">
-        <span class="quote-author">@ 转发 · {{ message.rt_tid || '原说说' }}</span>
+      <blockquote v-if="message.repost" class="detail-quote">
+        <span class="quote-author">@ 转发 · {{ message.repost.author?.name || message.repost.id || '原说说' }}</span>
         <div
           ref="quoteRef"
           class="quote-text"
           :class="{ 'is-clamped': !contentExpanded }"
-          v-html="formatContent(message.rt_con.content)"
+          v-html="formatContent(message.repost.content || '')"
         ></div>
       </blockquote>
 
@@ -79,22 +79,27 @@
         </span>
       </div>
 
-      <!-- 最近访问（扩展端勾选「最近访问」后随说说一并备份） -->
+      <!-- 评论树：直接展示在详情下方 -->
+      <div v-if="comments.length" ref="commentsRef" class="message-comments">
+        <CommentList :comments="comments" />
+      </div>
+
+      <!-- 最近访问 -->
       <section v-if="visitorList.length" class="detail-visitors">
         <h4 class="visitors-title">最近访问 <span class="visitors-count">{{ visitorsCount }}</span></h4>
         <ul class="visitors-list">
-          <li v-for="(v, i) in visitorList" :key="`v-${v.uin}-${i}`" class="visitor-item">
+          <li v-for="(v, i) in visitorList" :key="`v-${v.person.uin}-${i}`" class="visitor-item">
             <img
-              v-if="v.uin"
-              :src="qlogoUrl(v.uin)"
+              v-if="v.person.uin"
+              :src="personAvatarUrl(v.person)"
               class="visitor-avatar"
               alt=""
               loading="lazy"
               decoding="async"
               @error="hideAvatar"
             />
-            <span class="visitor-name">{{ v.name || v.uin || '匿名' }}</span>
-            <span v-if="v.time" class="visitor-time">{{ formatUnixTime(v.time) }}</span>
+            <span class="visitor-name">{{ personName(v.person) || v.person.uin || '匿名' }}</span>
+            <span v-if="v.visitedAt" class="visitor-time">{{ formatTime(v.visitedAt) }}</span>
           </li>
         </ul>
       </section>
@@ -106,12 +111,6 @@
       :likes="likeList"
       :count="likeCount"
     />
-    <!-- 子模态：评论树 -->
-    <CommentsModal
-      v-model="commentsVisible"
-      :comments="commentList"
-      :count="commentCount"
-    />
   </ModalDialog>
 </template>
 
@@ -120,11 +119,12 @@ import { computed, nextTick, ref, watch } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import DetailSheet from '@/components/common/DetailSheet.vue'
 import MediaGrid from '@/components/common/MediaGrid.vue'
+import CommentList from '@/components/common/CommentList.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import LikesModal from '@/components/common/LikesModal.vue'
-import CommentsModal from '@/components/common/CommentsModal.vue'
-import { formatContent, resolveModulePath, buildQzoneAvatarUrl, formatUnixTime } from '@/utils/formatContent'
-import type { Message, MediaImage, MediaVideo } from '@/types'
+import { formatContent, formatTime, mediaUrl } from '@/utils/formatContent'
+import { personAvatarUrl, personName } from '@/utils/people'
+import type { Comment, Message } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -143,11 +143,9 @@ const visible = computed({
 
 // 子模态控制
 const likesVisible = ref(false)
-const commentsVisible = ref(false)
+const commentsRef = ref<HTMLElement | null>(null)
 
 // ============ 长文截断（v5.4）============
-// 说说正文/转发引用过长时截断显示省略号，仅当实际溢出才显示「展开全文」；
-// 展开状态在切换说说/关闭弹窗时复位。
 const contentRef = ref<HTMLElement | null>(null)
 const quoteRef = ref<HTMLElement | null>(null)
 const contentExpanded = ref(false)
@@ -181,77 +179,42 @@ watch(
 
 const titleText = computed(() => {
   if (!props.message) return '说说详情'
-  const t = props.message.custom_create_time || ''
+  const t = formatTime(props.message.createdAt)
   return t ? `说说 · ${t.substring(0, 10)}` : '说说详情'
 })
 
 const mediaItems = computed<MediaItem[]>(() => {
   const m = props.message
   if (!m) return []
-  // 优先使用扩展端转换后的 custom_images，回退到 pic，最后才用 pic_list（兼容旧数据）
-  const pics: MediaImage[] = m.custom_images || m.pic || m.pic_list || []
-  // 视频封面也作为媒体项展示
-  const vids: MediaVideo[] = m.custom_videos || m.video || []
   const items: MediaItem[] = []
-  for (const p of pics) {
-    // 优先本地 custom_filepath（已下载到 Messages/images/），回退到远程 URL
-    const local = p.custom_filepath ? resolveModulePath(p.custom_filepath, 'Messages') : ''
-    const src = local || p.custom_url || p.hd_url || p.url1 || p.b_url || ''
-    const thumb = local || p.s_url || p.url3 || p.smallurl || p.b_url || p.url1 || ''
-    if (src && thumb) {
-      items.push({
-        src,
-        thumb,
-        type: 'image' as const,
-        caption: p.pic_id ? `№ ${p.pic_id}` : ''
-      })
-    }
+  for (const p of m.images || []) {
+    const src = mediaUrl(p)
+    if (!src) continue
+    items.push({ src, thumb: src, type: 'image' as const })
   }
-  for (const v of vids) {
-    // 修复视频项字段映射：
-    //   - 视频源：优先用本地 .mp4 文件（custom_filepath），避免远程 URL 签名过期
-    //   - 封面图：优先用 custom_pre_filepath（封面图专用字段），fallback 到 pic_url
-    //     之前误用 custom_filepath（视频文件路径）作封面，导致封面缺失
-    const videoLocal = v.custom_filepath ? resolveModulePath(v.custom_filepath, 'Messages') : ''
-    const videoSrc = videoLocal || v.custom_url || v.url3 || ''
-    const coverLocal = v.custom_pre_filepath ? resolveModulePath(v.custom_pre_filepath, 'Messages') : ''
-    const cover = coverLocal || v.custom_pre_url || v.pic_url || v.url1 || ''
-    if (cover && videoSrc) {
-      items.push({
-        src: videoSrc,
-        thumb: cover,
-        type: 'video' as const,
-        poster: cover
-      })
-    }
+  for (const v of m.videos || []) {
+    const src = mediaUrl(v.source)
+    const cover = mediaUrl(v.cover)
+    if (!src) continue
+    items.push({
+      src,
+      thumb: cover,
+      type: 'video' as const,
+      poster: cover || undefined
+    })
   }
   return items
 })
 
-// 点赞：扩展端导出的结构可能是 like: {total,list} 或平铺 likes 数组，两者兼容
-const likeCount = computed(() => props.message?.like?.total || props.message?.likes?.length || 0)
-const likeList = computed(() => props.message?.like?.list || props.message?.likes || [])
+const likeCount = computed(() => props.message?.likeCount || 0)
+const likeList = computed(() => props.message?.likes || [])
 
-// 最近访问（扩展端勾选「最近访问」后写入 message.custom_visitor.list）
-interface VisitorRec {
-  uin?: number | string
-  name?: string
-  time?: number
-  [k: string]: any
-}
-const visitorList = computed<VisitorRec[]>(() => {
-  const cv = (props.message as any)?.custom_visitor
-  return cv?.list || []
-})
+const visitorList = computed(() => props.message?.recentVisitors || [])
 const visitorsCount = computed(() => {
-  const cv = (props.message as any)?.custom_visitor
-  return cv?.totalNum || cv?.viewCount || visitorList.value.length
+  const m = props.message
+  if (!m) return 0
+  return m.recentVisitorCount || m.recentVisitors.length
 })
-
-/** 访客在线头像（qlogo） */
-function qlogoUrl(uin: number | string | undefined): string {
-  return buildQzoneAvatarUrl(String(uin ?? ''))
-}
 
 /** 头像加载失败时隐藏（显示占位） */
 function hideAvatar(e: Event) {
@@ -259,14 +222,11 @@ function hideAvatar(e: Event) {
   if (el) el.style.display = 'none'
 }
 
-const commentList = computed(() => {
-  const m = props.message
-  return m?.custom_comments || m?.commentlist || []
-})
-const commentCount = computed(() => commentList.value.length)
+const comments = computed<Comment[]>(() => props.message?.comments || [])
+const commentCount = computed(() => props.message?.commentCount ?? comments.value.length)
 
-function formatDate(m: Message): string {
-  return m.custom_create_time || (m.created_time ? new Date(m.created_time * 1000).toISOString().replace('T', ' ').substring(0, 16) : '——')
+function formatDateText(m: Message): string {
+  return formatTime(m.createdAt) || '——'
 }
 
 function openLikes() {
@@ -276,12 +236,11 @@ function openLikes() {
 
 function openComments() {
   if (commentCount.value === 0) return
-  commentsVisible.value = true
+  commentsRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function handleClose() {
   likesVisible.value = false
-  commentsVisible.value = false
   emit('close')
 }
 
@@ -289,7 +248,6 @@ function handleClose() {
 watch(visible, v => {
   if (!v) {
     likesVisible.value = false
-    commentsVisible.value = false
   }
 })
 </script>
@@ -312,5 +270,9 @@ watch(visible, v => {
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.message-comments {
+  scroll-margin-top: var(--sp-1);
 }
 </style>

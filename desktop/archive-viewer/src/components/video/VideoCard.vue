@@ -9,7 +9,7 @@
     >
       <span class="video-grid-thumb">
         <VideoCover
-          v-if="index.hasCover"
+          v-if="hasCover"
           :src="coverSrc"
           :video-src="videoSrc"
           size="fill"
@@ -17,7 +17,7 @@
           :alt="displayTitle"
         />
         <span v-else class="video-grid-thumb-empty">▶</span>
-        <span v-if="!index.hasLocalVideo" class="video-grid-ext" title="外部视频无本地文件">外链</span>
+        <span v-if="!index.isLocal" class="video-grid-ext" title="外部视频无本地文件">外链</span>
         <span class="video-grid-play" aria-hidden="true">▶</span>
       </span>
       <span class="video-grid-body">
@@ -33,11 +33,11 @@
     </button>
 
     <!-- 列表形态（默认）：沿用 ArchiveEntry 整行卡片 -->
-    <ArchiveEntry v-else :time="index.time" :clickable="clickable" @click="handleClick">
+    <ArchiveEntry v-else :time="formatTime(index.createdAt)" :clickable="clickable" @click="handleClick">
       <template #tag>
         <span class="entry-type-tag">视频</span>
       </template>
-      <template v-if="!index.hasLocalVideo" #head>
+      <template v-if="!index.isLocal" #head>
         <span
           class="entry-badge entry-badge-external"
           title="外部视频无本地文件"
@@ -46,7 +46,7 @@
 
       <!-- 封面缩略图：黑帧封面自动用本地视频首帧替换；文件缺失显示占位符 -->
       <VideoCover
-        v-if="index.hasCover"
+        v-if="hasCover"
         :src="coverSrc"
         :video-src="videoSrc"
         size="wide"
@@ -61,7 +61,7 @@
       <p v-if="displayDesc" class="entry-abstract">{{ displayDesc }}</p>
 
       <template #stats>
-        <span v-if="index.hasCover" class="entry-stat active" title="含封面图">
+        <span v-if="hasCover" class="entry-stat active" title="含封面图">
           <span class="entry-stat-icon">▣</span>
           <span class="entry-stat-num">封面</span>
         </span>
@@ -85,7 +85,7 @@
 import { computed } from 'vue'
 import ArchiveEntry from '@/components/common/ArchiveEntry.vue'
 import VideoCover from '@/components/common/VideoCover.vue'
-import { stripFormatting, resolveModulePath } from '@/utils/formatContent'
+import { archiveUrl, formatTime, mediaUrl, stripFormatting } from '@/utils/formatContent'
 import type { VideoIndex } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -100,25 +100,21 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ open: [index: VideoIndex] }>()
 
-const MODULE = 'Videos'
-
 // 无标题时显示占位文案
 const displayTitle = computed(() => props.index.title || '(无标题)')
 // 摘要去格式化后展示
-const displayDesc = computed(() => stripFormatting(props.index.desc || ''))
-// 网格卡日期：YYYY-MM-DD
-const dateLabel = computed(() => (props.index.time || '').slice(0, 10) || '——')
+const displayDesc = computed(() => stripFormatting(props.index.summary || ''))
+// 网格卡日期：YYYY-MM-DD（UTC+8）
+const dateLabel = computed(() => formatTime(props.index.createdAt).slice(0, 10) || '——')
 
-/** 封面图地址：本地路径优先（经 resolveModulePath 转换），远程 URL 原样返回 */
-const coverSrc = computed(() => {
-  if (!props.index.hasCover || !props.index.coverUrl) return ''
-  return resolveModulePath(props.index.coverUrl, MODULE)
-})
+/** 封面图地址（v2 MediaRef → SPA URL） */
+const coverSrc = computed(() => mediaUrl(props.index.cover))
+const hasCover = computed(() => !!coverSrc.value)
 
-/** 本地视频文件地址：用于黑封面时提取首帧替换 */
+/** 本地视频文件地址：用于黑封面时提取首帧替换（仅本地 path 可用） */
 const videoSrc = computed(() => {
-  if (!props.index.videoSrc) return ''
-  return resolveModulePath(props.index.videoSrc, MODULE)
+  const path = props.index.source?.path
+  return path ? archiveUrl(path) : ''
 })
 
 function handleClick() {

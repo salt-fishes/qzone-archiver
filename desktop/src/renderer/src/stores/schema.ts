@@ -19,14 +19,12 @@ export type SettingItem = {
   step?: number;
 };
 
-export const EXPORT_OPTS: string[] = ["SPA","HTML","MarkDown","JSON"];
+export const EXPORT_OPTS: string[] = ["SPA","JSON"];
 
 export const INCREMENT_OPTS: string[] = ["Full","Last","Custom"];
 
 export const EXPORT_MAP: Record<string, string> = {
   "SPA": "网页版",
-  "HTML": "单文件网页",
-  "MarkDown": "文本",
   "JSON": "原始数据"
 };
 
@@ -65,84 +63,82 @@ export const COMMON_SCHEMA: SettingItem[] = [
 
 export const MODULE_SCHEMA: Record<string, SettingItem[]> = {
   Messages: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
     { key: 'isFull', label: '获取说说全文', type: 'checkbox', help: '长说说默认只显示一部分，开启后抓取完整内容' },
-    { key: 'isShowMore', label: '默认展开全文', type: 'checkbox', help: '备份页面里长说说默认展开，不用点「全文」' },
-    { key: 'hasThatYearToday', label: '生成那年今日', type: 'checkbox', help: '在备份页面生成「那年今日」回顾，按日期翻老说说' },
     { key: 'isFilterKeyword', label: '过滤广告关键词', type: 'checkbox', help: '遇到带广告的说说自动跳过' },
-    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部。评论很多时会明显变慢，建议数据量大时关闭' },
-    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每条内容下谁点过赞。点赞人数多时请求量成倍增加，容易触发限流，建议关闭' },
+    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部（会多花些时间）' },
+    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每条内容下谁点过赞' },
     { key: 'Visitor.isGet', label: '获取最近访问', type: 'checkbox', help: '记录最近谁来过；会增加请求量，速度略慢' },
     { key: 'Visitor.randomSeconds', label: '最近访问间隔（秒）', type: 'range', help: '每次查询访客之间随机休息几秒，降低被限制的风险', min: 1 },
   ],
   Blogs: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
-    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部。评论很多时会明显变慢，建议数据量大时关闭' },
-    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每篇日志下谁点过赞。点赞人数多时请求量成倍增加，容易触发限流，建议关闭' },
+    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部（会多花些时间）' },
+    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每篇日志下谁点过赞' },
     { key: 'Visitor.isGet', label: '获取最近访问', type: 'checkbox', help: '记录最近谁来过；会增加请求量，速度略慢' },
     { key: 'Visitor.randomSeconds', label: '最近访问间隔（秒）', type: 'range', help: '每次查询访客之间随机休息几秒，降低被限制的风险', min: 1 },
   ],
   Diaries: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
-    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部。评论很多时会明显变慢，建议数据量大时关闭' },
-    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每篇日记下谁点过赞。点赞人数多时请求量成倍增加，容易触发限流，建议关闭' },
+    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部（会多花些时间）' },
+    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每篇日记下谁点过赞' },
     { key: 'Visitor.isGet', label: '获取最近访问', type: 'checkbox', help: '记录最近谁来过；会增加请求量，速度略慢' },
     { key: 'Visitor.randomSeconds', label: '最近访问间隔（秒）', type: 'range', help: '每次查询访客之间随机休息几秒，降低被限制的风险', min: 1 },
   ],
   Photos: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
-    { key: 'Comments.isGet', label: '相册评论', type: 'checkbox', help: '同时备份整个相册下的评论。相册评论很多（几百条以上）时非常耗时，建议关闭' },
-    { key: 'Images.Comments.isGet', label: '图片评论', type: 'checkbox', help: '同时备份单张照片下的评论。照片和评论都多时请求量成倍增加，建议关闭' },
+    { key: 'Comments.isGet', label: '相册评论', type: 'checkbox', help: '同时备份整个相册下的评论' },
+    { key: 'Images.Comments.isGet', label: '图片评论', type: 'checkbox', help: '同时备份单张照片下的评论' },
     { key: 'Images.Info.isGet', label: '获取图片详情', type: 'checkbox', help: '获取每张照片的详情（原图地址、拍摄信息等）；备份他人相册时必须开启，否则下到的是加密图' },
     { key: 'Images.isGetVideo', label: '下载图片视频', type: 'checkbox', help: '照片附带的短视频也一并下载' },
     { key: 'Images.isGetPreview', label: '下载预览图', type: 'checkbox', help: '额外保存一张小尺寸预览图，浏览时加载更快' },
-    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每张照片下谁点过赞。照片数 × 点赞人数会显著增加请求量，容易触发限流，建议数据量大时关闭' },
+    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每张照片下谁点过赞' },
     { key: 'Visitor.isGet', label: '获取最近访问', type: 'checkbox', help: '记录最近谁来过相册；会增加请求量，速度略慢' },
     { key: 'Visitor.randomSeconds', label: '最近访问间隔（秒）', type: 'range', help: '每次查询访客之间随机休息几秒，降低被限制的风险', min: 1 },
   ],
   Videos: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
-    { key: 'Comments.isGet', label: '获取视频评论', type: 'checkbox', help: '同时备份视频下的评论。评论多时会明显变慢，建议数据量大时关闭' },
-    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每个视频下谁点过赞。点赞人数多时容易触发限流，建议关闭' },
+    { key: 'Comments.isGet', label: '获取视频评论', type: 'checkbox', help: '同时备份视频下的评论' },
+    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每个视频下谁点过赞' },
   ],
   Boards: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
   ],
   Friends: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'isIncrement', label: '增量备份', type: 'checkbox', help: '开启后按上次备份结果只采集新增好友' },
     { key: 'ZoneAccess', label: '访问好友空间判断权限', type: 'checkbox', help: '逐个访问好友空间主页，记录「空间是否可见」。关闭后：不再产生访客记录、请求量大幅下降，但「空间权限」字段（可见/仅好友/不可见）会缺失，好友无法按权限分组' },
     { key: 'Interactive', label: '获取好友互动信息', type: 'checkbox', help: '获取相识时间、好友类型、亲密度、共同好友/群组等。会为每个好友额外发请求，量大且更易触发频率限制' },
     { key: 'SpecialCare', label: '获取特别关心', type: 'checkbox', help: '记录哪些好友被你设为特别关心' },
   ],
   Favorites: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
   ],
   Shares: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
-    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部。评论很多时会明显变慢，建议数据量大时关闭' },
-    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每条分享下谁点过赞。点赞人数多时请求量成倍增加，容易触发限流，建议关闭' },
+    { key: 'Comments.isFull', label: '获取全部评论', type: 'checkbox', help: '默认只抓一页评论，开启后抓全部（会多花些时间）' },
+    { key: 'Like.isGet', label: '获取赞列表', type: 'checkbox', help: '记录每条分享下谁点过赞' },
     { key: 'Visitor.isGet', label: '获取最近访问', type: 'checkbox', help: '记录最近谁来过；会增加请求量，速度略慢' },
     { key: 'Visitor.randomSeconds', label: '最近访问间隔（秒）', type: 'range', help: '每次查询访客之间随机休息几秒，降低被限制的风险', min: 1 },
   ],
   Visitors: [
-    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","HTML","MarkDown","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可直接离线浏览，推荐保持默认' },
+    { key: 'exportType', label: '备份类型', type: 'select', options: ["SPA","JSON"], labelMap: EXPORT_MAP, help: '备份后的格式。「网页版」可离线浏览，推荐保持默认；「原始数据」保存采集到的 JSON 数据' },
     { key: 'IncrementType', label: '增量备份', type: 'select', options: ["Full","Last","Custom"], labelMap: INCREMENT_MAP, help: '「全量」从头备份；「上次」只采集上次之后的新内容，速度快；「自定义」从指定时间开始' },
     { key: 'IncrementTime', label: '自定义备份时间', type: 'datetime', help: '增量选「自定义」时，从这个时间点开始备份' },
   ],
@@ -160,8 +156,6 @@ export function defaultSettings() {
       "IncrementType": "Full",
       "IncrementTime": "2005-06-06 00:00:00",
       "isFull": true,
-      "isShowMore": false,
-      "hasThatYearToday": true,
       "isFilterKeyword": false,
       "Comments": {
         "isFull": true

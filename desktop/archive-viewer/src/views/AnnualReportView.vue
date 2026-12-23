@@ -178,7 +178,7 @@
 
       <!-- 影像档案（§12）：TOP 相册 -->
       <div v-if="ch.id === 'album' && ch.data?.topAlbums?.length" class="rp-albums">
-        <div v-for="(a, i) in ch.data.topAlbums" :key="a.albumId" class="rp-album">
+        <div v-for="(a, i) in ch.data.topAlbums" :key="a.id" class="rp-album">
           <span class="rp-album-num">{{ String(i + 1).padStart(2, '0') }}</span>
           <span class="rp-album-name">{{ a.name || '(未命名相册)' }}</span>
           <span class="rp-album-count">{{ a.photoCount }} 张</span>
@@ -454,7 +454,7 @@ const spanLabel = computed(() => {
 })
 
 /** 章节大号背景数字：去掉 § 符号 */
-function shortNum(num: string): string {
+function shortNum(num: string | undefined): string {
   return String(num || '').replace(/^§\s*/, '')
 }
 

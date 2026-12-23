@@ -85,6 +85,11 @@ const api = {
   viewer: {
     open: (backupPath) => invoke(Channels.viewer.open, { backupPath }),
   },
+  // 旧档案迁移：只读预览 / 原地写入
+  archive: {
+    migratePreview: (dir) => invoke(Channels.archive.migratePreview, { root: dir }),
+    migrate: (dir) => invoke(Channels.archive.migrate, { root: dir }),
+  },
   // v5.5 M0：任务运行时快照（状态机 + 心跳/停滞）
   // v6：恢复卡片继续/放弃
   task: {

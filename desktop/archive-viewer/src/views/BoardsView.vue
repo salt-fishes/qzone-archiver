@@ -54,9 +54,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: BoardIndex) => `${it.uin}_${it.pubtime}`"
+        :key-of="(it: BoardIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="board-list"
       >
         <template #default="{ item }">
@@ -92,7 +91,8 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import BoardCard from '@/components/board/BoardCard.vue'
 import BoardDetailModal from '@/components/board/BoardDetailModal.vue'
-import { stripFormatting, resolveModulePath } from '@/utils/formatContent'
+import { formatTime, rewriteHtmlUrls, stripFormatting, yearKey } from '@/utils/formatContent'
+import { personName } from '@/utils/people'
 import type { Board, BoardIndex } from '@/types'
 
 const route = useRoute()
@@ -103,7 +103,7 @@ const query = useRouteQuerySearch()
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
-const segmentOf = (it: BoardIndex) => (it.time || '').slice(0, 4) || null
+const segmentOf = (it: BoardIndex) => yearKey(it.createdAt)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -121,34 +121,26 @@ const headMeta = computed(() => {
 
 // 主人寄语：扩展端可能含 HTML（如换行符），渲染时保留
 const authorMessage = computed(() => boardsStore.author?.message || '')
-const resolvedAuthorMessage = computed(() => {
-  const msg = authorMessage.value
-  if (!msg) return ''
-  // 主人寄语中可能含表情图片相对路径 'images/xxx'，需重写为 SPA 可访问路径
-  return msg.replace(
-    /(<img\b[^>]*\bsrc=["'])(images\/[^"']+)(["'])/gi,
-    (_m, prefix: string, src: string, quote: string) =>
-      prefix + resolveModulePath(src, 'Boards') + quote
-  )
-})
+const resolvedAuthorMessage = computed(() => rewriteHtmlUrls(authorMessage.value))
 
 const baseResults = computed<BoardIndex[]>(() => {
   const kw = query.value.trim()
   if (!kw) return boardsStore.index
   const lower = kw.toLowerCase()
   return boardsStore.index.filter(item => {
-    const name = stripFormatting(item.nickname || '').toLowerCase()
-    const abstract = stripFormatting(item.abstract || '').toLowerCase()
+    const name = stripFormatting(personName(item.author, '')).toLowerCase()
+    const summary = stripFormatting(item.summary || '').toLowerCase()
+    const time = formatTime(item.createdAt).toLowerCase()
     return (
       name.includes(lower) ||
-      abstract.includes(lower) ||
-      String(item.uin).includes(lower) ||
-      (item.time || '').toLowerCase().includes(lower)
+      summary.includes(lower) ||
+      String(item.author?.uin || '').includes(lower) ||
+      time.includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.createdAt, sortOrder.value))
 
 const searchMeta = computed(() => {
   if (query.value) {
@@ -176,7 +168,7 @@ async function handleOpen(idx: BoardIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.createdAt) === year)
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }

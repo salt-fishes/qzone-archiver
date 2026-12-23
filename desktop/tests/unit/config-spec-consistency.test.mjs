@@ -69,16 +69,12 @@ describe('config-spec 单一来源一致性', () => {
    */
   const READ_SCAN_DIRS = [
     'src/engine/api', 'src/engine/collectors', 'src/engine/exporters', 'src/engine/modules',
-    'src/engine/repos', 'src/engine/tasks', 'src/engine/packagers', 'src/engine/templates',
+    'src/engine/repos', 'src/engine/tasks', 'src/engine/packagers',
     'src/main', 'src/preload', 'src/shared', 'src/renderer/src',
   ];
 
-  /** 仅由模板渲染消费的设置（模板渲染时才读，故显式白名单并注明消费方） */
+  /** 仅由旧模板/独立脚本消费的设置（消费方已删除，登记避免哑巴设置守卫误报） */
   const TEMPLATE_CONSUMED = new Set([
-    // desktop/src/engine/templates/messages.html（经 config.Messages.* 读取）
-    'Messages.isShowMore',
-    // desktop/src/engine/templates/messages.html 与 export-resources 的独立脚本
-    'Messages.hasThatYearToday',
     // config-spec.json 的 labelMaps（DOWNLOAD_MAP 等）由 schema 生成器消费
     // v5.5 M0 退役（plans/v5.5.md §4.2）：-10000「使用人数过多」的专用长等待
     //（每次重试静默等 waitTime=3600s 且不可取消）已删除，统一走 listRetrySleep 常规退避。

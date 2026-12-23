@@ -486,9 +486,6 @@ QZoneCollectors.Diaries = {
     if (!images) {
         return item;
     }
-
-    // 导出类型
-    const exportType = QZone_Config.Diaries.exportType;
     for (let i = 0; i < images.length; i++) {
         const $img = $(images[i]);
         // 处理相对协议
@@ -505,7 +502,7 @@ QZoneCollectors.Diaries = {
             API.Utils.newDownloadTask('Diaries', url, 'Diaries/images', custom_filename, item);
 
             // 新的图片离线地址
-            url = 'MarkDown' === exportType ? '../images/' + custom_filename : 'images/' + custom_filename;
+            url = 'images/' + custom_filename;
         }
 
         // 修改日志中的图片链接
@@ -540,8 +537,6 @@ QZoneCollectors.Diaries = {
         // 无图片不处理
         return item;
     }
-    // 导出类型
-    const exportType = QZone_Config.Diaries.exportType;
     for (let i = 0; i < embeds.length; i++) {
         const $embed = $(embeds[i]);
         const data_type = $embed.attr('data-type');
@@ -571,7 +566,7 @@ QZoneCollectors.Diaries = {
                         API.Utils.newDownloadTask('Diaries', vurl, 'Diaries/images', custom_filename, item);
 
                         // 新的图片离线地址
-                        vurl = 'MarkDown' === exportType ? '../images/' + custom_filename : 'images/' + custom_filename;
+                        vurl = 'images/' + custom_filename;
                     }
                     $embed.replaceWith('<video src="{0}" height="auto" width="100%" controls="controls" ></video>'.format(vurl));
                 } else {

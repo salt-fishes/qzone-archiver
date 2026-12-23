@@ -11,6 +11,7 @@ import { app, net } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { windows } from '../windows.js';
+import QZoneFields from '../../shared/qzone-fields.cjs';
 
 const REFERER = 'https://user.qzone.qq.com/';
 const UA =
@@ -27,16 +28,12 @@ function avatarDir() {
 }
 
 function avatarFile(uin) {
-  return path.join(avatarDir(), `${String(uin).replace(/\D/g, '')}.img`);
+  return path.join(avatarDir(), `${QZoneFields.cleanUin(uin)}.img`);
 }
 
-/** 头像地址：优先 qlogo（HTTPS，部分机房对 http 有拦截） */
+/** 头像地址（统一由共享 QZoneFields 生成） */
 function avatarUrls(uin) {
-  const u = String(uin).replace(/\D/g, '');
-  return [
-    `https://q1.qlogo.cn/g?b=qq&nk=${u}&s=100`,
-    `https://qlogo1.store.qq.com/qzone/${u}/${u}/100`,
-  ];
+  return QZoneFields.avatarUrlCandidates(QZoneFields.cleanUin(uin), { size: 100 });
 }
 
 /** 从响应体猜测图片 mime（用于生成 data URL） */
@@ -92,7 +89,7 @@ export const avatarStore = {
    * @returns {Promise<boolean>} 是否可用
    */
   async ensure(uin, { force = false } = {}) {
-    const clean = String(uin || '').replace(/\D/g, '');
+    const clean = QZoneFields.cleanUin(uin);
     if (!clean) return false;
 
     const file = avatarFile(clean);

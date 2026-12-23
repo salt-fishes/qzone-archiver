@@ -1,38 +1,29 @@
 /**
- * 相册照片/视频的路径解析工具（相册列表卡片、相册详情网格共用）
+ * 相册照片 / 视频的路径解析辅助（相册列表与详情共用）
  *
- * 相册条目既可能是图片也可能是视频，两者的本地文件字段语义不同：
- *   - 图片：原图在 custom_filepath
- *   - 视频：custom_filepath 指向 .mp4 文件（不能塞进 <img>），封面在 custom_pre_filepath
- * 不做区分直接把 custom_filepath 当缩略图时，视频封面会加载失败显示占位符
- * （表现为「相册列表里视频没有预览图，只有相册详细页才有」）。
+ * v2 中相册条目统一定义：
+ *   - 图片：source 为原图，cover 可为空
+ *   - 视频：isVideo=true，source 为视频源，cover 为封面图
+ * 列表缩略图优先取视频封面 / 图片原图，经 mediaUrl 统一解析为 SPA URL。
  */
-import { resolveModulePath } from '@/utils/formatContent'
+import { mediaUrl } from '@/utils/formatContent'
 import type { Photo } from '@/types'
 
-const MODULE = 'Albums'
-
-/** 是否为视频条目（相册视频：is_video 且带视频信息或已下载文件） */
+/** 是否为视频条目 */
 export function isAlbumVideo(photo: Photo): boolean {
-  return !!(photo.is_video && (photo.video_info || photo.custom_filepath))
+  return photo.isVideo === true
 }
 
-/**
- * 条目缩略图 / 封面图可访问 URL：
- * - 视频条目：封面用本地 custom_pre_filepath，回退在线 custom_url
- * - 图片条目：本地原图 custom_filepath，回退 s_url / t_url / custom_url
- * 均不可用时返回空串
- */
+/** 列表缩略图 / 视频封面可访问 URL；缺失时返回空串 */
 export function albumPhotoThumb(photo: Photo): string {
-  const raw = isAlbumVideo(photo)
-    ? photo.custom_pre_filepath || photo.custom_url || ''
-    : photo.custom_filepath || photo.s_url || photo.t_url || photo.custom_url || ''
-  return raw ? resolveModulePath(raw, MODULE) : ''
+  if (isAlbumVideo(photo)) {
+    return mediaUrl(photo.cover)
+  }
+  return mediaUrl(photo.source) || mediaUrl(photo.cover)
 }
 
-/** 视频源：优先本地已下载 .mp4（custom_filepath），回退 video_info 在线地址 */
+/** 视频源地址（本地文件或远程地址）；非视频或缺失返回空串 */
 export function albumVideoSrc(photo: Photo): string {
-  const info = photo.video_info || {}
-  const local = photo.custom_filepath ? resolveModulePath(photo.custom_filepath, MODULE) : ''
-  return local || info.video_url || info.play_url || ''
+  if (!isAlbumVideo(photo)) return ''
+  return mediaUrl(photo.source)
 }

@@ -34,7 +34,7 @@
   function applyTargetUin(targetUin) {
     if (!targetUin) return false;
     const ownerUin = QZone.Common.Owner && QZone.Common.Owner.uin;
-    const target = String(targetUin).replace(/\D/g, '');
+    const target = window.QZoneFields.cleanUin(targetUin);
     if (!target) return false;
     if (String(ownerUin) === target) return false; // 目标即登录者，等价本人模式
     const prev = QZone.Common.Target;
@@ -54,13 +54,27 @@
    */
   async function fetchTargetProfile() {
     try {
-      const data = await API.Friends.getQZoneUserInfo();
-      const d = data && (data.data || data);
-      const info = d && (d.userinfo || d.UserInfo || d);
-      if (info && (info.nickname || info.avatar)) {
-        QZone.Common.Target.nickname = info.nickname || QZone.Common.Target.nickname;
-        QZone.Common.Target.name = info.nickname || QZone.Common.Target.name;
-        QZone.Common.Target.avatar = info.avatar;
+      const raw = await API.Friends.getQZoneUserInfo();
+      const data = typeof raw === 'string'
+        ? API.Utils.toJson(raw, /^_Callback\(/)
+        : raw;
+      if (data && data.code && data.code < 0) {
+        console.warn('[tasks/orchestrator] 获取目标用户资料被拒绝', data.code);
+        return;
+      }
+      const fields = window.QZoneFields;
+      const profile = fields
+        ? fields.normalizeUserProfile(data, {
+            uin: (QZone.Common.Target && QZone.Common.Target.uin) || (data && data.uin),
+            avatarSize: 100,
+          })
+        : null;
+      if (profile && (profile.nickname || profile.avatar)) {
+        if (profile.nickname) {
+          QZone.Common.Target.nickname = profile.nickname;
+          QZone.Common.Target.name = profile.nickname;
+        }
+        if (profile.avatar) QZone.Common.Target.avatar = profile.avatar;
       }
     } catch (e) {
       console.warn('[tasks/orchestrator] 获取目标用户资料失败（不阻塞）', e);
@@ -212,7 +226,7 @@
       // 防止 UI 命令（相册列表/好友列表/目标校验）中途把 Target 改回登录者。
       const ownerUinForTask = QZone.Common.Owner && QZone.Common.Owner.uin;
       s.taskTargetUin = isOtherUser
-        ? String(targetUin).replace(/\D/g, '')
+        ? window.QZoneFields.cleanUin(targetUin)
         : (ownerUinForTask ? String(ownerUinForTask) : null);
       // 立即上报一条启动日志：确认 notify 链路存活（排障锚点）
       P.notify.log({ level: 'info', message: `备份任务已启动（${taskId}）` });
@@ -455,36 +469,31 @@
           }
           return d;
         };
-        const mapItems = (items) =>
-          items
-            .filter((it) => it && it.uin)
-            .map((it) => ({
-              uin: String(it.uin),
-              // v5.2 N1：接口返回 nick（从不返回 nickname）——三个别名容错，否则选择器昵称恒空
-              nickname: it.nick || it.nickname || it.name || '',
-              remark: it.remark || '',
-              // v5.2 N3：接口已返回 searchField（"QQ号 备注 昵称 拼音 缩写"），供选择器整串可搜
-              searchField: it.searchField || '',
-              avatar: it.avatar || (it.uin ? `https://q1.qlogo.cn/g?b=qq&nk=${it.uin}&s=40` : ''),
-            }));
-
-        let lastErr = null;
-        for (const fetcher of [API.Friends.getFriends, API.Friends.getSortFriends]) {
+        // 统一走共享字段归一化（window.QZoneFields，由 engine-bridge 注入 ../shared/qzone-fields.cjs）
+        const fields = window.QZoneFields;
+        const fetchList = async (fetcher) => {
           try {
             const d = parse(await fetcher.call(API.Friends));
             if (d && d.code && d.code != 0) {
               lastErr = `接口返回 code ${d.code}${d.message ? `（${d.message}）` : ''}`;
-              continue;
+              return [];
             }
             const list = (d && d.data && (d.data.items || d.data.list)) || [];
-            if (list.length) {
-              return { ok: true, friends: mapItems(list) };
-            }
-            lastErr = lastErr || '接口返回列表为空';
+            if (!list.length) lastErr = lastErr || '接口返回列表为空';
+            return fields ? fields.normalizeFriendList(list) : [];
           } catch (e) {
             lastErr = (e && e.message) || String(e);
             console.warn('[tasks/orchestrator] 好友接口调用失败', e);
+            return [];
           }
+        };
+
+        let lastErr = null;
+        const primary = await fetchList(API.Friends.getFriends);
+        const secondary = await fetchList(API.Friends.getSortFriends);
+        const friends = fields ? fields.mergeFriendItems(primary, secondary) : [];
+        if (friends.length) {
+          return { ok: true, friends };
         }
         return { ok: false, error: `获取好友列表失败：${lastErr || '未知原因'}` };
       } finally {
@@ -498,7 +507,7 @@
      * 返回 { ok, isOwner, uin, nickname?, avatar?, error? }
      */
     async validateTarget(targetUin) {
-      const clean = String(targetUin || '').replace(/\D/g, '');
+      const clean = window.QZoneFields.cleanUin(targetUin);
       if (!clean) return { ok: false, error: 'QQ 号不能为空' };
       // v5.5 M1 补：任务运行中禁止临时改写 Target（会与采集模块竞争）
       const st = window.__engineExportState;
@@ -525,8 +534,8 @@
         // v5.0：同 getLoginStatus——Utils.get 返回的是 JSONP 文本，先解析再取字段；
         // 原实现对字符串取 .code/.nickname 恒为空 → 资料卡昵称永远回退 QQ 号、notice 常驻
         const data = typeof raw === 'string' ? API.Utils.toJson(raw, /^_Callback\(/) : raw;
-        const d = data && (data.data || data);
-        const info = d && (d.userinfo || d.UserInfo || d);
+        // v5.6：统一走共享资料归一化（nickname 兼容 nick，avatar 空值回退 qlogo）
+        const profile = window.QZoneFields.normalizeUserProfile(data, { uin: clean, avatarSize: 100 });
         // §G：判定口径透明化——返回原始 code 供 UI 区分提示
         // code=-4009 无权限 / code<0 异常：对方空间对登录者不可见或接口拒绝
         if (data && data.code && data.code < 0) {
@@ -536,14 +545,14 @@
             error: data.code === -4009 ? '对方空间不公开，或你无权限访问' : `探测失败（code ${data.code}）`,
           };
         }
-        const nickname = (info && (info.nickname || info.nick)) || '';
+        const nickname = profile.nickname;
         return {
           ok: true,
           isOwner: false,
           uin: clean,
           code: data ? data.code : undefined,
           nickname,
-          avatar: (info && info.avatar) || `https://q1.qlogo.cn/g?b=qq&nk=${clean}&s=100`,
+          avatar: profile.avatar,
           // §G：接口通但公开资料读不到（如对方关闭资料展示）——允许继续，提示昵称将回退 QQ 号
           ...(nickname ? {} : { notice: '空间可访问，但未读到对方公开资料（昵称将显示为 QQ 号）' }),
         };
@@ -648,10 +657,10 @@
         // 登录态检测只报告【登录者本人】。此前 qqNumber 取 (targetUin || uin)、
         // getUserInfos 也按 Target 查询——他人备份期间 Target 被覆写为对方，
         // 会把对方的 QQ 号/昵称/头像推给 UI（顶栏变成对方的头像昵称）。
-        const uin = (API.Utils.getCookie('uin') || '').replace(/\D/g, '');
+        const uin = window.QZoneFields.cleanUin(API.Utils.getCookie('uin') || '');
         const ownerUin = String((window.QZone.Common.Owner && window.QZone.Common.Owner.uin) || uin || '');
         const targetUin = window.QZone.Common.Target && window.QZone.Common.Target.uin;
-        let info = null;
+        let profile = null;
         // 仅当采集目标即登录者（或未覆写）时才拉取公开资料；他人备份期间跳过，
         // UI 侧保留上一次的本人昵称/头像（推送过滤 undefined，不会清空）
         if (!targetUin || String(targetUin) === ownerUin) {
@@ -661,8 +670,10 @@
             // 必须先解析——原实现直接对字符串取 .data/.nickname 恒为 undefined，
             // 昵称永远为空 → 重试 8 次全空 → UI 永远回退 QQ 号（2026-09-22 装机发现）
             const data = typeof raw === 'string' ? API.Utils.toJson(raw, /^_Callback\(/) : raw;
-            const d = data && (data.data || data);
-            info = d && (d.userinfo || d.UserInfo || d);
+            profile = window.QZoneFields.normalizeUserProfile(data, {
+              uin: ownerUin,
+              avatarSize: 100,
+            });
           } catch (e) {
             console.warn('[tasks/orchestrator] getUserInfos 失败', e);
           }
@@ -670,8 +681,8 @@
         return {
           loggedIn: !!ownerUin,
           qqNumber: ownerUin,
-          nickname: info && info.nickname,
-          avatar: info && info.avatar,
+          nickname: profile ? profile.nickname : undefined,
+          avatar: profile ? profile.avatar : undefined,
         };
       } catch (e) {
         return { loggedIn: false, error: e.message };

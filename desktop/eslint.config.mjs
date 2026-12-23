@@ -47,7 +47,7 @@ export default tseslint.config(
     files: [
       'src/main/**/*.js',
       'src/preload/**/*.mjs',
-      'src/shared/**/*.mjs',
+      'src/shared/**/*.{mjs,cjs}',
       'scripts/**/*.mjs',
       'tests/**/*.mjs',
     ],

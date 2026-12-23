@@ -152,6 +152,63 @@ describe('recordBackup 异步落盘（P3-4 §5.4）', () => {
   });
 });
 
+describe('recordMigration：旧档案迁移成功后的档案列表记录', () => {
+  it('写入 source=migration、模块统计、目标与完整目录统计并落盘', async () => {
+    const dir = makeTree(path.join(tmpRoot, 'migrated-1'));
+    const entry = await backupStats.recordMigration({
+      targetDir: dir,
+      profile: { uin: '12345', nickname: '旧昵称' },
+      stats: { messages: 2, blogs: 1, photos: 3 },
+      sources: [{ module: 'Messages', type: 'html', files: [] }],
+      startedAt: 123456,
+    });
+
+    expect(entry).toMatchObject({
+      source: 'migration',
+      completedAt: expect.any(Number),
+      startedAt: 123456,
+      targetDir: dir,
+      name: 'migrated-1',
+      total: 6,
+      archiveReady: true,
+      target: { uin: '12345', nickname: '旧昵称' },
+    });
+    expect(entry.taskId).toMatch(/^migration-/);
+    expect(entry.modules.sort()).toEqual(['Blogs', 'Messages', 'Photos']);
+    expect(entry.moduleCounts).toMatchObject({
+      Messages: 2,
+      Blogs: 1,
+      Photos: 3,
+      Friends: 0,
+      Visitors: 0,
+    });
+    expect(entry.files).toBe(3);
+    expect(entry.size).toBe(15);
+
+    const history = JSON.parse(fs.readFileSync(historyFileBefore, 'utf8'));
+    expect(history).toHaveLength(1);
+    expect(history[0].taskId).toBe(entry.taskId);
+    expect(history[0].source).toBe('migration');
+  });
+
+  it('全零统计时回退来源模块名；目录缺失返回 null 不落盘', async () => {
+    const dir = makeTree(path.join(tmpRoot, 'migrated-2'));
+    const entry = await backupStats.recordMigration({
+      targetDir: dir,
+      profile: {},
+      stats: { messages: 0 },
+      sources: [{ module: 'Videos', type: 'json', files: [] }],
+    });
+    expect(entry.total).toBe(0);
+    expect(entry.modules).toEqual(['Videos']);
+    expect(entry.target).toBeUndefined();
+
+    fs.rmSync(path.join(tmpRoot, 'state'), { recursive: true, force: true });
+    expect(await backupStats.recordMigration({ targetDir: '' })).toBeNull();
+    expect(fs.existsSync(historyFileBefore)).toBe(false);
+  });
+});
+
 describe('v5.5 M1 updateStats：下载排空后重算', () => {
   it('尾部媒体落盘后按同一 startedAt 重算 files/size 并落盘', async () => {
     const dir = makeTree(path.join(tmpRoot, 'recalc-1'));

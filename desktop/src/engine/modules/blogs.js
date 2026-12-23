@@ -17,9 +17,6 @@ API.Blogs.export = async() => {
         let items = await API.Blogs.getAllList();
         console.log('日志列表获取完成，共有日志%i篇', items.length);
 
-        // 添加下载任务
-        API.Blogs.handerListImages(items);
-
         // 获取日志内容
         items = await API.Blogs.getAllContents(items);
         console.log('日志内容获取完成，共有日志%i篇', items.length);
@@ -59,11 +56,6 @@ Object.assign(API.Blogs, {
     getItemAllCommentList: QZoneCollectors.Blogs.getItemAllCommentList,
     exportAllListToFiles: QZoneExporters.Blogs.exportAllListToFiles,
     exportToSpa: QZoneExporters.Blogs.exportToSpa,
-    exportToHtml: QZoneExporters.Blogs.exportToHtml,
-    exportToPDF: QZoneExporters.Blogs.exportToPDF,
-    exportToMarkdown: QZoneExporters.Blogs.exportToMarkdown,
-    getMarkdown: QZoneExporters.Blogs.getMarkdown,
-    handerListImages: QZoneCollectors.Blogs.handerListImages,
     handerContentImages: QZoneCollectors.Blogs.handerContentImages,
     handerMedias: QZoneCollectors.Blogs.handerMedias,
     exportToJson: QZoneExporters.Blogs.exportToJson,

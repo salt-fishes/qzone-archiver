@@ -1,16 +1,16 @@
 <template>
-  <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
+  <ArchiveEntry :time="formatTime(index.createdAt)" :clickable="clickable" @click="handleClick">
     <template #tag>
-      <span class="entry-type-tag" :title="`分享类型：${index.typeLabel}`">{{ index.typeLabel }}</span>
+      <span class="entry-type-tag" :title="`分享类型：${index.typeLabel}`">{{ index.typeLabel || '其他' }}</span>
     </template>
-    <template v-if="index.nickname" #head>
-      <span class="entry-owner" :title="`分享人：${index.nickname}`">
-        <span class="entry-owner-label">@</span>{{ displayNickname }}
+    <template v-if="authorDisplay" #head>
+      <span class="entry-owner" :title="`分享人：${authorDisplay}`">
+        <span class="entry-owner-label">@</span>{{ authorDisplay }}
       </span>
     </template>
 
     <!-- 描述 -->
-    <p v-if="index.desc" class="entry-text" :title="index.desc">{{ displayDesc }}</p>
+    <p v-if="index.summary" class="entry-text" :title="index.summary">{{ displayDesc }}</p>
     <p v-else-if="index.sourceTitle" class="entry-text" :title="index.sourceTitle">
       {{ displaySourceTitle }}
     </p>
@@ -20,7 +20,6 @@
     <EntryThumbs
       v-if="index.sourceThumbs?.length"
       :thumbs="index.sourceThumbs"
-      module="Shares"
       :total="index.sourceImageCount"
     />
 
@@ -59,7 +58,8 @@
 import { computed } from 'vue'
 import ArchiveEntry from '@/components/common/ArchiveEntry.vue'
 import EntryThumbs from '@/components/common/EntryThumbs.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting } from '@/utils/formatContent'
+import { personName } from '@/utils/people'
 import type { ShareIndex } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -71,9 +71,9 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ open: [index: ShareIndex] }>()
 
-const displayDesc = computed(() => stripFormatting(props.index.desc || ''))
+const displayDesc = computed(() => stripFormatting(props.index.summary || ''))
 const displaySourceTitle = computed(() => stripFormatting(props.index.sourceTitle || ''))
-const displayNickname = computed(() => stripFormatting(props.index.nickname || ''))
+const authorDisplay = computed(() => stripFormatting(personName(props.index.author, '')))
 
 function handleClick() {
   if (props.clickable) emit('open', props.index)

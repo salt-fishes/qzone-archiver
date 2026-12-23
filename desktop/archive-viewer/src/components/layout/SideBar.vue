@@ -173,7 +173,7 @@ const subEntries = computed<SubEntry[]>(() => {
     case '/blogs': return yearSubs(blogsStore.yearGroups, '/blogs')
     case '/photos':
       return photosStore.index.map(album => ({
-        to: `/photos?album=${album.albumId}`,
+        to: `/photos?album=${encodeURIComponent(album.id)}`,
         label: album.name || '(未命名相册)',
         // 未备份相册不展示「照片数」以免被误认为已下载；改为标明未备份
         count: album.noAccess ? '未备' : album.photoCount,

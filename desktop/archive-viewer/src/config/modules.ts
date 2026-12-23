@@ -79,7 +79,7 @@ export function sectionLabel(path: string): string {
 }
 
 /** 取模块统计数（容忍 stats 尚未就绪/缺字段） */
-export function moduleCount(stats: Record<string, number | undefined>, path: string): number {
+export function moduleCount(stats: { [K in ArchiveModuleStatKey]?: number }, path: string): number {
   const mod = moduleOf(path)
   return mod ? stats[mod.statKey] || 0 : 0
 }

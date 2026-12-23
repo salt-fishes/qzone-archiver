@@ -10,7 +10,7 @@
           v-if="row.__seg"
           class="vl-grid-seg"
           :seg="row.__seg"
-          :grid-available="gridAvailable"
+          :grid-available="canUseGrid"
           @toggle="toggleSeg"
         />
         <div v-else class="vl-grid-cell" :data-vl-orig="row.__orig">
@@ -24,13 +24,21 @@
       <!-- 当前卷指示条：虚拟滚动行会被回收，分段头无法 sticky——
            由本条常驻顶部，随滚动显示当前段（含密度切换） -->
       <div v-if="rowsHaveSegs" class="vl-current" :class="{ show: currentSeg }">
-        <template v-if="currentSeg">
-          <span class="vl-current-mark">▸</span>
+        <button
+          v-if="currentSeg"
+          type="button"
+          class="vl-current-toggle"
+          :aria-expanded="!currentSeg.collapsed"
+          :title="currentSeg.collapsed ? `展开 ${currentSeg.label}（${currentSeg.count} 条）` : `折叠 ${currentSeg.label}（${currentSeg.count} 条）`"
+          @click="toggleSeg(currentSeg.id)"
+        >
+          <span class="vl-current-mark">{{ currentSeg.collapsed ? '▸' : '▾' }}</span>
           <span class="vl-current-label">{{ currentSeg.label }}</span>
           <span class="vl-current-count">{{ currentSeg.count }} 条</span>
-        </template>
+          <span v-if="currentSeg.collapsed" class="vl-current-hint">已折叠</span>
+        </button>
         <span class="vl-current-flex"></span>
-        <DensityToggle :grid-available="gridAvailable" />
+        <DensityToggle :grid-available="canUseGrid" />
       </div>
 
       <DynamicScroller
@@ -41,7 +49,7 @@
         :min-item-size="minItemSize"
         key-field="__key"
         :buffer="buffer"
-        @scroll="updateCurrentSeg"
+        @scroll="scheduleCurrentSeg"
         v-slot="{ item, active }"
       >
         <!-- 分段行同样用 DynamicScrollerItem 包裹：
@@ -56,7 +64,7 @@
           <SegmentHeader
             v-if="item.__seg"
             :seg="item.__seg"
-            :grid-available="gridAvailable"
+            :grid-available="canUseGrid"
             @toggle="toggleSeg"
           />
           <!--
@@ -119,8 +127,14 @@ const props = withDefaults(defineProps<{
   listHeight: 'calc(100vh - 320px)'
 })
 
-/** 网格密度上限：超过则回退流式（非虚拟渲染的内存/节点代价保护） */
-const GRID_MAX = 800
+/** 网格密度上限：超过则回退流式（非虚拟渲染的内存/节点代价保护）
+ *  2000 覆盖常见单模块档案（如 1000+ 条说说），超长列表仍自动回退流式。 */
+const GRID_MAX = 2000
+
+/** 当前列表是否允许切到网格（模板与按钮禁用态共用同一判定） */
+const canUseGrid = computed(
+  () => props.gridAvailable !== false && props.items.length <= GRID_MAX
+)
 
 const scrollerRef = ref<any>(null)
 const rootWrap = ref<HTMLElement | null>(null)
@@ -152,12 +166,17 @@ function onLayoutChanged(): void {
 }
 const { density } = useDensity()
 const { reduced, dur, stagger, ease } = useMotion()
+watch(density, async () => {
+  await nextTick()
+  syncWrapHeight()
+  scheduleCurrentSeg()
+})
 
 interface SegInfo { id: string; label: string; count: number; collapsed: boolean }
 interface SegRow { __key: string; __seg: SegInfo }
 type Row = (any & { __key: string; __orig: number }) | SegRow
 
-const useGrid = computed(() => props.gridAvailable && density.value === 'grid' && props.items.length <= GRID_MAX)
+const useGrid = computed(() => canUseGrid.value && density.value === 'grid')
 
 /** 已折叠的分段（年份 / 相册 / 好友分组），id 即 segmentOf 返回值 */
 const collapsedSegs = ref<Set<string>>(new Set())
@@ -166,7 +185,7 @@ const collapsedSegs = ref<Set<string>>(new Set())
 watch(() => props.items, () => {
   if (collapsedSegs.value.size) {
     collapsedSegs.value = new Set()
-    nextTick(updateCurrentSeg)
+    nextTick(scheduleCurrentSeg)
   }
 })
 
@@ -202,7 +221,7 @@ function toggleSeg(id: string) {
   if (next.has(id)) next.delete(id)
   else next.add(id)
   collapsedSegs.value = next
-  nextTick(updateCurrentSeg)
+  nextTick(scheduleCurrentSeg)
 }
 
 function expandSeg(id: string) {
@@ -223,11 +242,8 @@ function keyFor(it: any, i: number): string {
   return String(
     it.__key ||
     it._key ||
-    it.tid ||
     it.id ||
-    (it.uin && it.time && `${it.uin}-${it.time}`) ||
-    (it.uin && it.pubtime && `${it.uin}_${it.pubtime}`) ||
-    (it.uin && it.shareTime && `${it.uin}_${it.shareTime}`) ||
+    it.uin ||
     i
   )
 }
@@ -239,34 +255,60 @@ function segLabel(seg: string): string {
 
 /* ===== 当前卷指示条：随滚动计算当前段 ===== */
 const currentSeg = ref<SegInfo | null>(null)
+let currentSegRaf = 0
+
+/** 滚动事件触发时 RecycleScroller 的 DOM 行可能还没刷新到新位置，
+ *  延迟到下一帧再量测，否则当前段会时有时无。 */
+function scheduleCurrentSeg(): void {
+  if (currentSegRaf) cancelAnimationFrame(currentSegRaf)
+  currentSegRaf = requestAnimationFrame(() => {
+    currentSegRaf = 0
+    updateCurrentSeg()
+  })
+}
 
 function updateCurrentSeg(): void {
-  if (!rowsHaveSegs.value) return
+  if (!rowsHaveSegs.value) {
+    currentSeg.value = null
+    return
+  }
   const scrollerEl = (scrollerRef.value?.$el || null) as HTMLElement | null
   if (!scrollerEl) return
   if (scrollerEl.scrollTop <= 8) {
     currentSeg.value = null
     return
   }
-  // 顶部可视行：第一个「底边越过指示条」的已渲染行
+  // 顶部可视行：取底边越过指示条、且位置最靠上的可见行（跳过回收池隐藏行）
   const views = scrollerEl.querySelectorAll<HTMLElement>('.vue-recycle-scroller__item-wrapper > *')
   const barH = 32
   const scrollerTop = scrollerEl.getBoundingClientRect().top
-  let topKey: string | null = null
+  const threshold = scrollerTop + barH
+  let topKey = ''
+  let topRowTop = Infinity
   for (const v of views) {
+    if (getComputedStyle(v).visibility === 'hidden') continue
     const rect = v.getBoundingClientRect()
-    if (rect.bottom > scrollerTop + barH) {
-      const inner = v.querySelector<HTMLElement>('[data-index]')
-      topKey = inner?.dataset.index || null
-      break
-    }
+    if (rect.bottom <= threshold) continue
+    if (rect.top >= topRowTop) continue
+    const inner = v.querySelector<HTMLElement>('[data-index]')
+    const key = inner?.dataset.index || ''
+    if (!key) continue
+    topKey = key
+    topRowTop = rect.top
   }
-  if (!topKey) { currentSeg.value = null; return }
+  if (!topKey) {
+    currentSeg.value = null
+    return
+  }
   // 从该行向前找最近的分段行
   const idx = rows.value.findIndex(r => r.__key === topKey)
+  if (idx < 0) return
   for (let i = idx; i >= 0; i--) {
     const seg = (rows.value[i] as SegRow).__seg
-    if (seg) { currentSeg.value = seg; return }
+    if (seg) {
+      currentSeg.value = seg
+      return
+    }
   }
   currentSeg.value = null
 }
@@ -291,6 +333,11 @@ function scrollToItem(index: number) {
     if (!row.__seg && row.__orig === index) { rowIdx = i; break }
   }
   if (rowIdx < 0) return
+  // 跳到某段第一条时连同该段标题一起定位，避免年份标题被顶出视口导致无法折叠
+  if (rowIdx > 0) {
+    const prevSeg = (rows.value[rowIdx - 1] as SegRow).__seg
+    if (prevSeg && prevSeg.id === seg) rowIdx -= 1
+  }
   const scroller = scrollerRef.value
   if (scroller && scroller.scrollToItem) scroller.scrollToItem(rowIdx)
 }
@@ -299,6 +346,7 @@ function scrollToItem(index: number) {
 function scrollToTop() {
   const el = rootWrap.value?.querySelector<HTMLElement>('.vue-recycle-scroller, .vl-grid')
   if (el) el.scrollTop = 0
+  scheduleCurrentSeg()
 }
 
 /* ===== 细条划卡入场（§3.1②，一次性） =====
@@ -357,6 +405,7 @@ onMounted(async () => {
   await nextTick()
   await new Promise(r => requestAnimationFrame(() => r(null)))
   syncWrapHeight()
+  scheduleCurrentSeg()
   window.addEventListener('resize', onWindowResize, { passive: true })
   window.addEventListener('archive:layout-change', onLayoutChanged, { passive: true })
   // 布局稳定前的二次校准：webfont 加载/标题渲染会改变列表上方的偏移
@@ -370,6 +419,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('archive:layout-change', onLayoutChanged)
   syncTimers.forEach(t => clearTimeout(t))
+  if (currentSegRaf) cancelAnimationFrame(currentSegRaf)
 })
 
 defineExpose({ scrollToItem, scrollToTop })
@@ -433,6 +483,32 @@ defineExpose({ scrollToItem, scrollToTop })
   pointer-events: auto;
 }
 
+.vl-current-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px;
+  margin: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vl-current-toggle:hover .vl-current-label,
+.vl-current-toggle:hover .vl-current-mark {
+  color: var(--vermilion);
+}
+
+.vl-current-toggle:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 2px;
+}
+
 .vl-current-mark {
   font-family: var(--font-mono);
   font-size: 0.65rem;
@@ -451,6 +527,13 @@ defineExpose({ scrollToItem, scrollToTop })
   font-family: var(--font-mono);
   font-size: 0.6rem;
   color: var(--ink-muted);
+}
+
+.vl-current-hint {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  color: var(--vermilion);
 }
 
 .vl-current-flex { flex: 1; }

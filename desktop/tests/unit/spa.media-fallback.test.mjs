@@ -1,5 +1,8 @@
 /**
- * v5.6.2：查看器媒体加载失败统一兜底（借鉴上游 mediaFallback.ts）
+ * v5.6.2 / Phase 4b：查看器媒体加载失败统一兜底
+ *
+ * v2 档案中的本地路径由迁移器/采集器指向真实文件，不再保留旧档案
+ * 裸文件 / 嵌套 MIME 目录的运行时路径回退；加载失败直接进入占位兜底。
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -29,12 +32,10 @@ class FakeVideo {
     this.tagName = 'VIDEO';
     this.dataset = {};
     this.poster = '';
-    this.src = '';
-    this.loadCount = 0;
+    this.src = 'https://example.com/broken.mp4';
     this.onerror = () => {};
   }
   closest() { return null; }
-  load() { this.loadCount++; }
 }
 
 const originalImage = globalThis.HTMLImageElement;
@@ -44,7 +45,7 @@ afterEach(() => {
   delete globalThis.HTMLVideoElement;
 });
 
-describe('查看器媒体失败兜底（v5.6.2）', () => {
+describe('查看器媒体失败兜底', () => {
   it('占位图是内联 SVG data URL（不新增 spa-dist 文件）', () => {
     expect(MEDIA_MISSING.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
     expect(decodeURIComponent(MEDIA_MISSING)).toContain('影像缺失');
@@ -65,51 +66,13 @@ describe('查看器媒体失败兜底（v5.6.2）', () => {
     expect(img.src).toBe('https://example.com/again.jpg');
   });
 
-  it('旧档案本地媒体先尝试裸文件 / 嵌套 MIME 目录，全部失败才进入占位', () => {
+  it('本地路径失败直接进入占位（v2 不再做旧档案 MIME 回退）', () => {
     globalThis.HTMLImageElement = FakeImage;
     const img = new FakeImage();
-    img.src = 'http://127.0.0.1:5175/Shares/images/c716791f.jpeg';
-    let stopped = 0;
-    const ev = { target: img, stopPropagation() { stopped++; }, stopImmediatePropagation() {} };
-
-    // 第 1 次失败：主路径 .jpeg → 裸文件 hash
-    onMediaError(ev);
-    expect(img.src).toBe('http://127.0.0.1:5175/Shares/images/c716791f');
-    expect(stopped).toBe(1);
-    expect(img.dataset.mediaFallback).toBeUndefined();
-
-    // 第 2 次失败：裸文件 → 嵌套 .image/jpeg
-    onMediaError(ev);
-    expect(img.src).toBe('http://127.0.0.1:5175/Shares/images/c716791f.image/jpeg');
-    expect(stopped).toBe(2);
-    expect(img.dataset.mediaFallback).toBeUndefined();
-
-    // 第 3 次失败：无候选可用，才替换为影像缺失占位
-    onMediaError(ev);
+    img.src = 'file:///D:/archive/Shares/images/c716791f.jpeg';
+    onMediaError({ target: img });
     expect(img.src).toBe(MEDIA_MISSING);
     expect(img.dataset.mediaFallback).toBe('1');
-  });
-
-  it('旧档案视频（.video/mp4）同样先回退裸文件 / 嵌套目录再兜底', () => {
-    globalThis.HTMLImageElement = FakeImage;
-    globalThis.HTMLVideoElement = FakeVideo;
-    const video = new FakeVideo();
-    video.src = 'http://127.0.0.1:5175/Messages/images/abc.mp4';
-    let stopped = 0;
-    const ev = { target: video, stopPropagation() { stopped++; }, stopImmediatePropagation() {} };
-    onMediaError(ev);
-    expect(video.src).toBe('http://127.0.0.1:5175/Messages/images/abc');
-    expect(video.loadCount).toBe(1);
-    expect(video.dataset.mediaFallback).toBeUndefined();
-    expect(stopped).toBe(1);
-
-    onMediaError(ev);
-    expect(video.src).toBe('http://127.0.0.1:5175/Messages/images/abc.video/mp4');
-    expect(video.loadCount).toBe(2);
-
-    onMediaError(ev);
-    expect(video.poster).toBe(MEDIA_MISSING);
-    expect(video.dataset.mediaFallback).toBe('1');
   });
 
   it('头像 / 表情排除在全局兜底之外', () => {

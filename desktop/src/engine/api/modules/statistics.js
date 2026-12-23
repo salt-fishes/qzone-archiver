@@ -104,7 +104,7 @@ const API_MODULE_STATISTICS = {
 
             const user = {
                 uin: like.uin || like.fuin,
-                name: like.name || like.nick
+                name: window.QZoneFields.personName(like)
             }
 
             if (_.findIndex(users, ['uin', like.fuin]) > -1) {
@@ -136,7 +136,7 @@ const API_MODULE_STATISTICS = {
 
             const user = {
                 uin: visitorItem.uin || visitorItem.fuin,
-                name: visitorItem.name || visitorItem.nick
+                name: window.QZoneFields.personName(visitorItem)
             }
 
             if (_.findIndex(users, ['uin', visitorItem.uin]) > -1) {
@@ -219,7 +219,7 @@ const API_MODULE_STATISTICS = {
                 if (item.uin && !API.Common.isTargetUin(item.uin)) {
                     users.push({
                         uin: item.uin,
-                        name: item.nickname
+                        name: window.QZoneFields.personName(item)
                     });
                 }
             } else if (module === 'Visitors') {
@@ -227,7 +227,7 @@ const API_MODULE_STATISTICS = {
                 if (item.uin && !API.Common.isTargetUin(item.uin)) {
                     users.push({
                         uin: item.uin,
-                        name: item.nickname
+                        name: window.QZoneFields.personName(item)
                     });
                 }
                 // 其他访客

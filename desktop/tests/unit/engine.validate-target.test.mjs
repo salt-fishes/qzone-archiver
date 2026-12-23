@@ -62,6 +62,11 @@ function makeCtx(userInfoResponse, loginStatusResponse) {
   };
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
+  vm.runInContext(
+    readFileSync(join(engineRoot, '../shared/qzone-fields.cjs'), 'utf8'),
+    ctx,
+    { filename: 'shared/qzone-fields.cjs' }
+  );
   vm.runInContext(readFileSync(join(engineRoot, 'tasks/orchestrator.js'), 'utf8'), ctx, {
     filename: 'tasks/orchestrator.js',
   });

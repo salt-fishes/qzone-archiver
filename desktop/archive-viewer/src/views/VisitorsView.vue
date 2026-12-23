@@ -49,9 +49,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: VisitorIndex) => `${it.uin}-${it.time}`"
+        :key-of="(it: VisitorIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="visitor-list"
       >
         <template #default="{ item }">
@@ -87,7 +86,8 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import VisitorCard from '@/components/visitor/VisitorCard.vue'
 import VisitorDetailModal from '@/components/visitor/VisitorDetailModal.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting, yearKey } from '@/utils/formatContent'
+import { personName, personUin } from '@/utils/people'
 import type { Visitor, VisitorIndex } from '@/types'
 
 const route = useRoute()
@@ -98,7 +98,7 @@ const query = useRouteQuerySearch()
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
-const segmentOf = (it: VisitorIndex) => (it.time || '').slice(0, 4) || null
+const segmentOf = (it: VisitorIndex) => yearKey(it.visitedAt)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -119,18 +119,18 @@ const baseResults = computed<VisitorIndex[]>(() => {
   if (!kw) return visitorsStore.index
   const lower = kw.toLowerCase()
   return visitorsStore.index.filter(item => {
-    const name = stripFormatting(item.name || '').toLowerCase()
+    const name = stripFormatting(personName(item.visitor, '')).toLowerCase()
     return (
       name.includes(lower) ||
-      String(item.uin).includes(lower) ||
-      (item.time || '').toLowerCase().includes(lower)
+      String(personUin(item.visitor) || '').includes(lower) ||
+      formatTime(item.visitedAt).toLowerCase().includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.visitedAt, sortOrder.value))
 
-const uniqueVisitors = computed(() => new Set(visitorsStore.index.map(v => String(v.uin))).size)
+const uniqueVisitors = computed(() => new Set(visitorsStore.index.map(v => personUin(v.visitor) || v.id)).size)
 
 const searchMeta = computed(() => {
   if (query.value) {
@@ -158,7 +158,7 @@ async function handleOpen(idx: VisitorIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.visitedAt) === year)
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }

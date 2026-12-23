@@ -11,18 +11,18 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.time || favorite.custom_create_time || formatUnixTime(favorite.create_time) }}</span>
-        <span class="meta meta-tag">{{ index?.typeLabel || typeLabel }}</span>
-        <span v-if="favorite.user_agent" class="meta meta-ua" :title="favorite.user_agent">{{ favorite.user_agent }}</span>
+        <span class="meta">{{ formatTime(favorite.createdAt) || formatTime(index?.createdAt || 0) || '——' }}</span>
+        <span class="meta meta-tag">{{ typeLabel }}</span>
+        <span v-if="favorite.userAgent" class="meta meta-ua" :title="favorite.userAgent">{{ favorite.userAgent }}</span>
       </div>
 
       <!-- 源作者信息块 -->
       <div class="favorite-head">
-        <div class="favorite-name">{{ index?.ownerName || favorite.custom_name || '匿名' }}</div>
+        <div class="favorite-name">{{ authorName || '匿名' }}</div>
         <a
-          v-if="ownerUin"
+          v-if="authorUin"
           class="favorite-link"
-          :href="`https://user.qzone.qq.com/${ownerUin}`"
+          :href="`https://user.qzone.qq.com/${authorUin}`"
           target="_blank"
           rel="noopener"
         >
@@ -35,35 +35,35 @@
 
       <!-- 摘要 -->
       <div
-        v-if="favorite.custom_abstract || favorite.abstract"
+        v-if="favorite.summary"
         class="detail-abstract"
-        v-html="formatContent(favorite.custom_abstract || favorite.abstract)"
+        v-html="formatContent(favorite.summary)"
       ></div>
 
       <!-- 转发理由（说说/分享的转发场景） -->
       <blockquote
-        v-if="forwardReason"
+        v-if="favorite.reason"
         class="detail-quote"
-        v-html="formatContent(forwardReason)"
+        v-html="formatContent(favorite.reason)"
       ></blockquote>
 
-      <!-- 说说正文（type=5 且 detail_shuoshuo_info.content 存在时） -->
+      <!-- 说说正文（type=5 的 detail_shuoshuo_info.content） -->
       <div
-        v-if="shuoshuoContent"
+        v-if="favorite.body"
         class="detail-text"
-        v-html="formatContent(shuoshuoContent)"
+        v-html="formatContent(favorite.body)"
       ></div>
 
       <!-- 网页信息（type=1） -->
-      <div v-if="webUrl" class="detail-web">
+      <div v-if="favorite.webUrl" class="detail-web">
         <span class="meta-label">原网页：</span>
-        <a :href="webUrl" class="detail-link" target="_blank" rel="noopener">{{ webUrl }}</a>
+        <a :href="favorite.webUrl" class="detail-link" target="_blank" rel="noopener">{{ favorite.webUrl }}</a>
       </div>
 
       <!-- 分享链接（type=7） -->
-      <div v-if="shareUrl" class="detail-share">
+      <div v-if="favorite.shareUrl" class="detail-share">
         <span class="meta-label">分享链接：</span>
-        <a :href="shareUrl" class="detail-link" target="_blank" rel="noopener">{{ shareUrl }}</a>
+        <a :href="favorite.shareUrl" class="detail-link" target="_blank" rel="noopener">{{ favorite.shareUrl }}</a>
       </div>
 
       <!-- 媒体网格 -->
@@ -80,23 +80,23 @@
           <li v-for="(audio, i) in audios" :key="`a-${i}`" class="audio-item">
             <span class="audio-icon">♪</span>
             <a
-              v-if="audio.play_url || audio.custom_url"
-              :href="audio.play_url || audio.custom_url"
+              v-if="audioSrc(audio)"
+              :href="audioSrc(audio)"
               class="audio-link"
               target="_blank"
               rel="noopener"
             >
-              {{ audio.custom_filename || '播放音频' }}
+              {{ audio.title || '播放音频' }}
             </a>
-            <span v-else class="audio-name">{{ audio.custom_filename || '音频文件' }}</span>
+            <span v-else class="audio-name">{{ audio.title || '音频文件' }}</span>
           </li>
         </ul>
       </section>
 
       <!-- 原始链接（日志/相册等的关联链接） -->
-      <div v-if="originalLink" class="detail-original">
+      <div v-if="favorite.originalUrl" class="detail-original">
         <span class="meta-label">查看原文：</span>
-        <a :href="originalLink" class="detail-link" target="_blank" rel="noopener">{{ originalLink }}</a>
+        <a :href="favorite.originalUrl" class="detail-link" target="_blank" rel="noopener">{{ favorite.originalUrl }}</a>
       </div>
 
       <!-- 空内容提示 -->
@@ -116,8 +116,9 @@ import ModalDialog from '@/components/common/ModalDialog.vue'
 import DetailSheet from '@/components/common/DetailSheet.vue'
 import MediaGrid from '@/components/common/MediaGrid.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
-import { formatContent, resolveModulePath, formatUnixTime } from '@/utils/formatContent'
-import type { Favorite, FavoriteIndex, MediaImage } from '@/types'
+import { formatContent, formatTime, mediaUrl } from '@/utils/formatContent'
+import { personName, personUin } from '@/utils/people'
+import type { Favorite, FavoriteIndex, AudioRef } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -135,134 +136,57 @@ const visible = computed({
   set: v => emit('update:modelValue', v)
 })
 
+const authorName = computed(() => {
+  const f = props.favorite
+  if (!f) return personName(props.index?.author, '')
+  return personName(f.author, '') || personName(props.index?.author, '')
+})
+
+const authorUin = computed(() => {
+  const f = props.favorite
+  if (f) return personUin(f.author) || personUin(props.index?.author)
+  return personUin(props.index?.author)
+})
+
 const titleText = computed(() => {
-  const name = props.index?.ownerName || props.favorite?.custom_name || '收藏'
-  const time = props.index?.time || (props.favorite ? formatUnixTime(props.favorite.create_time) : '')
+  const name = authorName.value || '收藏'
+  const time = props.favorite
+    ? (formatTime(props.favorite.createdAt) || formatTime(props.index?.createdAt || 0))
+    : formatTime(props.index?.createdAt || 0)
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 
-// 类型标签
-const TYPE_LABELS: Record<number, string> = {
-  1: '网页', 2: '相片', 3: '日志', 4: '照片',
-  5: '说说', 6: '文字', 7: '分享', 8: '未知'
-}
-const typeLabel = computed(() => {
-  const t = props.favorite?.type
-  return t ? TYPE_LABELS[t] || '未知' : '未知'
-})
-
-// 源作者 uin（依据 type 从对应子结构取值，对齐扩展端 getFavoriteOwner 逻辑）
-const ownerUin = computed(() => {
-  const f = props.favorite
-  if (!f) return 0
-  switch (f.type) {
-    case 3: return f.blog_info?.owner_uin || f.custom_uin || 0
-    case 4:
-      return f.album_info?.owner_uin ||
-        (f.photo_list && f.photo_list[0]?.owner_uin) ||
-        f.custom_uin || 0
-    case 5: return f.shuoshuo_info?.owner_uin || f.custom_uin || 0
-    case 7: return f.share_info?.owner_uin || f.custom_uin || 0
-    default: return f.custom_uin || 0
-  }
-})
-
-// 转发理由（说说转发场景 shuoshuo_info.reason，或分享的 share_info.reason）
-const forwardReason = computed(() => {
-  const f = props.favorite
-  if (!f) return ''
-  if (f.shuoshuo_info?.reason) return f.shuoshuo_info.reason
-  if (f.share_info?.reason) return f.share_info.reason
-  return ''
-})
-
-// 说说正文（type=5 时从 detail_shuoshuo_info.content 取）
-const shuoshuoContent = computed(() => {
-  const f = props.favorite
-  if (!f || f.type !== 5) return ''
-  return f.shuoshuo_info?.detail_shuoshuo_info?.content || ''
-})
-
-// 网页 URL（type=1）
-const webUrl = computed(() => {
-  const f = props.favorite
-  if (!f || f.type !== 1) return ''
-  return f.url_info?.url || ''
-})
-
-// 分享链接（type=7）
-const shareUrl = computed(() => {
-  const f = props.favorite
-  if (!f || f.type !== 7) return ''
-  return f.share_info?.share_url || ''
-})
-
-// 原文链接（日志/相册等）
-const originalLink = computed(() => {
-  const f = props.favorite
-  if (!f) return ''
-  switch (f.type) {
-    case 3: {
-      // 日志：user.qzone.qq.com/{uin}/blog/{id}
-      const uin = f.blog_info?.owner_uin
-      const id = f.blog_info?.id
-      return uin && id ? `https://user.qzone.qq.com/${uin}/blog/${id}` : ''
-    }
-    case 4: {
-      // 相册：user.qzone.qq.com/{uin}/photo/{id}
-      const uin = f.album_info?.owner_uin
-      const id = f.album_info?.id
-      return uin && id ? `https://user.qzone.qq.com/${uin}/photo/${id}` : ''
-    }
-    default: return ''
-  }
-})
+const typeLabel = computed(() => props.favorite?.typeLabel || props.index?.typeLabel || '未知')
 
 // 媒体项（配图 + 视频，合并给 MediaGrid）
 const mediaItems = computed<MediaItem[]>(() => {
   const f = props.favorite
   if (!f) return []
-  const MODULE = 'Favorites'
   const items: MediaItem[] = []
-  // 合并 custom_images 和 custom_origin_images
-  const pics: MediaImage[] = [
-    ...(f.custom_images || []),
-    ...(f.custom_origin_images || [])
-  ]
-  for (const p of pics) {
-    // 优先本地 custom_filepath，回退到远程 url
-    const local = p.custom_filepath ? resolveModulePath(p.custom_filepath, MODULE) : ''
-    const src = local || p.custom_url || p.url1 || p.b_url || p.url || ''
-    const thumb = local || p.s_url || p.url3 || p.smallurl || p.b_url || p.url1 || p.url || ''
-    if (src && thumb) {
-      items.push({
-        src,
-        thumb,
-        type: 'image' as const,
-        caption: p.pic_id ? `№ ${p.pic_id}` : ''
-      })
-    }
+  for (const p of f.images || []) {
+    const src = mediaUrl(p)
+    if (!src) continue
+    items.push({ src, thumb: src, type: 'image' as const })
   }
-  // 视频
-  for (const v of f.custom_videos || []) {
-    const videoLocal = v.custom_filepath ? resolveModulePath(v.custom_filepath, MODULE) : ''
-    const videoSrc = videoLocal || v.custom_url || v.play_url || v.url || ''
-    const coverLocal = v.custom_pre_filepath ? resolveModulePath(v.custom_pre_filepath, MODULE) : ''
-    const cover = coverLocal || v.custom_pre_url || v.preview_img || v.pic_url || ''
-    if (cover && videoSrc) {
-      items.push({
-        src: videoSrc,
-        thumb: cover,
-        type: 'video' as const,
-        poster: cover
-      })
-    }
+  for (const v of f.videos || []) {
+    const src = mediaUrl(v.source)
+    const cover = mediaUrl(v.cover)
+    if (!src) continue
+    items.push({
+      src,
+      thumb: cover,
+      type: 'video' as const,
+      poster: cover || undefined
+    })
   }
   return items
 })
 
-// 音频列表
-const audios = computed(() => props.favorite?.custom_audios || [])
+const audios = computed<AudioRef[]>(() => props.favorite?.audios || [])
+
+function audioSrc(audio: AudioRef): string {
+  return mediaUrl(audio.source)
+}
 
 // 是否有实质内容
 const hasContent = computed(() => {
@@ -270,13 +194,12 @@ const hasContent = computed(() => {
   if (!f) return false
   return !!(
     f.title ||
-    f.custom_abstract ||
-    f.abstract ||
-    forwardReason.value ||
-    shuoshuoContent.value ||
-    webUrl.value ||
-    shareUrl.value ||
-    originalLink.value ||
+    f.summary ||
+    f.reason ||
+    f.body ||
+    f.webUrl ||
+    f.shareUrl ||
+    f.originalUrl ||
     mediaItems.value.length ||
     audios.value.length
   )

@@ -276,10 +276,167 @@ const API_NETWORK_METHODS = {
     },
 
     /**
+     * v5.6 Phase 3：旧采集模块统一经这里透明切到主进程 Node 内核（api-kernel）。
+     * 仅返回旧调用方期望的 raw 文本；未注册 URL / 内核解析失败回退旧 XHR 路径。
+     * 错误映射回旧 request.js 标记：__networkKind / __permanent / __authLost /
+     * __rateLimited / __timeout / __budgetExceeded / __exportCancelled。
+     */
+    async _getViaNode(url, params, nodeApi) {
+        const stateOf = () => {
+            try {
+                return typeof window !== 'undefined' ? window.__engineExportState : null;
+            } catch (_) {
+                return null;
+            }
+        };
+        const makeAbortError = (reason) => {
+            if (typeof window !== 'undefined' && window.QZoneRequest && typeof window.QZoneRequest.abortError === 'function') {
+                return window.QZoneRequest.abortError(reason);
+            }
+            const err = new Error(reason || '请求已取消');
+            err.name = 'AbortError';
+            err.__exportCancelled = true;
+            err.__networkKind = 'aborted';
+            return err;
+        };
+        const isCancelled = () => {
+            const st = stateOf();
+            return !!(st && st.cancelled);
+        };
+        if (isCancelled()) throw makeAbortError('请求已取消');
+
+        const cfg = (typeof QZone_Config !== 'undefined' && QZone_Config && QZone_Config.Common)
+            ? QZone_Config.Common
+            : {};
+        const retries = Number.isFinite(Number(cfg.listRetryCount))
+            ? Math.max(0, Math.floor(Number(cfg.listRetryCount)))
+            : 3;
+        const retryBaseMs = (Number(cfg.listRetrySleep) > 0 ? Number(cfg.listRetrySleep) : 2) * 1000;
+        const options = {
+            timeoutMs: 30_000,
+            totalBudgetMs: 120_000,
+            retries,
+            retryBaseMs,
+            retryMaxMs: 15_000,
+        };
+
+        let cancelTimer = null;
+        let cancelReject = null;
+        const cancelPromise = new Promise((_, reject) => { cancelReject = reject; });
+        cancelPromise.catch(() => {});
+        cancelTimer = setInterval(() => {
+            if (!isCancelled()) return;
+            clearInterval(cancelTimer);
+            cancelTimer = null;
+            cancelReject(makeAbortError('请求已取消'));
+        }, 50);
+
+        let res;
+        try {
+            res = await Promise.race([
+                Promise.resolve().then(() => nodeApi.callByUrl(url, params || {}, options)),
+                cancelPromise,
+            ]);
+        } catch (err) {
+            if (cancelTimer) clearInterval(cancelTimer);
+            if (isCancelled() || (err && err.__exportCancelled)) throw makeAbortError('请求已取消');
+            console.warn('[network] Node 内核调用异常，回退旧 XHR：%s', (err && err.message) || err);
+            return { fallback: true };
+        } finally {
+            if (cancelTimer) clearInterval(cancelTimer);
+        }
+        if (isCancelled()) throw makeAbortError('请求已取消');
+
+        if (res && res.ok) {
+            try {
+                if (API.Utils && API.Utils.noteServerSuccess) API.Utils.noteServerSuccess();
+            } catch (_) { /* ignore */ }
+            if (typeof res.raw === 'string') return { fallback: false, value: res.raw };
+            if (res.data === undefined || res.data === null) return { fallback: false, value: '' };
+            return { fallback: false, value: JSON.stringify(res.data) };
+        }
+
+        const info = (res && res.error) || { kind: 'transient', message: '接口请求失败' };
+        // UNKNOWN_ENDPOINT / parse：交还旧 XHR + 旧 toJson（JSON5/jsonrepair）兜底
+        if (info.code === 'UNKNOWN_ENDPOINT' || info.kind === 'parse') {
+            return { fallback: true };
+        }
+        if (info.kind === 'aborted') throw makeAbortError(info.message);
+
+        const msg = info.message || '接口请求失败';
+        const status = Number(info.httpStatus) > 0 ? Number(info.httpStatus) : 0;
+        const details = info.details && typeof info.details === 'object' ? info.details : {};
+        const err = new Error(msg);
+        err.fullMessage = msg;
+        if (info.code !== undefined) err.code = info.code;
+        if (info.subcode !== undefined) err.subcode = info.subcode;
+        if (status) err.status = status;
+        err.__networkKind = 'transient';
+
+        if (info.kind === 'auth') {
+            err.__networkKind = 'auth';
+            err.__authLost = true;
+        } else if (info.kind === 'forbidden') {
+            // 业务 -4009 属于永久无权限；HTTP 403（非 WAF）保持旧语义按登录态/权限处理
+            if (status === 403) {
+                err.__networkKind = 'auth';
+                err.__authLost = true;
+            } else {
+                err.__networkKind = 'permanent';
+                err.__permanent = true;
+            }
+        } else if (info.kind === 'deleted') {
+            err.__networkKind = 'permanent';
+            err.__permanent = true;
+        } else if (info.kind === 'rate_limited') {
+            err.__networkKind = 'rate_limited';
+            err.__rateLimited = true;
+        } else if (status === 501) {
+            err.__networkKind = 'permanent';
+            err.__permanent = true;
+        } else if (details.budgetExceeded) {
+            err.__networkKind = 'budget';
+            err.__budgetExceeded = true;
+        } else if (details.timeout) {
+            err.__networkKind = 'transient';
+            err.__timeout = true;
+        } else if (!status || status >= 500) {
+            let tripped = false;
+            try {
+                tripped = !!(API.Utils && API.Utils.noteServerFailure && API.Utils.noteServerFailure(status || 0));
+            } catch (_) { /* ignore */ }
+            if (tripped) {
+                const circuitMsg = (API.Utils && API.Utils.serverFailureMessage)
+                    ? API.Utils.serverFailureMessage(status || '网络错误')
+                    : msg;
+                const circuit = new Error(circuitMsg);
+                circuit.fullMessage = circuitMsg;
+                circuit.__networkKind = 'permanent';
+                circuit.__permanent = true;
+                throw circuit;
+            }
+        }
+        throw err;
+    },
+
+    /**
      * GET 请求
      * @param {string} url 请求URL
      */
-    get(url, params) {
+    get(url, params, internalOpts) {
+        // v5.6 Phase 3：桌面端优先走主进程 Node 内核（Cookie 由主进程 session 读取）
+        if (!(internalOpts && internalOpts.forceLegacy)) {
+            const nodeApi = typeof window !== 'undefined' && window.QZonePlatform && window.QZonePlatform.api;
+            if (nodeApi && typeof nodeApi.callByUrl === 'function') {
+                return API_NETWORK_METHODS._getViaNode(url, params, nodeApi).then((outcome) => {
+                    if (outcome && outcome.fallback) {
+                        console.warn('[network] Node 内核未处理该响应，回退旧 XHR：%s', url);
+                        return API_NETWORK_METHODS.get(url, params, { forceLegacy: true });
+                    }
+                    return outcome.value;
+                });
+            }
+        }
         // 引擎日志 → UI 日志（重试/放弃是长耗时阶段唯一的"还活着"证据：
         // 2026-10-11 实机，说说列表首屏重试 8 分钟期间界面无任何输出，被当成死机）
         const notifyLog = (level, message) => {

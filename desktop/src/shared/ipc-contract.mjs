@@ -93,6 +93,11 @@ export const Channels = {
   viewer: {
     open: 'viewer:open',
   },
+  /** 旧档案迁移（应用内「档案列表 → 迁移旧档案」只增） */
+  archive: {
+    migratePreview: 'archive:migrate-preview',
+    migrate: 'archive:migrate',
+  },
 
   /** v5.5 M0 只增：任务运行时快照（渲染层初始化/重载后恢复 stalled 与任务态） */
   task: {
@@ -119,6 +124,8 @@ export const Channels = {
     downloadEnqueue: 'engine:download-enqueue',
     networkMimetype: 'engine:network-mimetype',
     networkJson: 'engine:network-json',
+    /** v5.6 Node 化：引擎通过主进程 utilityProcess 调用 api-kernel 只读端点 */
+    apiCall: 'engine:api-call',
   },
 };
 

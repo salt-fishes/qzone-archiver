@@ -31,15 +31,17 @@ import { useVideosStore } from '@/stores/videos'
 import { useBlogsStore } from '@/stores/blogs'
 import { useDiariesStore } from '@/stores/diaries'
 import { useBoardsStore } from '@/stores/boards'
-import type { MessageIndex, AlbumIndex, FriendIndex, VisitorIndex } from '@/types'
+import { friendDisplayName, personName, personUin, commentAuthor } from '@/utils/people'
+import { formatTime, utc8Parts, yearKey } from '@/utils/formatContent'
+import type { MessageIndex, AlbumIndex, Friend, VisitorIndex } from '@/types'
 
 /* ==================== 类型 ==================== */
 
 /** 年报某一章的渲染数据 */
 export interface ReportChapter {
   id: string
-  /** 章节序号（如 § 03） */
-  num: string
+  /** 章节序号（如 § 03；由 buildChapters 统一编号，可选章节生成时可省略） */
+  num?: string
   /** 主标题 */
   title: string
   /** 温馨正文（可含 <em> 强调，页面 v-html 渲染；用户内容必须先 escape） */
@@ -86,13 +88,13 @@ export interface AnnualStats {
   longestStreak: number
   /** 两次记录之间最长的空档天数 */
   longestGapDays: number
-  /** 索引 title 中最长的一条 */
+  /** 索引 summary 中最长的一条 */
   longestTitle: MessageIndex | null
   topComment: MessageIndex | null
   topLike: MessageIndex | null
-  /** 说说配图总数（索引 imgCount 累加） */
+  /** 说说配图总数（索引 imageCount 累加） */
   messageImages: number
-  /** 带图说说的条数（索引 imgCount > 0） */
+  /** 带图说说的条数（索引 imageCount > 0） */
   imagePosts: number
   totalPhotos: number
   albumCount: number
@@ -101,9 +103,9 @@ export interface AnnualStats {
   friendTotal: number
   allFriendTotal: number
   careFriends: number
-  earliestFriend: FriendIndex | null
+  earliestFriend: Friend | null
   /** 亲密度最高的好友（intimacyScore 最大，可能为 null） */
-  topIntimacyFriend: FriendIndex | null
+  topIntimacyFriend: Friend | null
   /** 点赞总数（说说索引累加） */
   totalLikes: number
   /** 评论总数 */
@@ -304,6 +306,8 @@ interface PersonRef {
 /** 全量说说（按年组织，供按年度重新聚合） */
 interface RawMessage {
   year: number
+  /** 原始 Unix 秒（用于时间比较） */
+  createdAt: number
   tid: string
   text: string
   time: string
@@ -400,11 +404,23 @@ function cleanWordText(text: string): string {
 
 const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
+/**
+ * 解析已格式化的 'YYYY-MM-DD HH:mm:ss'（UTC+8 墙上时间）为 Date。
+ * 返回的 Date 用 getUTC* 读取即为 UTC+8 的日历字段，避免依赖运行环境本地时区。
+ */
 function parseTime(t?: string): Date | null {
   if (!t) return null
-  // 形如 'YYYY-MM-DD HH:mm:ss'，将 - 换 / 避免 iOS 解析失败
-  const d = new Date(t.replace(/-/g, '/'))
-  return isNaN(d.getTime()) ? null : d
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/.exec(String(t).trim())
+  if (!m) return null
+  const ms = Date.UTC(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    Number(m[4] || 0),
+    Number(m[5] || 0),
+    Number(m[6] || 0)
+  )
+  return Number.isFinite(ms) ? new Date(ms) : null
 }
 
 function cnNum(n: number): string {
@@ -492,50 +508,36 @@ export function normalizeDevice(raw: string): string {
   return s
 }
 
-/** 粗略判断是否为 base64（归档日志的 html 字段为 base64 后的 UTF-8 HTML） */
-function looksBase64(s: string): boolean {
-  return s.length > 64 && /^[A-Za-z0-9+/=\s]+$/.test(s)
-}
-
-/** base64 → UTF-8 文本（浏览器 / 现代 Node 均可用） */
-function decodeBase64Utf8(input: string): string {
-  try {
-    const bin = atob(input.replace(/\s+/g, ''))
-    const bytes = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-    if (typeof TextDecoder !== 'undefined') {
-      return new TextDecoder('utf-8').decode(bytes)
-    }
-    let out = ''
-    for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i])
-    return decodeURIComponent(escape(out))
-  } catch {
-    return ''
-  }
-}
-
-/** 从日志对象提取纯文本（兼容 base64 HTML / 明文 HTML / 摘要） */
+/** 从日志对象提取纯文本（v2：contentHtml 为明文 HTML，索引 summary 为纯文本摘要） */
 function extractBlogText(input: any): string {
   if (!input) return ''
-  let raw = String(input.custom_html || input.html || input.abstract || input.desc || '')
+  const raw = String(input.contentHtml || input.summary || '')
   if (!raw) return ''
-  if (!raw.includes('<') && looksBase64(raw)) {
-    const decoded = decodeBase64Utf8(raw)
-    if (decoded) raw = decoded
-  }
   return cleanPlain(raw)
 }
 
 function fmtDate(d: Date | null, fallback = ''): string {
   if (!d) return fallback
-  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
+  return `${d.getUTCFullYear()} 年 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`
 }
 
 function fmtShortDate(time?: string): string {
   const d = parseTime(time)
   if (!d) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+}
+
+/** 将索引项转换为报告展示用的说说对象（未加载全量时的回退） */
+function indexToPost(m: MessageIndex | null | undefined): ReportPost | null {
+  if (!m) return null
+  return {
+    tid: m.id,
+    time: formatTime(m.createdAt),
+    title: cleanPlain(m.summary || ''),
+    likeCount: m.likeCount || 0,
+    commentCount: m.commentCount || 0
+  }
 }
 
 /** 当前口径的称呼：全部年度 → 这些年，单年 → YYYY 年 */
@@ -787,8 +789,11 @@ function describeModules(s: AnnualStats): ReportChapter {
 
 /** § 04 起点与终点（第一条 / 最近一条说说） */
 function describeFirst(s: AnnualStats, d?: AnnualDetail): ReportChapter {
-  const f = (d?.loaded && d.firstPost) ? d.firstPost : s.firstMessage
-  const l = (d?.loaded && d.lastPost) ? d.lastPost : s.lastMessage
+  const fRaw: ReportPost | null = (d?.loaded && d.firstPost) ? d.firstPost : indexToPost(s.firstMessage)
+  const lRaw: ReportPost | null = (d?.loaded && d.lastPost) ? d.lastPost : indexToPost(s.lastMessage)
+  const same = !!fRaw && !!lRaw && (fRaw === lRaw || (fRaw.tid === lRaw.tid && fRaw.time === lRaw.time))
+  const f = fRaw
+  const l = same ? fRaw : lRaw
   const scope = s.year === 'all' ? '' : `${s.year} 年`
   if (!f && !l) {
     return {
@@ -812,7 +817,7 @@ function describeFirst(s: AnnualStats, d?: AnnualDetail): ReportChapter {
       accent = accent ? `${accent} → ${lDate}` : lDate
     }
     text += '<br><em>一头是开始，一头是现在——中间的每一天，都是你。</em>'
-  } else if (f && l && f !== l) {
+  } else if (f && l && l !== f) {
     text = `${fDate}，你写下了 ${s.year} 年的第一条说说；<br>而这一年最后一条，停在 ${lDate}。<br><em>从第一条到最后一条，这一年就有了头尾。</em>`
     accent = `${fmtShortDate(f.time)} → ${fmtShortDate(l.time)}`
   } else if (f) {
@@ -1038,8 +1043,8 @@ function describeInteractions(s: AnnualStats): ReportChapter {
 
 /** § 10 互动高光（加载全量后优先用带完整正文的说说） */
 function describeHighlight(s: AnnualStats, d: AnnualDetail): ReportChapter {
-  const like = (d.loaded && d.topLikePost) ? d.topLikePost : s.topLike
-  const comment = (d.loaded && d.topCommentPost) ? d.topCommentPost : s.topComment
+  const like = (d.loaded && d.topLikePost) ? d.topLikePost : indexToPost(s.topLike)
+  const comment = (d.loaded && d.topCommentPost) ? d.topCommentPost : indexToPost(s.topComment)
   const topLikes = like ? like.likeCount : 0
   const topComments = comment ? comment.commentCount : 0
   const scope = s.year === 'all' ? '' : `${s.year} 年`
@@ -1138,14 +1143,14 @@ function describeQuote(s: AnnualStats, d: AnnualDetail): ReportChapter {
   let longest: { text: string; time: string; tid?: string | number; year?: number } | null = null
   if (detailLongest && detailLongest.text) {
     longest = detailLongest
-  } else if (fallback && fallback.title) {
-    const cleaned = cleanPlain(fallback.title)
+  } else if (fallback && fallback.summary) {
+    const cleaned = cleanPlain(fallback.summary)
     if (cleaned) {
       longest = {
         text: cleaned,
-        time: fallback.time,
-        tid: fallback.tid,
-        year: parseTime(fallback.time)?.getFullYear()
+        time: formatTime(fallback.createdAt),
+        tid: fallback.id,
+        year: Number(yearKey(fallback.createdAt))
       }
     }
   }
@@ -1198,7 +1203,7 @@ function describeWriting(s: AnnualStats, d: AnnualDetail): ReportChapter {
   } else if (chars === 0) {
     text = `${scope}的说说里没有留下文字，也许你更习惯用图片记下日子。<em>形式不同，珍重相同。</em>`
   } else if (chars >= 10000) {
-    text = `${scope}，你在说说里写下了约 <em>${(chars / 10000).toFixed(1)} 万字</em>，平均每条 ${avg} 字，最长的一条有 ${d.loaded ? d.longestLength : Math.max(0, s.longestTitle?.title.length || 0)} 字。这些字，都是你认真生活过的证据。`
+    text = `${scope}，你在说说里写下了约 <em>${(chars / 10000).toFixed(1)} 万字</em>，平均每条 ${avg} 字，最长的一条有 ${d.loaded ? d.longestLength : Math.max(0, s.longestTitle?.summary?.length || 0)} 字。这些字，都是你认真生活过的证据。`
   } else if (chars >= 1000) {
     text = `${scope}，你的说说累计约 <em>${chars.toLocaleString()}</em> 字，平均每条 ${avg} 字。字不在多，每一句都是当时的真心。`
   } else {
@@ -1531,11 +1536,10 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
   const lines: { key: string; label: string; text: string; note: string; status: string }[] = []
   // 最早认识的好友（all = 全局最早；单年 = 该年最早加入）
   if (first) {
-    const fname = (first.remark || first.name || '').trim() || `好友 ${first.uin}`
+    const fname = (friendDisplayName(first) || '').trim() || `好友 ${first.uin}`
     const stillFriend = !(first.deleted === true || first.isFriend === false)
-    const when = first.addFriendTime
-      ? new Date(first.addFriendTime * 1000).toLocaleDateString('zh-CN')
-      : ''
+    const added = first.addedAt ? formatTime(first.addedAt).slice(0, 10) : ''
+    const when = added
     lines.push({
       key: 'first',
       label: s.year === 'all' ? '最早认识' : '这一年最早认识',
@@ -1573,7 +1577,7 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
         status: ''
       })
     } else if (intimacy) {
-      const iname = (intimacy.remark || intimacy.name || '').trim() || `好友 ${intimacy.uin}`
+      const iname = (friendDisplayName(intimacy) || '').trim() || `好友 ${intimacy.uin}`
       lines.push({
         key: 'intimacy',
         label: '亲密度最高',
@@ -1585,7 +1589,7 @@ function describePeople(s: AnnualStats, d: AnnualDetail): ReportChapter {
   } else if (intimacy) {
     const sameAsFirst = first && String(first.uin) === String(intimacy.uin)
     if (!sameAsFirst) {
-      const iname = (intimacy.remark || intimacy.name || '').trim() || `好友 ${intimacy.uin}`
+      const iname = (friendDisplayName(intimacy) || '').trim() || `好友 ${intimacy.uin}`
       lines.push({
         key: 'intimacy',
         label: '亲密度最高',
@@ -1744,24 +1748,28 @@ function describeConclusion(s: AnnualStats, d: AnnualDetail): ReportChapter {
 
 /* ==================== 聚合与主 composable ==================== */
 
-/** 按年度过滤的通用计数（数据项需含 time 字段，'YYYY-MM-DD…'） */
-function countByYear(arr: { time?: string }[], year: number | 'all'): number {
+/** 按年度过滤的通用计数（数据项含 createdAt Unix 秒） */
+function countByYear(arr: { createdAt?: number }[], year: number | 'all'): number {
   if (year === 'all') return arr.length
   const p = String(year)
-  return arr.filter(x => (x.time || '').startsWith(p)).length
+  return arr.filter(x => yearKey(x.createdAt || 0) === p).length
+}
+
+function matchesYear(ts: number, year: number | 'all'): boolean {
+  return year === 'all' || yearKey(ts) === String(year)
 }
 
 export function aggregateIndex(input: {
   messages: MessageIndex[]
   albums: AlbumIndex[]
-  friends: FriendIndex[]
+  friends: Friend[]
   visitors: VisitorIndex[]
-  favorites: { time?: string }[]
-  shares: { time?: string }[]
-  videos: { time?: string }[]
-  blogs: { time?: string }[]
-  diaries: { time?: string }[]
-  boards: { time?: string }[]
+  favorites: { createdAt?: number }[]
+  shares: { createdAt?: number }[]
+  videos: { createdAt?: number }[]
+  blogs: { createdAt?: number }[]
+  diaries: { createdAt?: number }[]
+  boards: { createdAt?: number }[]
   year: number | 'all'
   nickname: string
   uin: string
@@ -1770,19 +1778,19 @@ export function aggregateIndex(input: {
   const index = messages
   const albumIndex = albums
   const friendIndex = friends
-  // 按年份过滤
-  const filtered = year === 'all' ? index : index.filter(m => (m.time || '').startsWith(String(year)))
+  // 按年份过滤（UTC+8 年份键）
+  const filtered = year === 'all' ? index : index.filter(m => matchesYear(m.createdAt, year))
+  const valid = filtered.filter(m => m.createdAt > 0)
 
   // 排序（时间升序，取最早/最晚）
-  const sorted = [...filtered].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+  const sorted = [...valid].sort((a, b) => a.createdAt - b.createdAt)
 
   // 全量年份分布（用于年份切换、全年图表与单年对比）
   const allYearMap = new Map<number, number>()
   for (const m of index) {
-    const d = parseTime(m.time)
-    if (!d) continue
-    const y = d.getFullYear()
-    allYearMap.set(y, (allYearMap.get(y) || 0) + 1)
+    const parts = utc8Parts(m.createdAt)
+    if (!parts) continue
+    allYearMap.set(parts.year, (allYearMap.get(parts.year) || 0) + 1)
   }
   const allYearCounts = Array.from(allYearMap.entries())
     .map(([y, count]) => ({ year: y, count }))
@@ -1806,18 +1814,17 @@ export function aggregateIndex(input: {
   let messageImages = 0
   let imagePosts = 0
 
-  for (const m of filtered) {
-    const d = parseTime(m.time)
-    if (!d) continue
+  for (const m of valid) {
+    const parts = utc8Parts(m.createdAt)
+    if (!parts) continue
     totalMessages++
-    const y = d.getFullYear()
-    yearMap.set(y, (yearMap.get(y) || 0) + 1)
-    monthCounts[d.getMonth()]++
-    hourCounts[d.getHours()]++
-    weekdayCounts[(d.getDay() + 6) % 7]++
-    dayTimestamps.add(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
-    messageImages += m.imgCount || 0
-    if ((m.imgCount || 0) > 0) imagePosts++
+    yearMap.set(parts.year, (yearMap.get(parts.year) || 0) + 1)
+    monthCounts[parts.month - 1]++
+    hourCounts[parts.hour]++
+    weekdayCounts[parts.weekday]++
+    dayTimestamps.add(Date.UTC(parts.year, parts.month - 1, parts.day))
+    messageImages += m.imageCount || 0
+    if ((m.imageCount || 0) > 0) imagePosts++
   }
 
   const yearCounts = Array.from(yearMap.entries())
@@ -1878,72 +1885,70 @@ export function aggregateIndex(input: {
   const nightRatio = totalMessages ? nightCount / totalMessages : 0
   const dawnRatio = totalMessages ? dawnCount / totalMessages : 0
 
-  // 最长 title / 互动最高
-  const byTitleLen = [...filtered].filter(m => m.title && m.title.trim()).sort((a, b) => b.title.length - a.title.length)
+  // 最长 summary / 互动最高
+  const byTitleLen = [...valid].filter(m => m.summary && m.summary.trim()).sort((a, b) => b.summary.length - a.summary.length)
   const longestTitle = byTitleLen[0] || null
-  const byComment = [...filtered].sort((a, b) => b.commentCount - a.commentCount)
-  const byLike = [...filtered].sort((a, b) => b.likeCount - a.likeCount)
+  const byComment = [...valid].sort((a, b) => (b.commentCount || 0) - (a.commentCount || 0))
+  const byLike = [...valid].sort((a, b) => (b.likeCount || 0) - (a.likeCount || 0))
   const topComment = byComment[0] && byComment[0].commentCount > 0 ? byComment[0] : null
   const topLike = byLike[0] && byLike[0].likeCount > 0 ? byLike[0] : null
 
-  // 影像（按年度过滤相册；相册无逐张照片时间，单年口径按相册创建年份）
-  const albumScope = year === 'all' ? albumIndex : albumIndex.filter(a => (a.createTime || '').startsWith(String(year)))
+  // 影像（按年度过滤相册；单年口径按相册创建年份）
+  const albumScope = year === 'all' ? albumIndex : albumIndex.filter(a => matchesYear(a.createdAt, year))
   const totalPhotos = albumScope.reduce((sum, a) => sum + (a.photoCount || 0), 0)
   const albumCount = albumScope.filter(a => (a.photoCount || 0) > 0).length
   const topAlbums = [...albumScope]
     .filter(a => (a.photoCount || 0) > 0)
     .sort((a, b) => (b.photoCount || 0) - (a.photoCount || 0))
     .slice(0, 3)
-  const withTime = albumScope.filter(a => a.createTimestamp)
+  const withTime = albumScope.filter(a => a.createdAt > 0)
   const earliestAlbum = withTime.length
-    ? withTime.reduce((a, b) => (b.createTimestamp < a.createTimestamp ? b : a))
+    ? withTime.reduce((a, b) => (b.createdAt < a.createdAt ? b : a))
     : null
 
   // 好友（year 非 all 时仅统计该年新增的好友）
   const allFriendTotal = friendIndex.length
   const friendScope = year === 'all'
     ? friendIndex
-    : friendIndex.filter(f => {
-        if (!f.addFriendTime || f.addFriendTime <= 0) return false
-        return new Date(f.addFriendTime * 1000).getFullYear() === year
-      })
+    : friendIndex.filter(f => f.addedAt > 0 && matchesYear(f.addedAt, year))
   const friendTotal = friendScope.length
   const careFriends = friendScope.filter(f => f.care).length
-  const friendWithTime = friendScope.filter(f => f.addFriendTime && f.addFriendTime > 0)
+  const friendWithTime = friendScope.filter(f => f.addedAt > 0)
   const earliestFriend = friendWithTime.length
-    ? friendWithTime.reduce((a, b) => (b.addFriendTime < a.addFriendTime ? b : a))
+    ? friendWithTime.reduce((a, b) => (b.addedAt < a.addedAt ? b : a))
     : (friendScope[0] || null)
   const intimacyFriends = friendScope.filter(f => f.intimacyScore && f.intimacyScore > 0)
   const topIntimacyFriend = intimacyFriends.length
     ? intimacyFriends.reduce((a, b) => (b.intimacyScore > a.intimacyScore ? b : a))
     : null
 
-  // 互动总量 / 累计字数（索引 title 仅前 50 字，先作近似值）
+  // 互动总量 / 累计字数（索引 summary 仅前 120 字，先作近似值）
   let totalLikes = 0
   let totalComments = 0
   let totalChars = 0
   let maxLikes = 0
   let maxComments = 0
-  for (const m of filtered) {
+  for (const m of valid) {
     totalLikes += m.likeCount || 0
     totalComments += m.commentCount || 0
-    totalChars += (m.title || '').length
+    totalChars += (m.summary || '').length
     maxLikes = Math.max(maxLikes, m.likeCount || 0)
     maxComments = Math.max(maxComments, m.commentCount || 0)
   }
 
   // 访客（按年度过滤）
-  const visitorScope = year === 'all' ? visitors : visitors.filter(v => (v.time || '').startsWith(String(year)))
+  const visitorScope = year === 'all' ? visitors : visitors.filter(v => matchesYear(v.visitedAt, year))
   const visitorsTotal = visitorScope.length
   const visitorYearMap = new Map<number, number>()
   const visitorFreq = new Map<string, { uin: string; name: string; count: number }>()
   for (const v of visitorScope) {
-    const d = parseTime(v.time)
-    if (d) visitorYearMap.set(d.getFullYear(), (visitorYearMap.get(d.getFullYear()) || 0) + 1)
-    const key = String(v.uin ?? v.name ?? '')
+    const parts = utc8Parts(v.visitedAt)
+    if (parts) visitorYearMap.set(parts.year, (visitorYearMap.get(parts.year) || 0) + 1)
+    const key = String(v.visitor?.uin || v.visitor?.name || v.id || '')
     if (!key) continue
-    const rec = visitorFreq.get(key) || { uin: key, name: v.name || key, count: 0 }
-    if (v.name && v.name !== key) rec.name = v.name
+    const vname = v.visitor?.name || key
+    const rec = visitorFreq.get(key) || { uin: key, name: vname, count: 0 }
+    if (vname && vname !== key) rec.name = vname
     rec.count++
     visitorFreq.set(key, rec)
   }
@@ -2129,17 +2134,10 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
   diariesStore.init()
   boardsStore.init()
 
-  /** 索引级统计（用全量数据修正后的评论/点赞数，避免旧索引截断值） */
+  /** 索引级统计（v2 索引计数与全量一致，直接使用） */
   const stats = computed<AnnualStats>(() =>
     aggregateIndex({
-      messages: messagesStore.index.map(m => {
-        const fc = commentFix.value.get(m.tid)
-        const fl = likeFix.value.get(m.tid)
-        let item = m
-        if (fc != null && fc > (item.commentCount || 0)) item = { ...item, commentCount: fc }
-        if (fl != null && fl > (item.likeCount || 0)) item = { ...item, likeCount: fl }
-        return item
-      }),
+      messages: messagesStore.index,
       albums: photosStore.index,
       friends: friendsStore.index,
       visitors: visitorsStore.index,
@@ -2161,21 +2159,6 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
   const blogItems = ref<RawBlog[]>([])
   const detailLoaded = ref(false)
   const detailLoading = ref(false)
-
-  /**
-   * 真实评论数修正表（tid → 评论总数）。
-   * 旧备份的 SPA 索引把评论数记为列表接口内嵌评论长度（可能截断为 10），
-   * 而全量数据（messages-YYYY.js）里 custom_comments / commenttotal 才是真实总数，
-   * loadDetail 后据此修正，使年报「互动高光」等统计不受旧索引截断影响。
-   */
-  const commentFix = ref<Map<string, number>>(new Map())
-
-  /**
-   * 真实点赞数修正表（tid → 点赞总数）。
-   * 旧备份的 SPA 索引把点赞数记为 like.total，而扩展端实际导出的是 likes 数组，
-   * loadDetail 后据此修正，使年报「互动高光」等统计显示真实点赞数。
-   */
-  const likeFix = ref<Map<string, number>>(new Map())
 
   /**
    * 按当前年度聚合的内容（金句 / 年度词 / 互动 / 评论区 / 内容构成 / 地点 /
@@ -2216,19 +2199,23 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
     let sourcedCount = 0
     let firstDevice = ''
     let latestDevice = ''
-    let firstDeviceTime = ''
-    let latestDeviceTime = ''
+    let firstDeviceAt = Infinity
+    let latestDeviceAt = -Infinity
 
     // 主题
     let textPostCount = 0
     const themeCount = new Map<string, number>()
     const themeExample = new Map<string, { text: string; time: string; tid: string; year: number }>()
+    const themeExampleAt = new Map<string, number>()
 
     // 首尾 / 高光（全量正文）
     let firstPost: ReportPost | null = null
     let lastPost: ReportPost | null = null
+    let firstPostAt = Infinity
+    let lastPostAt = -Infinity
     let topLikePost: ReportPost | null = null
     let topCommentPost: ReportPost | null = null
+    let topCommentAt = -Infinity
 
     for (const r of scope) {
       totalChars += r.charCount
@@ -2262,12 +2249,12 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       if (r.source) {
         sourcedCount++
         deviceMap.set(r.source, (deviceMap.get(r.source) || 0) + 1)
-        if (!firstDeviceTime || r.time < firstDeviceTime) {
-          firstDeviceTime = r.time
+        if (r.createdAt < firstDeviceAt) {
+          firstDeviceAt = r.createdAt
           firstDevice = r.source
         }
-        if (!latestDeviceTime || r.time > latestDeviceTime) {
-          latestDeviceTime = r.time
+        if (r.createdAt > latestDeviceAt) {
+          latestDeviceAt = r.createdAt
           latestDevice = r.source
         }
       }
@@ -2277,8 +2264,9 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
         for (const theme of LIFE_THEMES) {
           if (!theme.keywords.some(k => r.text.includes(k))) continue
           themeCount.set(theme.key, (themeCount.get(theme.key) || 0) + 1)
-          const prevEx = themeExample.get(theme.key)
-          if (!prevEx || r.time > prevEx.time) {
+          const prevAt = themeExampleAt.get(theme.key)
+          if (prevAt === undefined || r.createdAt > prevAt) {
+            themeExampleAt.set(theme.key, r.createdAt)
             themeExample.set(theme.key, {
               text: clipText(cleanPlain(r.text), 72),
               time: r.time,
@@ -2290,10 +2278,12 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       }
 
       // 首尾说说
-      if (!firstPost || r.time < firstPost.time) {
+      if (r.createdAt < firstPostAt) {
+        firstPostAt = r.createdAt
         firstPost = { tid: r.tid, time: r.time, title: r.text, likeCount: r.likeCount, commentCount: r.commentTotal }
       }
-      if (!lastPost || r.time > lastPost.time) {
+      if (r.createdAt > lastPostAt) {
+        lastPostAt = r.createdAt
         lastPost = { tid: r.tid, time: r.time, title: r.text, likeCount: r.likeCount, commentCount: r.commentTotal }
       }
 
@@ -2304,8 +2294,9 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       if (r.commentTotal > 0) {
         const better = !topCommentPost
           || r.commentTotal > topCommentPost.commentCount
-          || (r.commentTotal === topCommentPost.commentCount && r.time > topCommentPost.time)
+          || (r.commentTotal === topCommentPost.commentCount && r.createdAt > topCommentAt)
         if (better) {
+          topCommentAt = r.createdAt
           topCommentPost = {
             tid: r.tid,
             time: r.time,
@@ -2379,7 +2370,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       let hit: RawMessage | null = null
       for (const r of scope) {
         if (r.text && topic.keywords.some(k => r.text.includes(k))) {
-          if (!hit || r.time > hit.time) hit = r
+          if (!hit || r.createdAt > hit.createdAt) hit = r
         }
       }
       if (hit) {
@@ -2457,7 +2448,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       if (!messagesStore.index.length) {
         messagesStore.init()
         let guard = 0
-        while (messagesStore.loading.value && guard++ < 120) {
+        while (messagesStore.loading && guard++ < 120) {
           await new Promise(r => setTimeout(r, 30))
         }
       }
@@ -2476,56 +2467,32 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       for (const y of years) {
         const list = await messagesStore.loadYear(y)
         const fallbackYear = parseInt(String(y), 10)
-        for (const m of list as any[]) {
-          const tid = String(m.tid ?? '')
-          // 原始正文：优先 content（全文），回退 custom_content / title
-          const rawText = m.content || m.custom_content || m.title || ''
+        for (const m of list) {
+          const tid = String(m.id ?? '')
+          // v2 正文：content 为全文，summary 为纯文本预览
+          const rawText = m.content || m.summary || ''
           const text = cleanPlain(rawText)
-          const time = String(m.custom_create_time || m.time || '')
-          const parsed = parseTime(time)
-          const yearNum = parsed ? parsed.getFullYear() : fallbackYear
+          const createdAt = Number(m.createdAt) || 0
+          const time = formatTime(createdAt)
+          const yearNum = createdAt > 0 ? parseInt(yearKey(createdAt), 10) : fallbackYear
 
           // 媒体与转发
-          const pics = Array.isArray(m.custom_images)
-            ? m.custom_images
-            : Array.isArray(m.pic)
-              ? m.pic
-              : Array.isArray(m.pic_list)
-                ? m.pic_list
-                : []
-          const videoArr = Array.isArray(m.custom_videos)
-            ? m.custom_videos
-            : Array.isArray(m.video)
-              ? m.video
-              : []
-          const hasEmbeddedVideo = pics.some((p: any) => p && p.is_video && p.video_info)
+          const pics = Array.isArray(m.images) ? m.images : []
+          const videoArr = Array.isArray(m.videos) ? m.videos : []
           const imageCount = pics.length
-          const videoCount = videoArr.length + (hasEmbeddedVideo && !videoArr.length ? 1 : 0)
-          const isRepost = !!(m.rt_tid || m.rt_con)
+          const videoCount = videoArr.length
+          const isRepost = !!m.repost
 
           // 地点
-          let location = ''
-          const lbs = m.lbs
-          if (lbs) {
-            location = String(lbs.idname || lbs.name || '').trim()
-          }
-          if (!location && m.custom_lbsInfo) {
-            location = String(
-              m.custom_lbsInfo.formatted_addresses?.recommend
-              || m.custom_lbsInfo.address
-              || ''
-            ).trim()
-          }
+          const location = String(m.location?.name || '').trim()
 
-          // 人物解析（兼容评论 / 回复 / 旧版点赞数组：fuin + nick）
+          // 人物解析（v2 Person / Comment.author 统一由共享字段取 UIN 与昵称）
           const collectPerson = (p: any): PersonRef | null => {
             if (!p) return null
-            const uinRaw = p.uin ?? p.uin64 ?? p.fuin ?? p.id ?? p.poster?.uin ?? p.poster?.id
-            const uin = uinRaw != null ? String(uinRaw).trim() : ''
+            const author = commentAuthor(p)
+            const uin = String(author.uin || personUin(p) || '').trim()
             if (!uin) return null
-            const name = String(
-              p.name || p.nick || p.nickname || p.poster?.name || p.poster?.nickname || p.poster?.nick || ''
-            ).trim()
+            const name = String(author.name || personName(p) || '').trim()
             return { uin, name: name || '一位好友' }
           }
           const isOwnerPerson = (p: PersonRef | null): boolean => {
@@ -2534,18 +2501,25 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
             return !!ownerName && p.name === ownerName
           }
 
-          // 评论（含二级回复）：本人评论单独计数，不混入“最常评论的人”
+          // 评论（含二级及以下回复）：本人评论单独计数，不混入“最常评论的人”
           const commenters: PersonRef[] = []
           const excerpt: CommentExcerpt[] = []
-          const commentList = Array.isArray(m.custom_comments) && m.custom_comments.length
-            ? m.custom_comments
-            : Array.isArray(m.commentlist)
-              ? m.commentlist
-              : []
+          const commentList = Array.isArray(m.comments) ? m.comments : []
           let topLevelComments = 0
           let replyCount = 0
           let ownerCommentCount = 0
           let ownerReplyCount = 0
+          const collectReplies = (replies: any[]) => {
+            for (const rep of replies || []) {
+              replyCount++
+              const rp = collectPerson(rep)
+              if (rp) {
+                if (isOwnerPerson(rp)) ownerReplyCount++
+                else commenters.push(rp)
+              }
+              if (Array.isArray(rep?.replies)) collectReplies(rep.replies)
+            }
+          }
           for (const c of commentList) {
             topLevelComments++
             const cp = collectPerson(c)
@@ -2554,7 +2528,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
               if (cpIsOwner) ownerCommentCount++
               else commenters.push(cp)
             }
-            const cText = cleanPlain(c?.content || c?.con || '')
+            const cText = cleanPlain(c?.content || '')
             if (cText && excerpt.length < 3) {
               excerpt.push({
                 name: cp ? (cpIsOwner ? '你' : cp.name) : '匿名',
@@ -2562,42 +2536,23 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
                 isOwner: cpIsOwner
               })
             }
-            if (Array.isArray(c?.list_3)) {
-              for (const rep of c.list_3) {
-                replyCount++
-                const rp = collectPerson(rep)
-                if (!rp) continue
-                if (isOwnerPerson(rp)) ownerReplyCount++
-                else commenters.push(rp)
-              }
-            }
+            if (Array.isArray(c?.replies)) collectReplies(c.replies)
           }
-          const commentTotal = Math.max(Number(m.commenttotal ?? m.cmtnum ?? 0) || 0, topLevelComments)
+          const commentTotal = Math.max(Number(m.commentCount ?? 0) || 0, topLevelComments)
 
-          // 点赞：同样排除本人，兼容 fuin + nick
+          // 点赞：同样排除本人
           const likers: PersonRef[] = []
-          const likeList = Array.isArray(m.likes) && m.likes.length
-            ? m.likes
-            : Array.isArray(m.like?.list)
-              ? m.like.list
-              : []
+          const likeList = Array.isArray(m.likes) ? m.likes : []
           for (const p of likeList) {
             const lp = collectPerson(p)
             if (!lp || isOwnerPerson(lp)) continue
             likers.push(lp)
           }
-          const likeTotal = Math.max(Number(m.like?.total ?? m.likeTotal ?? 0) || 0, likeList.length)
-
-          // 真实评论 / 点赞数修正（供年报索引级统计使用）
-          if (commentTotal > 0 && tid && commentTotal > (commentFix.value.get(tid) || 0)) {
-            commentFix.value.set(tid, commentTotal)
-          }
-          if (likeTotal > 0 && tid && likeTotal > (likeFix.value.get(tid) || 0)) {
-            likeFix.value.set(tid, likeTotal)
-          }
+          const likeTotal = Math.max(Number(m.likeCount ?? 0) || 0, likeList.length)
 
           items.push({
             year: yearNum,
+            createdAt,
             tid,
             text,
             time,
@@ -2609,7 +2564,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
             isRepost,
             location,
             charCount: text.replace(/\s+/g, '').length,
-            source: normalizeDevice(String(m.source_name || m.source || '')),
+            source: normalizeDevice(String(m.source || '')),
             likeCount: likeTotal,
             commentTotal,
             replyCount,
@@ -2624,7 +2579,7 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
       if (!blogsStore.index.length) {
         blogsStore.init()
         let guard = 0
-        while (blogsStore.loading.value && guard++ < 80) {
+        while (blogsStore.loading && guard++ < 80) {
           await new Promise(r => setTimeout(r, 30))
         }
       }
@@ -2637,16 +2592,16 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
         } catch {
           list = []
         }
-        const idxList = blogsStore.index.filter(b => (b.time || '').startsWith(String(y)))
+        const idxList = blogsStore.index.filter(b => yearKey(b.createdAt) === String(y))
         for (const idxItem of idxList) {
-          const full = list.find((b: any) => String(b.blogId ?? b.blogid ?? '') === String(idxItem.blogId))
+          const full = list.find((b: any) => String(b.id ?? '') === String(idxItem.id))
           const blogText = extractBlogText(full) || extractBlogText(idxItem)
           blogs.push({
             year: parseInt(String(y), 10),
-            blogId: String(idxItem.blogId || ''),
+            blogId: String(idxItem.id || ''),
             title: cleanPlain(idxItem.title || full?.title || ''),
-            category: idxItem.category || full?.category || full?.cate || '',
-            time: idxItem.time || String(full?.pubTime || ''),
+            category: idxItem.category || full?.category || '',
+            time: formatTime(idxItem.createdAt || full?.createdAt || 0),
             chars: blogText ? blogText.replace(/\s+/g, '').length : 0,
             comments: idxItem.commentCount || 0,
             likes: idxItem.likeCount || 0
@@ -2668,7 +2623,9 @@ export function useAnnualReport(yearRef: Ref<number | 'all'>) {
   /** 首页用的第一条说说（无需年报） */
   const firstMessage = computed<MessageIndex | null>(() => {
     if (!messagesStore.index.length) return null
-    return [...messagesStore.index].sort((a, b) => (a.time || '').localeCompare(b.time || ''))[0]
+    return [...messagesStore.index]
+      .filter(m => m.createdAt > 0)
+      .sort((a, b) => a.createdAt - b.createdAt)[0] || null
   })
 
   return { stats, detail, detailLoaded, detailLoading, loadDetail, chapters, firstMessage }

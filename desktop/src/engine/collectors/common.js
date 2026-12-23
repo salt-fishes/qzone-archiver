@@ -25,8 +25,10 @@ QZoneCollectors.Common = {
     try {
 
         // 获取所有的QQ好友
-        await API.Common.getUserInfos().then((userInfo) => {
-            userInfo = API.Utils.toJson(userInfo, /^_Callback\(/);
+        await API.Common.getUserInfos().then((raw) => {
+            const userInfo = typeof raw === 'string'
+                ? API.Utils.toJson(raw, /^_Callback\(/)
+                : raw;
             // v4.9.2：只落关键字段——完整 userInfo 会整包打进任务日志（噪音）
             console.info("获取用户信息完成", { uin: userInfo.uin, nickname: userInfo.nickname, spacename: userInfo.spacename });
 
@@ -34,19 +36,32 @@ QZoneCollectors.Common = {
                 // 获取异常
                 console.warn('初始化用户信息异常：', { code: userInfo.code, message: userInfo.message });
             }
-            userInfo = userInfo.data || {};
+            const data = userInfo.data || {};
+            const fields = window.QZoneFields;
+            // v5.6：用户资料统一走共享归一化（nickname/nick 兼容、头像回退一致）
+            const profile = fields
+                ? fields.normalizeUserProfile(userInfo, {
+                    uin: (QZone.Common.Target && QZone.Common.Target.uin) || data.uin || userInfo.uin,
+                    avatarSize: 100
+                })
+                : null;
 
-            // 用户信息
-            userInfo = userInfo && Object.assign(QZone.Common.Target, userInfo);
+            // 用户信息（保留 spacename 等原始字段，补 canonical nickname/name）
+            const target = Object.assign(QZone.Common.Target, data);
+            if (profile) {
+                target.nickname = profile.nickname || target.nickname || target.nick || target.name || '';
+                target.name = target.nickname || target.name || '';
+                if (!target.uin && profile.uin) target.uin = profile.uin;
+            }
 
             // 添加目标头像下载任务
-            API.Common.downloadUserAvatars([QZone.Common.Target, QZone.Common.Owner, userInfo]);
+            API.Common.downloadUserAvatars([QZone.Common.Target, QZone.Common.Owner, target]);
 
             // 更换用户图片
-            userInfo.avatar = API.Common.getUserLogoUrl(userInfo.uin);
+            target.avatar = API.Common.getUserLogoUrl(target.uin);
 
             // 是否备份自身空间
-            userInfo.isOwner = QZone.Common.Target.uin === QZone.Common.Owner.uin;
+            target.isOwner = QZone.Common.Target.uin === QZone.Common.Owner.uin;
 
         }).catch((error) => {
             console.error("获取用户信息异常", error);
@@ -459,7 +474,7 @@ QZoneCollectors.Common = {
    * @param {Object} CONFIG 模块配置项
    */
   isGetLike: (CONFIG) => {
-    return CONFIG.Like.isGet && ['HTML', 'JSON', 'SPA'].includes(CONFIG.exportType)
+    return CONFIG.Like.isGet && ['JSON', 'SPA'].includes(CONFIG.exportType)
   },
 
   /**
@@ -502,7 +517,7 @@ QZoneCollectors.Common = {
    * @param {Object} CONFIG 模块配置项
    */
   isGetVisitor: (CONFIG) => {
-    return CONFIG.Visitor.isGet && ['HTML', 'JSON', 'SPA'].includes(CONFIG.exportType)
+    return CONFIG.Visitor.isGet && ['JSON', 'SPA'].includes(CONFIG.exportType)
   },
 
   /**

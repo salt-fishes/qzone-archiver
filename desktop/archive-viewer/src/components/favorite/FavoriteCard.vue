@@ -1,17 +1,17 @@
 <template>
-  <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
+  <ArchiveEntry :time="formatTime(index.createdAt)" :clickable="clickable" @click="handleClick">
     <template #tag>
-      <span class="entry-type-tag" :title="`收藏类型：${index.typeLabel}`">{{ index.typeLabel }}</span>
+      <span class="entry-type-tag" :title="`收藏类型：${index.typeLabel}`">{{ index.typeLabel || '未知' }}</span>
     </template>
-    <template v-if="index.ownerName" #head>
-      <span class="entry-owner" :title="`源作者：${index.ownerName}`">
-        <span class="entry-owner-label">@</span>{{ displayOwner }}
+    <template v-if="ownerDisplay" #head>
+      <span class="entry-owner" :title="`源作者：${ownerDisplay}`">
+        <span class="entry-owner-label">@</span>{{ ownerDisplay }}
       </span>
     </template>
 
     <!-- 标题（优先展示 title，其次展示摘要首行） -->
     <p v-if="index.title" class="entry-text" :title="stripTitle">{{ displayTitle }}</p>
-    <p v-else-if="index.abstract" class="entry-text entry-abstract" :title="stripAbstract">
+    <p v-else-if="index.summary" class="entry-text entry-abstract" :title="stripAbstract">
       {{ displayAbstract }}
     </p>
     <p v-else class="entry-text entry-text-empty">（无标题）</p>
@@ -20,7 +20,6 @@
     <EntryThumbs
       v-if="index.thumbs?.length"
       :thumbs="index.thumbs"
-      module="Favorites"
       :total="index.imageCount"
     />
 
@@ -48,7 +47,8 @@
 import { computed } from 'vue'
 import ArchiveEntry from '@/components/common/ArchiveEntry.vue'
 import EntryThumbs from '@/components/common/EntryThumbs.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting } from '@/utils/formatContent'
+import { personName } from '@/utils/people'
 import type { FavoriteIndex } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -62,9 +62,13 @@ const emit = defineEmits<{ open: [index: FavoriteIndex] }>()
 
 const displayTitle = computed(() => stripFormatting(props.index.title || ''))
 const stripTitle = computed(() => stripFormatting(props.index.title || ''))
-const displayAbstract = computed(() => stripFormatting(props.index.abstract || ''))
-const stripAbstract = computed(() => stripFormatting(props.index.abstract || ''))
-const displayOwner = computed(() => stripFormatting(props.index.ownerName || ''))
+const displayAbstract = computed(() => stripFormatting(props.index.summary || ''))
+const stripAbstract = computed(() => stripFormatting(props.index.summary || ''))
+const ownerDisplay = computed(() => {
+  if (!props.index.author) return ''
+  const name = personName(props.index.author)
+  return stripFormatting(name || props.index.author.uin)
+})
 
 function handleClick() {
   if (props.clickable) emit('open', props.index)

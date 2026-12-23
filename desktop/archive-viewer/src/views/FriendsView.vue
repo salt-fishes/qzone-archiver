@@ -72,9 +72,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: FriendIndex) => String(it.uin)"
+        :key-of="(it: Friend) => String(it.uin)"
         :segment-of="groupSegment"
-        :grid-available="results.length <= 800"
         list-class="friend-list"
       >
         <template #default="{ item }">
@@ -111,7 +110,7 @@ import type { SortOption } from '@/components/common/SortToggle.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FriendCard from '@/components/friend/FriendCard.vue'
 import FriendDetailModal from '@/components/friend/FriendDetailModal.vue'
-import type { Friend, FriendIndex } from '@/types'
+import type { Friend } from '@/types'
 
 const route = useRoute()
 const friendsStore = useFriendsStore()
@@ -158,14 +157,14 @@ const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
 // 分组分段（V1 阅读型骨架 §4.1）：仅分组排序时相邻同组好友归段，
 // 分组名即卷记（含密度切换入口）；按亲密度 / 添加时间排序时不再分段
-const groupSegment = (it: FriendIndex) =>
+const groupSegment = (it: Friend) =>
   sortMode.value === 'group' ? (it.groupName || '(未分组)') : null
 
 // 详情模态状态
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailFriend = ref<Friend | null>(null)
-const detailIndex = ref<FriendIndex | null>(null)
+const detailIndex = ref<Friend | null>(null)
 
 const headMeta = computed(() => {
   if (friendsStore.loading) return 'Loading…'
@@ -173,12 +172,12 @@ const headMeta = computed(() => {
   return `${friendsStore.total} entries`
 })
 
-const baseResults = computed<FriendIndex[]>(() => {
+const baseResults = computed<Friend[]>(() => {
   const kw = query.value.trim()
   if (!kw) return friendsStore.index
   const lower = kw.toLowerCase()
   return friendsStore.index.filter(item => {
-    const name = (item.name || '').toLowerCase()
+    const name = (item.nickname || '').toLowerCase()
     const remark = (item.remark || '').toLowerCase()
     const groupName = (item.groupName || '').toLowerCase()
     const uin = String(item.uin || '').toLowerCase()
@@ -191,18 +190,18 @@ const baseResults = computed<FriendIndex[]>(() => {
   })
 })
 
-const results = computed<FriendIndex[]>(() => {
+const results = computed<Friend[]>(() => {
   const list = baseResults.value
   if (sortMode.value === 'intimacy') {
     return [...list].sort((a, b) =>
       (b.intimacyScore || 0) - (a.intimacyScore || 0) ||
       Number(b.care) - Number(a.care) ||
-      (b.time || '').localeCompare(a.time || '') ||
+      (b.addedAt || 0) - (a.addedAt || 0) ||
       String(a.uin).localeCompare(String(b.uin))
     )
   }
   if (sortMode.value === 'time') {
-    return sortByTime(list, it => it.time, 'desc')
+    return sortByTime(list, it => it.addedAt, 'desc')
   }
   return list
 })
@@ -218,7 +217,7 @@ const searchMeta = computed(() => {
   return `共 ${friendsStore.total} 位好友 · ${groups} 个分组${care ? ` · 特别关心 ${care}` : ''} · ${friendSortLabel.value}`
 })
 
-async function handleOpen(idx: FriendIndex) {
+async function handleOpen(idx: Friend) {
   detailLoading.value = true
   detailVisible.value = true
   detailFriend.value = null

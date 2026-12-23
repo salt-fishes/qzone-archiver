@@ -11,6 +11,7 @@ import { useAuthStore } from '../../stores/auth';
 import { VALIDATE_HELP_TEXT, BACKUP_ACCESS_NOTICE } from '../../utils/access-copy';
 import EmoticonText from '../common/EmoticonText.vue';
 import TargetAvatar from '../common/TargetAvatar.vue';
+import QZoneFields from '../../../../shared/qzone-fields.cjs';
 
 const target = useTargetStore();
 const { auth } = useAuthStore();
@@ -25,12 +26,9 @@ const OPTIONS = [
 
 const manualUin = ref('');
 
-/** v5.2 N3：显示名 = 备注（昵称）——两者相同或昵称缺省时不重复展示 */
-function friendDisplayName(f: { remark?: string; nickname?: string }) {
-  const remark = f.remark || '';
-  const nick = f.nickname || '';
-  if (remark && nick && remark !== nick) return `${remark}（${nick}）`;
-  return remark || nick || '好友';
+/** v5.2 N3：显示名 = 备注（昵称）——统一走共享 QZoneFields（与查看器/主进程同一规则） */
+function friendDisplayName(f: { remark?: string; nickname?: string }): string {
+  return QZoneFields.friendDisplayName(f, { combined: true, fallback: '好友' });
 }
 
 const friendOptions = computed(() =>
@@ -85,7 +83,7 @@ const draftUin = computed({
   get: () => target.inputUin || manualUin.value,
   set: (v: string) => {
     manualUin.value = v;
-    target.inputUin = v.replace(/\D/g, '');
+    target.inputUin = QZoneFields.cleanUin(v);
     target.profile = null;
     target.validateError = '';
   },

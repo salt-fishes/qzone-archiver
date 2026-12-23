@@ -6,6 +6,7 @@
  */
 import { ref, computed } from 'vue';
 import { defineStore } from 'pinia';
+import QZoneFields from '../../../shared/qzone-fields.cjs';
 
 export type TargetMode = 'self' | 'other';
 
@@ -79,7 +80,7 @@ export const useTargetStore = defineStore('target', () => {
    * @param uin 缺省用 inputUin
    */
   async function validate(uin?: string): Promise<boolean> {
-    const target = (uin ?? inputUin.value).replace(/\D/g, '');
+    const target = QZoneFields.cleanUin(uin ?? inputUin.value);
     if (!target) {
       validateError.value = '请输入 QQ 号或从好友列表选择';
       return false;

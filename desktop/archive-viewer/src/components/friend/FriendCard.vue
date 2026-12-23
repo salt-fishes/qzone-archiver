@@ -44,7 +44,7 @@
     </div>
 
     <div class="friend-side">
-      <span class="friend-date" :title="index.time ? `结识于 ${index.time}` : ''">{{ dateLabel }}</span>
+      <span class="friend-date" :title="index.addedAt ? `结识于 ${formatTime(index.addedAt)}` : ''">{{ dateLabel }}</span>
       <span v-if="clickable" class="friend-cta">详情 →</span>
     </div>
   </article>
@@ -53,24 +53,24 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useDensity } from '@/composables/useDensity'
-import { buildQzoneAvatarUrl, resolveCommonImagePath } from '@/utils/formatContent'
-import type { FriendIndex } from '@/types'
+import { formatTime } from '@/utils/formatContent'
+import { friendDisplayName, personAvatarFallback, personAvatarUrl } from '@/utils/people'
+import type { Friend } from '@/types'
 
 const props = withDefaults(defineProps<{
-  index: FriendIndex
+  index: Friend
   clickable?: boolean
 }>(), {
   clickable: true
 })
 
-const emit = defineEmits<{ open: [index: FriendIndex] }>()
+const emit = defineEmits<{ open: [index: Friend] }>()
 
 const { density } = useDensity()
 
-// 主标题：备注名 → 昵称 → QQ 号
+// 主标题：备注名 → 昵称 → QQ 号（统一走共享 QZoneFields.friendDisplayName）
 const displayTitle = computed(() => {
-  const idx = props.index
-  return idx.remark || idx.name || ''
+  return friendDisplayName(props.index, props.index.uin ? String(props.index.uin) : '')
 })
 
 // 副标题：分组名（无分组时显示占位）
@@ -81,31 +81,28 @@ const groupLabel = computed(() => {
 
 // 结识日期：YYYY-MM-DD（缺失显示 ——）
 const dateLabel = computed(() => {
-  const t = props.index.time || ''
-  const m = t.match(/(\d{4})[-/.年]?(\d{1,2})?[-/.月]?(\d{1,2})?/)
-  if (!m) return '——'
-  const [, y, mo, d] = m
-  if (!mo) return y
-  return `${y}-${mo.padStart(2, '0')}${d ? '-' + d.padStart(2, '0') : ''}`
+  const s = formatTime(props.index.addedAt)
+  return s ? s.slice(0, 10) : '——'
 })
 
-/* ============ 头像：本地文件 → 在线 qlogo → 占位字 ============ */
+/* ============ 头像：MediaRef（本地优先 / 远程回退）→ 在线 qlogo → 占位字 ============ */
 const uin = computed(() => (props.index.uin != null && props.index.uin !== '' ? String(props.index.uin) : ''))
 
-// 头像加载状态：local（本地 Common/images/）→ remote（在线 qlogo）→ none（占位）
-const avatarState = ref<'local' | 'remote' | 'none'>('local')
+const avatarState = ref<'primary' | 'fallback' | 'none'>('primary')
 
 const avatarSrc = computed(() => {
-  if (!uin.value || avatarState.value === 'none') return ''
-  if (avatarState.value === 'remote') return buildQzoneAvatarUrl(uin.value)
-  return resolveCommonImagePath(`Common/images/${uin.value}`)
+  if (avatarState.value === 'none') return ''
+  if (avatarState.value === 'fallback') return personAvatarFallback(props.index)
+  return personAvatarUrl(props.index)
 })
 
 function onAvatarError() {
-  if (avatarState.value === 'local') {
-    // 本地文件缺失，回退到在线头像
-    avatarState.value = 'remote'
-    return
+  if (avatarState.value === 'primary') {
+    const fallback = personAvatarFallback(props.index)
+    if (fallback && fallback !== personAvatarUrl(props.index)) {
+      avatarState.value = 'fallback'
+      return
+    }
   }
   avatarState.value = 'none'
 }

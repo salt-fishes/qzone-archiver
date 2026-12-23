@@ -49,9 +49,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: MessageIndex) => it.tid"
+        :key-of="(it: MessageIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="message-list"
       >
         <template #default="{ item }">
@@ -83,6 +82,7 @@ import { useQuerySync } from '@/composables/useRouteQuerySearch'
 import SortToggle from '@/components/common/SortToggle.vue'
 import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
+import { yearKey } from '@/utils/formatContent'
 import VirtualList from '@/components/common/VirtualList.vue'
 import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -102,10 +102,10 @@ useQuerySync(query)
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
-const segmentOf = (it: MessageIndex) => (it.time || '').slice(0, 4) || null
+const segmentOf = (it: MessageIndex) => yearKey(it.createdAt)
 
 // 按选择的排序方式重排（搜索 / 全量共用）
-const results = computed(() => sortByTime(searchResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(searchResults.value, it => it.createdAt, sortOrder.value))
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -128,20 +128,19 @@ const searchMeta = computed(() => {
 })
 
 async function handleOpen(idx: MessageIndex) {
-  const year = (idx.time || '').substring(0, 4)
+  const year = yearKey(idx.createdAt)
   if (!year) {
-    console.warn('[MessagesView] 无法解析年份，tid=', idx.tid, 'time=', idx.time)
+    console.warn('[MessagesView] 无法解析年份，id=', idx.id, 'createdAt=', idx.createdAt)
     return
   }
   detailLoading.value = true
   detailVisible.value = true
   detailMessage.value = null
   try {
-    const items = await messagesStore.loadYear(year)
-    const found = items.find(m => m.tid === idx.tid) || null
-    detailMessage.value = found
+    const found = await messagesStore.getMessageById(idx.id, year)
+    detailMessage.value = found || null
     if (!found) {
-      console.warn('[MessagesView] 未在年份分片中找到 tid=', idx.tid, 'year=', year)
+      console.warn('[MessagesView] 未在年份分片中找到 id=', idx.id, 'year=', year)
     }
   } catch (e) {
     console.error('[MessagesView] 加载说说详情失败', e)
@@ -152,7 +151,7 @@ async function handleOpen(idx: MessageIndex) {
 
 async function jumpToYear(year: string) {
   // 在索引中找到该年第一条的位置，调用虚拟滚动 API 跳转
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.createdAt) === year)
   if (pos < 0) return
   // 等待 listRef 就绪（首次渲染时 VirtualList 可能还没挂载）
   for (let i = 0; i < 20; i++) {
@@ -209,7 +208,7 @@ watch(() => route.query.tid, async (tid) => {
   }
   await nextTick()
   // 4. 定位到该条并打开详情
-  const pos = results.value.findIndex(m => String(m.tid) === t)
+  const pos = results.value.findIndex(m => String(m.id) === t)
   if (pos < 0) return
   for (let i = 0; i < 20; i++) {
     if (listRef.value) break

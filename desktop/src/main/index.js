@@ -8,6 +8,8 @@ import { registerIpc } from './ipc/index.js';
 import { registerEngineIpc } from './ipc/engine.js';
 import { watchAuthStatus } from './ipc/auth.js';
 import { downloadManager } from './services/download-manager.js';
+import { qzoneApiHost } from './services/qzone-api-host.js';
+import { archiveMigrationHost } from './services/archive-migration-host.js';
 import { taskRuntime } from './services/task-runtime.js';
 import { taskRunner } from './services/task-runner.js';
 import { taskStore } from './services/task-store.js';
@@ -73,6 +75,16 @@ if (!gotLock) {
       downloadManager.flushPersist();
     } catch {
       /* 退出路径日志/写盘失败不阻断退出 */
+    }
+    try {
+      qzoneApiHost.dispose();
+    } catch {
+      /* ignore */
+    }
+    try {
+      archiveMigrationHost.dispose();
+    } catch {
+      /* ignore */
     }
     taskRuntime.stop();
   });

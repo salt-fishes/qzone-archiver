@@ -1,6 +1,6 @@
 <template>
   <ArchiveEntry
-    :time="index.createTime"
+    :time="formatTime(index.createdAt)"
     :clickable="clickable"
     :class="['album-entry', { 'album-noaccess': isNoAccess }]"
     @click="handleClick"
@@ -8,10 +8,10 @@
     <template #tag>
       <span class="entry-type-tag">相册</span>
     </template>
-    <template v-if="isNoAccess || isEmpty || index.className" #head>
+    <template v-if="isNoAccess || isEmpty || index.category" #head>
       <span v-if="isNoAccess" class="album-badge album-badge-seal">未备份</span>
       <span v-else-if="isEmpty" class="album-badge album-badge-empty">空相册</span>
-      <span v-if="index.className" class="album-class">{{ index.className }}</span>
+      <span v-if="index.category" class="album-class">{{ index.category }}</span>
     </template>
 
     <div class="album-main">
@@ -128,7 +128,7 @@ import { computed, ref, watch } from 'vue'
 import ArchiveEntry from '@/components/common/ArchiveEntry.vue'
 import VideoCover from '@/components/common/VideoCover.vue'
 import { usePhotosStore } from '@/stores/photos'
-import { stripFormatting, resolveModulePath } from '@/utils/formatContent'
+import { formatTime, mediaUrl, stripFormatting } from '@/utils/formatContent'
 import { isAlbumVideo, albumPhotoThumb, albumVideoSrc } from '@/utils/albumPhoto'
 import type { AlbumIndex } from '@/types'
 
@@ -141,24 +141,20 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ open: [index: AlbumIndex] }>()
 
-const MODULE = 'Albums'
 const photosStore = usePhotosStore()
 
 // 无名称时显示占位文案
 const displayName = computed(() => props.index.name || '(未命名相册)')
 // 摘要去格式化后展示
-const displayDesc = computed(() => stripFormatting(props.index.desc || ''))
+const displayDesc = computed(() => stripFormatting(props.index.description || ''))
 
-/** 无权限相册（接口 allowAccess=0）：不加载分片、不展示照片数，显示「未备份」 */
+/** 无权限相册（allowAccess=0）：不加载分片、不展示照片数，显示「未备份」 */
 const isNoAccess = computed(() => props.index.noAccess === true)
 /** 空相册：有权限但 0 张照片（游戏自动生成的空相册等） */
 const isEmpty = computed(() => !isNoAccess.value && (props.index.photoCount || 0) === 0)
 
 /** 封面图地址（仅作为相册详情加载失败时的回退） */
-const coverSrc = computed(() => {
-  if (!props.index.hasCover || !props.index.coverUrl) return ''
-  return resolveModulePath(props.index.coverUrl, MODULE)
-})
+const coverSrc = computed(() => mediaUrl(props.index.cover))
 
 /** 预览单元：src 为可访问 URL，video 标记视频条目（需封面图与 ▶ 角标） */
 interface PreviewCell {
@@ -179,21 +175,21 @@ const coverClass = computed(() => ({
 }))
 
 // 相册切换时按需加载详情取前 4 张；详情缺失时回退单张封面
-// 视频条目必须走封面图（custom_pre_filepath）——直接取 custom_filepath 会拿到 .mp4
+// 视频条目必须走封面图（v2 Photo.cover）——直接取 source 会拿到 .mp4
 let reqId = 0
-watch(() => props.index.albumId, async (id) => {
+watch(() => props.index.id, async (id) => {
   const cur = ++reqId
   previews.value = []
   photoErrors.value = []
   if (!id || isNoAccess.value) return
   const album = await photosStore.getAlbumById(String(id))
   if (cur !== reqId) return // 快速滚动时丢弃过期结果
-  const list = album?.photoList || []
+  const list = album?.photos || []
   if (list.length) {
     previews.value = list.slice(0, 4)
       .map(p => ({ src: albumPhotoThumb(p), video: isAlbumVideo(p), videoSrc: albumVideoSrc(p) }))
       .filter(c => c.src)
-  } else if (props.index.hasCover && coverSrc.value) {
+  } else if (coverSrc.value) {
     previews.value = [{ src: coverSrc.value, video: false, videoSrc: '' }]
   }
 }, { immediate: true })

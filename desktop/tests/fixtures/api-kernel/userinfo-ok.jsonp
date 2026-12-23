@@ -1,0 +1,1 @@
+_Callback({ "code":0, "subcode":0, "message":"获取成功", "default":0, "data":{ "uin":"10001", "nickname":"测试用户", "spacename":"测试空间", "desc":"", "signature":"", "avatar":"https://example.invalid/avatar.jpg", "sex":1, "age":20, "emoji":[] } });

@@ -9,6 +9,7 @@ import { registerDownloadIpc } from './download.js';
 import { registerFsIpc } from './fs.js';
 import { registerZipIpc } from './zip.js';
 import { registerViewerIpc } from './viewer.js';
+import { registerArchiveIpc } from './archive.js';
 
 export function registerIpc() {
   registerAppIpc();
@@ -19,4 +20,5 @@ export function registerIpc() {
   registerFsIpc();
   registerZipIpc();
   registerViewerIpc();
+  registerArchiveIpc();
 }

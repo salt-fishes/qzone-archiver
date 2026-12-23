@@ -1,72 +1,94 @@
 /**
- * v5.6.1：SPA 本地路径历史 MIME 后缀兼容
+ * v5.6 Phase 4b：查看器 v2 路径与时间口径
  *
- * 背景：v5.6.0 及更早版本引擎把完整 Content-Type 当作后缀，导出数据里
- * 的 custom_filepath 形如 `images/<hash>.image/jpeg`；下载器落盘时已由
- * sanitizeDownloadName 清洗为 `<hash>.jpeg`。查看器 resolveModulePath
- * 需要按同一规则归一化历史路径，旧档案无需重新备份即可显示本地图片。
+ * 档案 v2 统一路径为档案根相对 POSIX 路径，查看器通过 archiveUrl() 解析为
+ * SPA 可访问 URL（生产 file:// 回退两级；开发 / 前缀）；时间统一 Unix 秒并按
+ * UTC+8 展示与归属年份。
  */
 import { describe, expect, it } from 'vitest';
 import {
-  normalizeLegacyMimeSuffix,
-  resolveModulePath,
-  legacyMediaCandidates,
+  archiveUrl,
+  mediaUrl,
+  rewriteHtmlUrls,
+  resolveRemoteUrl,
+  formatTime,
+  formatDate,
+  yearKey,
+  utc8Parts,
 } from '../../archive-viewer/src/utils/formatContent.ts';
 
-describe('SPA 历史 MIME 风格后缀归一化', () => {
-  it('把 .image/jpeg 等畸形后缀归一化为真实扩展名', () => {
-    expect(normalizeLegacyMimeSuffix('images/abc.image/jpeg')).toBe('images/abc.jpeg');
-    expect(normalizeLegacyMimeSuffix('Messages/images/abc.image/png')).toBe('Messages/images/abc.png');
-    expect(normalizeLegacyMimeSuffix('Messages/images/abc.video/mp4')).toBe('Messages/images/abc.mp4');
-    expect(normalizeLegacyMimeSuffix('Messages/images/abc.audio/mpeg')).toBe('Messages/images/abc.mpeg');
-    expect(normalizeLegacyMimeSuffix('Messages/images/abc.image/svg+xml')).toBe('Messages/images/abc.svg');
+describe('查看器 v2 路径解析（archiveUrl / mediaUrl）', () => {
+  it('本地路径统一解析为 SPA 可访问 URL，去掉前导 ./ 与 /', () => {
+    expect(archiveUrl('')).toBe('');
+    expect(archiveUrl('./Messages/images/abc.jpeg')).toMatch(/\/Messages\/images\/abc\.jpeg$/);
+    expect(archiveUrl('/Albums/其他/相册/01.jpeg')).toMatch(/\/Albums\/其他\/相册\/01\.jpeg$/);
+    expect(archiveUrl('Common/images/123456')).toMatch(/\/Common\/images\/123456$/);
+    expect(archiveUrl('Messages\\images\\abc.jpeg')).toMatch(/\/Messages\/images\/abc\.jpeg$/);
   });
 
-  it('正常路径、空值与远程地址保持不变', () => {
-    expect(normalizeLegacyMimeSuffix('images/abc.jpeg')).toBe('images/abc.jpeg');
-    expect(normalizeLegacyMimeSuffix('')).toBe('');
-    expect(resolveModulePath('https://example.com/a.jpg', 'Messages')).toBe('https://example.com/a.jpg');
-    expect(resolveModulePath('data:image/png;base64,AAAA', 'Messages')).toBe('data:image/png;base64,AAAA');
+  it('远程地址 / 协议相对地址 / data: 保持不变（// 补 https:）', () => {
+    expect(archiveUrl('https://example.com/a.jpg')).toBe('https://example.com/a.jpg');
+    expect(archiveUrl('http://example.com/a.jpg')).toBe('http://example.com/a.jpg');
+    expect(archiveUrl('//cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg');
+    expect(archiveUrl('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
+    expect(resolveRemoteUrl('//cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg');
   });
 
-  it('resolveModulePath 兼容旧档案 custom_filepath（不回退远程链接）', () => {
-    const legacy = resolveModulePath('images/abc123.image/jpeg', 'Messages');
-    expect(legacy).not.toContain('.image/');
-    expect(legacy.endsWith('/Messages/images/abc123.jpeg')).toBe(true);
-
-    const withModulePrefix = resolveModulePath('Messages/images/abc123.image/png', 'Messages');
-    expect(withModulePrefix.endsWith('/Messages/images/abc123.png')).toBe(true);
-    expect(withModulePrefix).not.toContain('/Messages/Messages/');
+  it('mediaUrl：本地 path 优先，回退远程 url；空对象返回空串', () => {
+    expect(mediaUrl({ path: 'Messages/images/abc', url: 'https://example.com/abc' }))
+      .toMatch(/\/Messages\/images\/abc$/);
+    expect(mediaUrl({ url: '//cdn.example.com/abc.jpg' })).toBe('https://cdn.example.com/abc.jpg');
+    expect(mediaUrl({ url: 'https://example.com/abc.jpg' })).toBe('https://example.com/abc.jpg');
+    expect(mediaUrl({})).toBe('');
+    expect(mediaUrl(null)).toBe('');
   });
 
-  it('相册等正常模块路径保持原行为', () => {
-    const album = resolveModulePath('Albums/其他/说说和日志相册/01.jpeg', 'Albums');
-    expect(album.endsWith('/Albums/其他/说说和日志相册/01.jpeg')).toBe(true);
-    expect(album).not.toContain('/Albums/Albums/');
+  it('rewriteHtmlUrls 改写本地相对引用，保留远程 / data / 锚点 / 协议', () => {
+    const html = [
+      '<img src="Boards/images/a.jpeg">',
+      "<a href='Blogs/images/b.png'>b</a>",
+      '<img src="https://example.com/c.png">',
+      '<img src="//cdn.example.com/d.png">',
+      '<img src="data:image/png;base64,AAAA">',
+      '<a href="#top">top</a>',
+      '<a href="mailto:a@b.com">mail</a>',
+    ].join('');
+    const out = rewriteHtmlUrls(html);
+    expect(out).toMatch(/src="[^"]*\/Boards\/images\/a\.jpeg"/);
+    expect(out).toMatch(/href='[^']*\/Blogs\/images\/b\.png'/);
+    expect(out).toContain('src="https://example.com/c.png"');
+    expect(out).toContain('src="https://cdn.example.com/d.png"');
+    expect(out).toContain('src="data:image/png;base64,AAAA"');
+    expect(out).toContain('href="#top"');
+    expect(out).toContain('href="mailto:a@b.com"');
+  });
+});
+
+describe('查看器 v2 时间口径（UTC+8）', () => {
+  it('Unix 秒按 UTC+8 格式化为 YYYY-MM-DD HH:mm:ss；0 / 非法返回空串', () => {
+    // 1704067200 = 2024-01-01 00:00:00 UTC = 2024-01-01 08:00:00 UTC+8
+    expect(formatTime(1704067200)).toBe('2024-01-01 08:00:00');
+    expect(formatTime(Date.UTC(2023, 11, 31, 16, 0, 0) / 1000)).toBe('2024-01-01 00:00:00');
+    expect(formatTime(0)).toBe('');
+    expect(formatTime(-1)).toBe('');
+    expect(formatDate(1704067200)).toBe('2024-01-01');
+    expect(formatDate(0)).toBe('');
   });
 
-  it('legacyMediaCandidates 为主路径失败提供裸文件 / 嵌套 MIME 目录回退', () => {
-    const dev = legacyMediaCandidates('http://127.0.0.1:5175/Shares/images/c716791f.jpeg');
-    expect(dev).toEqual([
-      'http://127.0.0.1:5175/Shares/images/c716791f',
-      'http://127.0.0.1:5175/Shares/images/c716791f.image/jpeg',
-    ]);
+  it('年份键按 UTC+8 计算，0 归 0000', () => {
+    expect(yearKey(1704067200)).toBe('2024');
+    // UTC 2023-12-31 16:00 = UTC+8 2024-01-01 00:00 → 2024
+    expect(yearKey(Date.UTC(2023, 11, 31, 16, 0, 0) / 1000)).toBe('2024');
+    // UTC 2023-12-31 15:59 = UTC+8 2023-12-31 23:59 → 2023
+    expect(yearKey(Date.UTC(2023, 11, 31, 15, 59, 0) / 1000)).toBe('2023');
+    expect(yearKey(0)).toBe('0000');
+  });
 
-    // 旧路径本身以 .image/jpeg 结尾时，回退裸文件与归一化 .jpeg，不重复原地址
-    const legacy = legacyMediaCandidates('file:///D:/shanmao/Shares/images/c716791f.image/jpeg');
-    expect(legacy).toContain('file:///D:/shanmao/Shares/images/c716791f');
-    expect(legacy).toContain('file:///D:/shanmao/Shares/images/c716791f.jpeg');
-    expect(legacy).not.toContain('file:///D:/shanmao/Shares/images/c716791f.image/jpeg');
-
-    // 视频条目（.video/mp4）
-    const video = legacyMediaCandidates('http://127.0.0.1:5175/Messages/images/abc.mp4');
-    expect(video).toEqual([
-      'http://127.0.0.1:5175/Messages/images/abc',
-      'http://127.0.0.1:5175/Messages/images/abc.video/mp4',
-    ]);
-
-    // 远程地址、模块外路径不参与回退
-    expect(legacyMediaCandidates('https://example.com/broken.jpg')).toEqual([]);
-    expect(legacyMediaCandidates('http://127.0.0.1:5175/Common/images/avatar.jpeg')).toEqual([]);
+  it('utc8Parts 拆解 UTC+8 日历字段与星期（0=周一）', () => {
+    const p = utc8Parts(1704067200);
+    expect(p).toEqual({
+      year: 2024, month: 1, day: 1, hour: 8, minute: 0, second: 0, weekday: 0,
+    });
+    expect(utc8Parts(0)).toBeNull();
   });
 });

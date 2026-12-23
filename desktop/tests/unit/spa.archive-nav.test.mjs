@@ -170,7 +170,7 @@ describe('详情弹窗统一（P3）', () => {
     const src = readFileSync(join(SPA_SRC, 'components/common/DetailSheet.vue'), 'utf8');
     for (const token of [
       'max-width: 74ch',
-      'gap: var(--sp-3)',
+      'gap: var(--sp-2)',
       '.detail-meta',
       '.detail-title',
       '.detail-quote',
@@ -202,6 +202,29 @@ describe('详情弹窗统一（P3）', () => {
     const grid = src.indexOf('<section v-if="photoList.length" class="detail-section">');
     expect(actions).toBeGreaterThan(-1);
     expect(grid).toBeGreaterThan(actions);
+  });
+
+  it('说说详情的评论直接展示在详情下方，不再打开独立评论弹窗', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/message/MessageDetailModal.vue'), 'utf8');
+    expect(src).not.toContain('CommentsModal');
+    expect(src).toContain("import CommentList from '@/components/common/CommentList.vue'");
+    expect(src).toContain('<CommentList :comments="comments" />');
+    const actions = src.indexOf('<div class="detail-actions">');
+    const comments = src.indexOf('<CommentList :comments="comments" />');
+    expect(comments).toBeGreaterThan(actions);
+  });
+
+  it('评论统一显示头像，昵称可点击但无下划线', () => {
+    const src = readFileSync(join(SPA_SRC, 'components/common/CommentList.vue'), 'utf8');
+    expect(src).toContain('personAvatarUrl');
+    expect(src).toContain('personAvatarFallback');
+    expect(src).toContain('class="comment-avatar"');
+    expect(src).toContain('class="comment-name"');
+    expect(src).toContain('class="reply-name"');
+    expect(src).toContain('border-bottom: none');
+    expect(src).toContain('text-decoration: none');
+    const sheet = readFileSync(join(SPA_SRC, 'components/common/DetailSheet.vue'), 'utf8');
+    expect(sheet).toContain('border-bottom: none');
   });
 
   it('详情弹窗不再重复定义通用操作栏 / 评论树 / 状态提示样式', () => {
@@ -275,16 +298,16 @@ describe('可视范围优化（P4）', () => {
     expect(toggle).toContain(':aria-pressed="modelValue === opt.value"');
 
     const sortViews = {
-      'MessagesView.vue': 'it => it.time',
-      'MessagesDeletedView.vue': 'it => it.time',
-      'BlogsView.vue': 'it => it.time',
-      'DiariesView.vue': 'it => it.time',
-      'PhotosView.vue': 'it => it.createTime',
-      'VideosView.vue': 'it => it.time',
-      'BoardsView.vue': 'it => it.time',
-      'FavoritesView.vue': 'it => it.time',
-      'SharesView.vue': 'it => it.time',
-      'VisitorsView.vue': 'it => it.time',
+      'MessagesView.vue': 'it => it.createdAt',
+      'MessagesDeletedView.vue': 'it => it.createdAt',
+      'BlogsView.vue': 'it => it.createdAt',
+      'DiariesView.vue': 'it => it.createdAt',
+      'PhotosView.vue': 'it => it.createdAt',
+      'VideosView.vue': 'it => it.createdAt',
+      'BoardsView.vue': 'it => it.createdAt',
+      'FavoritesView.vue': 'it => it.createdAt',
+      'SharesView.vue': 'it => it.createdAt',
+      'VisitorsView.vue': 'it => it.visitedAt',
     };
     for (const [file, getter] of Object.entries(sortViews)) {
       const src = readFileSync(join(SPA_SRC, 'views', file), 'utf8');
@@ -326,7 +349,6 @@ describe('列表类型标签左移与分段折叠', () => {
       'photo/AlbumCard.vue',
       'favorite/FavoriteCard.vue',
       'share/ShareCard.vue',
-      'board/BoardCard.vue',
       'visitor/VisitorCard.vue',
       'video/VideoCard.vue',
     ];
@@ -344,8 +366,12 @@ describe('列表类型标签左移与分段折叠', () => {
         expect(headBlock, `${file} 的 #head 仍包含类型标签`).not.toContain('entry-type-tag');
       }
     }
-    // 留言 / 访客补齐类型标签
-    expect(readFileSync(join(SPA_SRC, 'components/board/BoardCard.vue'), 'utf8')).toContain('>留言</span>');
+    // 留言卡采用独立纸笺版式（不套 ArchiveEntry），仍保留「留言」类型标识
+    const board = readFileSync(join(SPA_SRC, 'components/board/BoardCard.vue'), 'utf8');
+    expect(board).toContain('class="board-note"');
+    expect(board).not.toContain('<ArchiveEntry');
+    expect(board).toContain('>留言</span>');
+    // 访客卡类型标签
     expect(readFileSync(join(SPA_SRC, 'components/visitor/VisitorCard.vue'), 'utf8')).toContain('>访客</span>');
   });
 
@@ -374,6 +400,36 @@ describe('列表类型标签左移与分段折叠', () => {
     expect(scrollBlock).toContain('expandSeg(seg)');
     expect(scrollBlock).toContain('nextTick(() => scrollToItem(index))');
     expect(scrollBlock).toContain('row.__orig === index');
+    // 年份跳转落地时把紧随其后的分段头一起纳入定位，避免标题被顶出视口
+    expect(scrollBlock).toContain('prevSeg');
+    expect(scrollBlock).toContain('rowIdx -= 1');
+  });
+
+  it('流式当前卷指示条可直接折叠当前年份，并在下一帧重算当前段', () => {
+    const vlist = readFileSync(join(SPA_SRC, 'components/common/VirtualList.vue'), 'utf8');
+    expect(vlist).toContain('class="vl-current-toggle"');
+    expect(vlist).toContain('@click="toggleSeg(currentSeg.id)"');
+    expect(vlist).toContain(':aria-expanded="!currentSeg.collapsed"');
+    expect(vlist).toContain('function scheduleCurrentSeg(): void');
+    expect(vlist).toContain('requestAnimationFrame(() => {');
+    expect(vlist).toContain('getComputedStyle(v).visibility === \'hidden\'');
+    expect(vlist).not.toContain('@scroll="updateCurrentSeg"');
+  });
+
+  it('1000+ 条档案也可切换网格/流式（统一由 VirtualList 按上限判定，不再在视图层写死 800）', () => {
+    const vlist = readFileSync(join(SPA_SRC, 'components/common/VirtualList.vue'), 'utf8');
+    expect(vlist).toContain('const GRID_MAX = 2000');
+    expect(vlist).toContain('const canUseGrid = computed(');
+    expect(vlist).toContain('canUseGrid.value && density.value === \'grid\'');
+    const views = [
+      'MessagesView.vue', 'BlogsView.vue', 'DiariesView.vue', 'PhotosView.vue',
+      'VideosView.vue', 'BoardsView.vue', 'FavoritesView.vue', 'SharesView.vue',
+      'VisitorsView.vue', 'FriendsView.vue',
+    ];
+    for (const file of views) {
+      const src = readFileSync(join(SPA_SRC, 'views', file), 'utf8');
+      expect(src, `${file} 仍写死 800 条网格上限`).not.toContain(':grid-available="results.length <= 800"');
+    }
   });
 });
 
@@ -384,13 +440,15 @@ describe('富数据档案适配（山猫档案）', () => {
     expect(src).not.toContain("tokenize: 'forward'");
   });
 
-  it('日志卡片忽略旧导出器写入的纯数字摘要；分享来源标题按正常正文展示', () => {
+  it('v2 日志 / 分享卡片使用归一 summary 与来源字段，不再依赖旧 desc/abstract', () => {
     const blog = readFileSync(join(SPA_SRC, 'components/blog/BlogCard.vue'), 'utf8');
-    expect(blog).toContain('/^\\d+$/.test(clean)');
-    expect(blog).toContain("return /^\\d+$/.test(clean) ? '' : clean");
+    expect(blog).toContain('index.summary');
+    expect(blog).not.toContain('index.desc');
     const share = readFileSync(join(SPA_SRC, 'components/share/ShareCard.vue'), 'utf8');
+    expect(share).toContain('index.summary');
     expect(share).toContain('<p v-else-if="index.sourceTitle" class="entry-text"');
     expect(share).not.toContain('index.sourceTitle" class="entry-text entry-text-empty"');
+    expect(share).not.toContain('index.desc');
   });
 
   it('相册筛选摘要按当前结果汇总照片数，不再固定用全量 totalPhotos', () => {
@@ -406,32 +464,31 @@ describe('富数据档案适配（山猫档案）', () => {
     expect(src).toContain("album.noAccess ? '未备' : album.photoCount");
   });
 
-  it('未备份相册详情分片缺失时仍显示未备份说明', () => {
+  it('未备份相册详情分片缺失时仍显示未备份说明（v2 字段）', () => {
     const src = readFileSync(join(SPA_SRC, 'components/photo/AlbumDetailModal.vue'), 'utf8');
     expect(src).toContain('!album && !isNoAccess');
-    expect(src).toContain('album?.desc');
-    expect(src).toContain('album?.createtime || 0');
-    expect(src).toContain('isNoAccess ? \'未采集\'');
+    expect(src).toContain('album?.description');
+    expect(src).toContain('formatTime(album?.createdAt || index?.createdAt || 0)');
+    expect(src).toContain("isNoAccess ? '未采集'");
   });
 
-  it('留言详情匹配兼容 pubtime 为 unix 秒或日期字符串两种旧格式', () => {
+  it('v2 留言详情按主键 id 与 UTC+8 时间匹配', () => {
     const stores = readFileSync(join(SPA_SRC, 'stores/boards.ts'), 'utf8');
-    expect(stores).toContain('function sameBoardTime');
-    expect(stores).toContain('String(bp) === String(ip)');
-    expect(stores).toContain('Number.isFinite(bn) && Number.isFinite(inn) && bn === inn');
-    expect(stores).toContain('String(bp) === String(idx.time)');
-    expect(stores).not.toContain('Number(b.pubtime) === Number(idx.pubtime)');
+    expect(stores).toContain('const year = yearKey(idx.createdAt)');
+    expect(stores).toContain('items.find(b => b.id === idx.id)');
+    expect(stores).not.toContain('sameBoardTime');
     const modal = readFileSync(join(SPA_SRC, 'components/board/BoardDetailModal.vue'), 'utf8');
-    expect(modal).toContain('function boardTimeText');
-    expect(modal).toContain('typeof pubtime === \'string\' && pubtime.trim()');
+    expect(modal).toContain('formatTime(board.createdAt)');
+    expect(modal).not.toContain('boardTimeText');
+    expect(modal).not.toContain('pubtime');
   });
 
   it('缺失的模块索引按空数组处理，避免空模块页显示原始 404 错误', () => {
     const loader = readFileSync(join(SPA_SRC, 'api/data-loader.ts'), 'utf8');
-    expect(loader).toContain('function loadIndexScript<T>');
+    expect(loader).toContain('function loadOptionalDoc<T>');
     expect(loader).toContain("e?.code === 'SCRIPT_LOAD_ERROR'");
-    // 10 个模块索引加载函数全部改用空索引回退
-    expect((loader.match(/loadIndexScript</g) || []).length).toBeGreaterThanOrEqual(11); // 含函数自身定义
+    // 10 个模块索引加载函数全部改用空索引回退（含年份 / 已删除 / 作者等可选文档）
+    expect((loader.match(/loadOptionalDoc</g) || []).length).toBeGreaterThanOrEqual(11);
   });
 });
 

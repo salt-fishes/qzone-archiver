@@ -23,20 +23,19 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { resolveModulePath } from '@/utils/formatContent'
+import { mediaUrl } from '@/utils/formatContent'
+import type { MediaRef } from '@/types'
 
 /**
- * 列表条目缩略图横排组件
+ * 列表条目缩略图横排组件（v2 MediaRef[]）
  *
  * 各模块 Card（说说/分享/收藏等）在列表里预览配图用：
- * 每张图 resolveModulePath 后以固定小方块展示，加载失败回退占位符，
- * 超过 max 张数时显示「+N」余量。用于替代纯文本的 ▣ 计数。
+ * 每张图经媒体路径统一解析后以固定小方块展示，加载失败回退占位符，
+ * 超过 max 张数时显示「+N」余量。
  */
 const props = withDefaults(defineProps<{
-  /** 缩略图地址数组（相对模块根路径或远程 URL） */
-  thumbs: string[]
-  /** 所属模块名（如 'Messages'，用于 resolveModulePath） */
-  module: string
+  /** 缩略图引用数组（档案根相对路径 / 远程 URL） */
+  thumbs: MediaRef[]
   /** 最多展示张数 */
   max?: number
   /** 图片总数（超过 max 时显示 +N；缺省用 thumbs.length） */
@@ -52,8 +51,8 @@ watch(() => props.thumbs, () => {
 }, { immediate: true })
 
 const items = computed(() =>
-  props.thumbs.slice(0, props.max).map((raw, i) => ({
-    src: resolveModulePath(raw, props.module),
+  props.thumbs.slice(0, props.max).map((ref, i) => ({
+    src: mediaUrl(ref),
     caption: (props.total ?? props.thumbs.length) > props.max && i === Math.min(props.max, props.thumbs.length) - 1
       ? `共 ${props.total ?? props.thumbs.length} 张`
       : ''

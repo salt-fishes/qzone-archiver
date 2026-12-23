@@ -16,6 +16,7 @@ import { taskRunner } from '../services/task-runner.js';
 import { engineClient } from '../services/engine-client.js';
 import { backupStats } from '../services/backup-stats.js';
 import { downloadManager } from '../services/download-manager.js';
+import { qzoneApiHost } from '../services/qzone-api-host.js';
 import { logger } from '../services/logger.js';
 import { windows } from '../windows.js';
 import { ENGINE_DIR } from '../paths.js';
@@ -194,6 +195,38 @@ export function registerEngineIpc() {
     const res = await net.fetch(url, { headers: { Referer: REFERER, 'User-Agent': UA } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
+  });
+
+  // ---------- api-kernel（Node 化只读接口） ----------
+  guardInvoke(Channels.engine.apiCall, async (_e, payload = {}) => {
+    try {
+      const endpointId = typeof payload?.endpointId === 'string' ? payload.endpointId : '';
+      const params =
+        payload?.params && typeof payload.params === 'object' && !Array.isArray(payload.params)
+          ? payload.params
+          : {};
+      const options =
+        payload?.options && typeof payload.options === 'object' && !Array.isArray(payload.options)
+          ? { ...payload.options }
+          : {};
+      if (typeof payload?.url === 'string' && payload.url.trim()) {
+        options.url = payload.url.trim();
+      }
+      if (payload?.includeRaw === true) {
+        options.includeRaw = true;
+      }
+      return await qzoneApiHost.call(endpointId, params, options);
+    } catch (e) {
+      logger.warn(`[engine:api-call] 调用异常：${e?.message || e}`);
+      return {
+        ok: false,
+        error: {
+          kind: 'transient',
+          message: e?.message || String(e),
+          retryable: false,
+        },
+      };
+    }
   });
 
   // ---------- notify（引擎 → 主 UI） ----------

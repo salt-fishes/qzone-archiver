@@ -29,6 +29,6 @@ const API_MODULE_BOARDS = {
      * @param {object} board 留言对象
      */
     getOwner(board) {
-        return board.nickname || board.nick || '神秘者';
+        return window.QZoneFields.personName(board, '神秘者');
     }
 };

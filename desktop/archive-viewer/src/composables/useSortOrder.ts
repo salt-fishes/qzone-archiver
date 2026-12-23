@@ -29,15 +29,22 @@ export function useSortOrder() {
   return { sortOrder: readonly(sortOrder), set, sortLabel }
 }
 
-/** 按已格式化时间字符串（YYYY-MM-DD HH:mm:ss）排序；空时间在正序时排最前、倒序时排最后 */
-export function sortByTime<T>(items: T[], getTime: (item: T) => string | undefined, order: SortOrder): T[] {
+/** 按时间排序（支持已格式化的时间字符串或 Unix 秒数值）；空时间在正序时排最前、倒序时排最后 */
+export function sortByTime<T>(
+  items: T[],
+  getTime: (item: T) => string | number | undefined,
+  order: SortOrder
+): T[] {
   const dir = order === 'asc' ? 1 : -1
+  const isEmpty = (v: string | number | undefined): boolean =>
+    v === undefined || v === null || v === '' || v === 0
   return [...items].sort((a, b) => {
-    const ta = getTime(a) || ''
-    const tb = getTime(b) || ''
-    if (!ta && !tb) return 0
-    if (!ta) return order === 'asc' ? -1 : 1
-    if (!tb) return order === 'asc' ? 1 : -1
-    return ta.localeCompare(tb) * dir
+    const ta = getTime(a)
+    const tb = getTime(b)
+    if (isEmpty(ta) && isEmpty(tb)) return 0
+    if (isEmpty(ta)) return order === 'asc' ? -1 : 1
+    if (isEmpty(tb)) return order === 'asc' ? 1 : -1
+    if (typeof ta === 'number' && typeof tb === 'number') return (ta - tb) * dir
+    return String(ta).localeCompare(String(tb)) * dir
   })
 }

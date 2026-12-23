@@ -75,17 +75,32 @@ const V47_CHANGED = {
   // 直接拼 '.' 得到 .image/jpeg；改为 mimeToSuffix 归一化，路径与落盘文件名一致
   // v5.6.2：toJson 去除 eval，改为 JSON5 / jsonrepair 兜底；getMoreItems 兼容 "1" / true
   Utils: ['get', 'post', 'initUin', 'getFileSuffix', 'toJson'],
-  Common: ['addEmoticonDowanloadTask', 'formatEmoticonPath'],
+  // v5.6 Phase 3：getLikeInfo 修正未定义标识符 LIKE_COUNT_URL → REST_URLS.LIKE_COUNT_URL
+  // v5.6 字段统一：getCommentUser / getUserLogoUrl 走共享 QZoneFields
+  Common: ['addEmoticonDowanloadTask', 'formatEmoticonPath', 'getLikeInfo', 'getCommentUser', 'getUserLogoUrl'],
+  // v5.6 字段统一：留言/统计/收藏作者字段走共享 QZoneFields.personName
+  // v5.6 Phase 4c：删除模板专用配置 Blogs.viewType，摘要视图固定为原默认值 '1'
+  Blogs: ['getBlogs'],
+  Boards: ['getOwner'],
+  Statistics: ['getLikeUsers', 'getVisitorUsers', 'getInteractiveUsers'],
+  Favorites: ['getFavoriteOwner'],
   Messages: ['getMoreItems', 'getMoreCount'],
 };
 
 /** v4.9 §J 计划内删除的方法（基线有、拆分产物没有，属计划内变化） */
 const V49_REMOVED = {
   Messages: ['getFeeds', 'getFeedsCount', 'parseFeedHtml'],
+  // v5.6 Phase 3：权限探测改走内核 userInfo，main_page_cgi 死代码清理
+  Common: ['getUserStatistics'],
+  Friends: ['getZoneAccess'],
 };
 
 /** v4.9 §J 计划内删除的 REST_URLS 键 */
-const V49_REMOVED_URLS = ['FEEDS_LIST_URL'];
+const V49_REMOVED_URLS = [
+  'FEEDS_LIST_URL',
+  // v5.6 Phase 3：main_page_cgi 已废弃，不再保留旧 URL 常量
+  'USER_OVERVIEW_URL',
+];
 
 /** 允许新增方法（拆分层合并而来）的命名空间 */
 const ADDITIVE_NAMESPACES = new Set(['Utils']);

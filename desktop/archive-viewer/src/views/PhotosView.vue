@@ -63,9 +63,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: AlbumIndex) => it.albumId"
+        :key-of="(it: AlbumIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="photo-list"
       >
         <template #default="{ item }">
@@ -101,7 +100,7 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import AlbumCard from '@/components/photo/AlbumCard.vue'
 import AlbumDetailModal from '@/components/photo/AlbumDetailModal.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting, yearKey } from '@/utils/formatContent'
 import type { Album, AlbumIndex } from '@/types'
 
 const route = useRoute()
@@ -113,7 +112,7 @@ const query = useRouteQuerySearch()
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段：按相册创建年份归段，段首获得密度切换 / 年代卷记
-const segmentOf = (it: AlbumIndex) => (it.createTime || '').slice(0, 4) || null
+const segmentOf = (it: AlbumIndex) => yearKey(it.createdAt)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -156,17 +155,19 @@ const baseResults = computed<AlbumIndex[]>(() => {
   const lower = kw.toLowerCase()
   return byFilter.filter(item => {
     const name = (item.name || '').toLowerCase()
-    const desc = stripFormatting(item.desc || '').toLowerCase()
-    const className = (item.className || '').toLowerCase()
+    const desc = stripFormatting(item.description || '').toLowerCase()
+    const category = (item.category || '').toLowerCase()
+    const time = formatTime(item.createdAt).toLowerCase()
     return (
       name.includes(lower) ||
       desc.includes(lower) ||
-      className.includes(lower)
+      category.includes(lower) ||
+      time.includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.createTime, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.createdAt, sortOrder.value))
 
 /** 当前筛选 / 搜索结果的相册照片总数（不再固定显示全部相册的 totalPhotos） */
 const resultsPhotoCount = computed(() =>
@@ -188,7 +189,7 @@ async function handleOpen(idx: AlbumIndex) {
   detailAlbum.value = null
   detailIndex.value = idx
   try {
-    const found = await photosStore.getAlbumById(idx.albumId)
+    const found = await photosStore.getAlbumById(idx.id)
     detailAlbum.value = found || null
     if (!found) {
       console.warn('[PhotosView] 未找到相册', idx)
@@ -205,7 +206,7 @@ async function openAlbumById(albumId: string) {
   detailLoading.value = true
   detailVisible.value = true
   detailAlbum.value = null
-  const idx = photosStore.index.find(it => it.albumId === albumId) || null
+  const idx = photosStore.index.find(it => it.id === albumId) || null
   detailIndex.value = idx
   try {
     const found = await photosStore.getAlbumById(albumId)

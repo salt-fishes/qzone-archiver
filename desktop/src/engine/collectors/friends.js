@@ -30,6 +30,22 @@ QZoneCollectors.Friends = {
 
           QZone.Friends.Data = data.items || data.list || [];
 
+          // v5.6：统一字段归一化——补齐 canonical nickname/remark，保留原始 nick/name/img/searchField
+          if (window.QZoneFields && typeof window.QZoneFields.normalizeFriend === 'function') {
+              QZone.Friends.Data = QZone.Friends.Data.map((friend) => {
+                  if (!friend || typeof friend !== 'object') return friend;
+                  const normalized = window.QZoneFields.normalizeFriend(friend);
+                  if (normalized) {
+                      friend.nickname = normalized.nickname;
+                      friend.remark = normalized.remark;
+                      if (!friend.searchField && normalized.searchField) {
+                          friend.searchField = normalized.searchField;
+                      }
+                  }
+                  return friend;
+              });
+          }
+
           QZone.Friends.total = QZone.Friends.Data.length || QZone.Friends.total || 0;
           indicator.setTotal(QZone.Friends.total);
 
@@ -76,9 +92,13 @@ QZoneCollectors.Friends = {
   },
 
   /**
-   * 获取好友空间访问权限（迁移自 modules/friends.js getZoneAccessList）
-   * @param {Array} friends 好友列表
-   * @returns 
+   * 获取好友空间访问权限（v5.6 Node 化：改用 api-kernel userInfo）
+   *
+   * 实测（2026-12）：cgi_userinfo_get_all（userInfo）对不可见好友返回 code=-4009，
+   * 对正常好友返回 code=0；替代 main_page_cgi 权限探测，且不再逐个访问好友空间主页。
+   * - 请求由主进程 utilityProcess 执行，Cookie 由 session 读取，不依赖页面注入网络层；
+   * - -4009 归类 forbidden（不可重试），明确写 friend.access=false 而非记失败；
+   * - 登录失效/限流立即停止后续探测，避免无效请求风暴；每条保留轻量间隔防触发风控。
    */
   getZoneAccessList: async(friends) => {
       if (!QZone_Config.Friends.ZoneAccess) {
@@ -90,15 +110,15 @@ QZoneCollectors.Friends = {
       const indicator = new StatusIndicator('Friends_Access');
       indicator.setTotal(friends.length);
 
-      // v4.7 P2：该接口是「逐个好友访问其空间主页」（main_page_cgi），
-      // 此前循环内无任何间隔，几百上千好友会在几分钟内连打同一域名 ——
-      // 这是 issue #1 报 501 的直接诱因。改为每条随机间隔 + 每批额外停顿。
-      const ACCESS_MIN_MS = 300;
-      const ACCESS_MAX_MS = 1200;
+      // 相比旧 main_page_cgi 方案的 300~1200ms/条 + 每 20 条 3s，请求耗时明显下降
+      const ACCESS_MIN_MS = 60;
+      const ACCESS_MAX_MS = 180;
       const ACCESS_BATCH = 20;
-      const ACCESS_BATCH_SLEEP_MS = 3000;
+      const ACCESS_BATCH_SLEEP_MS = 600;
+      const api = window.QZonePlatform && window.QZonePlatform.api;
+      const ownerUin =
+          (QZone.Common && QZone.Common.Owner && QZone.Common.Owner.uin) || '';
       let processed = 0;
-      let intervalSkipped = false;
 
       // 遍历
       for (const friend of friends) {
@@ -112,38 +132,59 @@ QZoneCollectors.Friends = {
               indicator.addSkip(friend);
               continue;
           }
+          if (!api || typeof api.call !== 'function') {
+              indicator.addFailed(friend);
+              console.error('获取好友空间权限异常：内核 API 通道不可用（QZonePlatform.api）');
+              break;
+          }
           // 请求间隔：降低被识别为爬虫/频率限制的风险
           await API.Utils.sleep(ACCESS_MIN_MS + Math.random() * (ACCESS_MAX_MS - ACCESS_MIN_MS));
           processed++;
           if (processed % ACCESS_BATCH === 0) {
               await API.Utils.sleep(ACCESS_BATCH_SLEEP_MS);
           }
-          // 设置默认值
-          await API.Friends.getZoneAccess(friend.uin).then((data) => {
-              // 转换JSON
-              data = API.Utils.toJson(data, /^_Callback\(/);
-              if (data.code && data.code != 0 && data.code != -4009) {
-                  // 获取异常
-                  console.warn('获取好友空间访问权限异常：', friend, data);
+
+          try {
+              const res = await api.call(
+                  'userInfo',
+                  {
+                      uin: friend.uin,
+                      vuin: ownerUin,
+                      fupdate: 1,
+                      rd: Math.random(),
+                  },
+                  { timeoutMs: 20000, retries: 2, retryBaseMs: 500, retryMaxMs: 2000 }
+              );
+              if (res && res.ok) {
+                  const data = res.data || {};
+                  const code = Number(data.code || 0);
+                  if (code && code !== -4009) {
+                      // 获取异常
+                      console.warn('获取好友空间访问权限异常：', friend, code, data.message || '');
+                  }
+                  friend.access = code !== -4009;
+                  indicator.addSuccess(friend);
+                  continue;
               }
-
-              // 状态码慰-4009表示无权限
-              friend.access = data.code !== -4009;
-
-              // 成功
-              indicator.addSuccess(friend);
-          }).catch((e) => {
+              const err = (res && res.error) || {};
+              if (err.kind === 'forbidden' || Number(err.code) === -4009) {
+                  // 对登录者不可见：这是一个明确的探测结果，不是请求失败
+                  friend.access = false;
+                  indicator.addSuccess(friend);
+                  continue;
+              }
+              indicator.addFailed(friend);
+              console.error('获取好友空间权限异常', friend, err.message || err);
+              if (err.kind === 'auth' || err.kind === 'rate_limited') {
+                  console.warn(
+                      `[getZoneAccessList] ${err.kind === 'auth' ? '登录态失效' : '触发限流'}，停止继续判断好友空间权限`
+                  );
+                  break;
+              }
+          } catch (e) {
               // 失败
               indicator.addFailed(friend);
               console.error("获取好友空间权限异常", friend, e);
-              // v4.7：熔断生效时无需继续逐条打接口，提前结束本模块
-              if (API.Utils.isServerFailureTripped && API.Utils.isServerFailureTripped()) {
-                  intervalSkipped = true;
-              }
-          })
-          if (intervalSkipped) {
-              console.warn('[getZoneAccessList] 接口连续异常已熔断，停止继续判断好友空间权限');
-              break;
           }
       }
       // 完成

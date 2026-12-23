@@ -42,9 +42,6 @@ Object.assign(API.Boards, {
     handerData: QZoneCollectors.Boards.handerData,
     exportAllToFiles: QZoneExporters.Boards.exportAllToFiles,
     exportToSpa: QZoneExporters.Boards.exportToSpa,
-    exportToHtml: QZoneExporters.Boards.exportToHtml,
-    exportToMarkdown: QZoneExporters.Boards.exportToMarkdown,
-    getMarkdown: QZoneExporters.Boards.getMarkdown,
     exportToJson: QZoneExporters.Boards.exportToJson,
     addDownloadEmoticonTasks: QZoneCollectors.Boards.addDownloadEmoticonTasks,
 });

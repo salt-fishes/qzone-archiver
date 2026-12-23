@@ -11,18 +11,18 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.time || formatUnixTime(video.uploadTime || video.uploadtime || 0) }}</span>
-        <span class="meta meta-tag">{{ (index?.hasLocalVideo || video.custom_filepath) ? '本地视频' : '外部视频' }}</span>
-        <span class="meta">vid {{ video.vid }}</span>
+        <span class="meta">{{ formatTime(video.createdAt) || formatTime(index?.createdAt || 0) || '——' }}</span>
+        <span class="meta meta-tag">{{ video.isLocal ? '本地视频' : '外部视频' }}</span>
+        <span class="meta">№ {{ video.id }}</span>
       </div>
 
       <!-- 标题 -->
-      <h3 class="detail-title">{{ video.title || video.desc || '未命名视频' }}</h3>
+      <h3 class="detail-title">{{ video.title || video.description || '未命名视频' }}</h3>
 
       <!-- 视频播放区（H.265 等无法解码时展示引导提示） -->
       <div class="video-player">
         <video
-          v-if="video.custom_filepath && !videoError"
+          v-if="videoLocalPath && !videoError"
           ref="videoEl"
           controls
           :src="videoSrc"
@@ -31,13 +31,13 @@
           @error="handleVideoError"
         ></video>
         <VideoHevcTip
-          v-else-if="video.custom_filepath && videoError"
+          v-else-if="videoLocalPath && videoError"
           :hevc="hevcUnsupported"
-          :file-path="video.custom_filepath"
+          :file-path="video.source?.path || ''"
         />
         <a
-          v-else-if="video.play_url"
-          :href="video.play_url"
+          v-else-if="video.externalUrl"
+          :href="video.externalUrl"
           target="_blank"
           rel="noopener"
           class="external-link"
@@ -50,7 +50,7 @@
 
       <!-- 封面图（无本地视频且非外链时单独展示，避免与外链卡片重复） -->
       <img
-        v-if="!video.custom_filepath && !video.play_url && coverSrc"
+        v-if="!videoLocalPath && !video.externalUrl && coverSrc"
         :src="coverSrc"
         class="video-cover"
         :alt="video.title || '视频封面'"
@@ -58,9 +58,9 @@
 
       <!-- 描述 -->
       <div
-        v-if="video.desc"
+        v-if="video.description"
         class="detail-text"
-        v-html="formatContent(video.desc)"
+        v-html="formatContent(video.description)"
       ></div>
 
       <!-- 互动数据 -->
@@ -90,55 +90,8 @@
         </span>
       </div>
 
-      <!-- 评论树 -->
-      <section v-if="comments.length" class="detail-section">
-        <h4 class="section-title">评论 · {{ comments.length }}</h4>
-        <ul class="comment-list">
-          <li v-for="(c, i) in comments" :key="`c-${i}`" class="comment-item">
-            <div class="comment-head">
-              <a
-                v-if="c.poster?.id"
-                class="comment-name"
-                :href="`https://user.qzone.qq.com/${c.poster.id}`"
-                target="_blank"
-                rel="noopener"
-              >
-                {{ c.poster.name || c.poster.id }}
-              </a>
-              <span v-else class="comment-name">{{ c.poster?.name || '匿名' }}</span>
-              <span v-if="c.postTime" class="comment-time">{{ formatUnixTime(c.postTime) }}</span>
-            </div>
-            <div class="comment-content" v-html="formatContent(c.content || '', { plainMentions: true })"></div>
-            <MediaGrid
-              v-if="commentImages(c).length"
-              :media-items="commentImages(c)"
-              class="comment-media"
-            />
-            <!-- 二级回复 -->
-            <ul v-if="c.replies?.length" class="reply-list">
-              <li v-for="(r, j) in c.replies" :key="`r-${i}-${j}`" class="reply-item">
-                <span class="reply-arrow">↳</span>
-                <div class="reply-body">
-                  <div class="reply-head">
-                    <a
-                      v-if="r.poster?.id"
-                      class="reply-name"
-                      :href="`https://user.qzone.qq.com/${r.poster.id}`"
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      {{ r.poster.name || r.poster.id }}
-                    </a>
-                    <span v-else class="reply-name">{{ r.poster?.name || '匿名' }}</span>
-                    <span v-if="r.postTime" class="reply-time">{{ formatUnixTime(r.postTime) }}</span>
-                  </div>
-                  <div class="reply-content" v-html="formatContent(r.content || '', { plainMentions: true })"></div>
-                </div>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </section>
+      <!-- 评论树：直接展示在详情下方 -->
+      <CommentList :comments="comments" />
     </DetailSheet>
 
     <!-- 子模态：点赞列表 -->
@@ -154,13 +107,12 @@
 import { computed, ref, watch } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import DetailSheet from '@/components/common/DetailSheet.vue'
-import MediaGrid from '@/components/common/MediaGrid.vue'
-import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import LikesModal from '@/components/common/LikesModal.vue'
 import VideoHevcTip from '@/components/common/VideoHevcTip.vue'
+import CommentList from '@/components/common/CommentList.vue'
 import { detectHevcSupport, isCodecUnsupportedError } from '@/utils/videoCompat'
-import { formatContent, formatUnixTime, resolveModulePath } from '@/utils/formatContent'
-import type { Video, VideoIndex, VideoComment, LikeItem, MediaImage } from '@/types'
+import { archiveUrl, formatContent, formatTime, mediaUrl } from '@/utils/formatContent'
+import type { Video, VideoIndex, Comment } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -180,29 +132,25 @@ const visible = computed({
 
 const likesVisible = ref(false)
 
-const MODULE = 'Videos'
-
 const titleText = computed(() => {
-  const name = props.video?.title || props.video?.desc || '视频'
-  const time = props.index?.time || (props.video ? formatUnixTime(props.video.uploadTime || props.video.uploadtime || 0) : '')
+  const name = props.video?.title || props.video?.description || '视频'
+  const time = props.video
+    ? (formatTime(props.video.createdAt) || formatTime(props.index?.createdAt || 0))
+    : formatTime(props.index?.createdAt || 0)
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 
-/** 视频源地址：本地文件优先（经 resolveModulePath 转换），回退多个远程字段 */
-const videoSrc = computed(() => {
-  const v = props.video
-  if (!v) return ''
-  if (v.custom_filepath) return resolveModulePath(v.custom_filepath, MODULE)
-  return v.custom_url || v.url || v.url3 || v.video_url || ''
+/** 本地视频文件路径（仅 v2 source.path 为本地文件） */
+const videoLocalPath = computed(() => {
+  const path = props.video?.source?.path
+  return path ? archiveUrl(path) : ''
 })
 
-/** 封面图地址：本地封面优先，回退远程封面，统一经 resolveModulePath 处理（远程 URL 会原样返回） */
-const coverSrc = computed(() => {
-  const v = props.video
-  if (!v) return ''
-  const raw = v.custom_pre_filepath || v.custom_pre_url || v.pre || v.preview_img || ''
-  return raw ? resolveModulePath(raw, MODULE) : ''
-})
+/** 视频源地址（本地文件优先，回退远程 URL） */
+const videoSrc = computed(() => mediaUrl(props.video?.source))
+
+/** 封面图地址（v2 cover MediaRef） */
+const coverSrc = computed(() => mediaUrl(props.video?.cover))
 
 // H.265 / HEVC 播放兼容：无法解码时展示引导提示（发微信 / QQ 或用 VLC 等播放）
 const hevcSupported = detectHevcSupport()
@@ -221,29 +169,11 @@ watch(() => props.video, () => {
   hevcUnsupported.value = false
 })
 
-const comments = computed<VideoComment[]>(() => props.video?.comments || [])
-const commentCount = computed(() => props.video?.cmtTotal || comments.value.length)
+const comments = computed<Comment[]>(() => props.video?.comments || [])
+const commentCount = computed(() => props.video?.commentCount ?? comments.value.length)
 
-const likeList = computed<LikeItem[]>(() => props.video?.likes || props.video?.like?.list || [])
-const likeCount = computed(() => props.video?.like?.total || likeList.value.length)
-
-/** 评论配图（优先本地 custom_filepath，回退 custom_url） */
-function commentImages(c: VideoComment): MediaItem[] {
-  if (!c.pic || !c.pic.length) return []
-  return c.pic.map(p => buildMediaItem(p)).filter(Boolean) as MediaItem[]
-}
-
-function buildMediaItem(p: MediaImage): MediaItem | null {
-  const local = p.custom_filepath ? resolveModulePath(p.custom_filepath, MODULE) : ''
-  const src = local || p.custom_url || p.url1 || p.b_url || p.url || ''
-  const thumb = local || p.s_url || p.url3 || p.smallurl || p.b_url || p.url1 || p.url || ''
-  if (!src || !thumb) return null
-  return {
-    src,
-    thumb,
-    type: 'image' as const
-  }
-}
+const likeList = computed(() => props.video?.likes || [])
+const likeCount = computed(() => props.video?.likeCount ?? likeList.value.length)
 
 function openLikes() {
   if (likeCount.value === 0) return

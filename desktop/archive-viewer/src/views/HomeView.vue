@@ -30,7 +30,7 @@
         <div class="hero-main">
           <div class="hero-identity">
             <div class="user-avatar">
-              <img v-if="userStore.avatar" :src="userStore.avatar" :alt="userStore.nickname" />
+              <img v-if="avatarSrc" :src="avatarSrc" :alt="userStore.nickname" @error="avatarError = true" />
               <span v-else class="avatar-placeholder">{{ (userStore.nickname || '档')[0] }}</span>
             </div>
             <div class="user-info">
@@ -75,7 +75,7 @@
 
       <RouterLink
         v-if="firstMessage"
-        :to="{ path: '/messages', query: { tid: firstMessage.tid } }"
+        :to="{ path: '/messages', query: { tid: firstMessage.id } }"
         class="first-card"
         title="查看第一条说说"
       >
@@ -87,10 +87,10 @@
           <p class="first-text">{{ firstText }}</p>
           <div class="first-foot">
             <div class="first-stats">
-              <span v-if="firstMessage.imgCount > 0" class="first-stat">图 {{ firstMessage.imgCount }}</span>
+              <span v-if="firstMessage.imageCount > 0" class="first-stat">图 {{ firstMessage.imageCount }}</span>
               <span v-if="firstMessage.commentCount > 0" class="first-stat">评 {{ firstMessage.commentCount }}</span>
               <span v-if="firstMessage.likeCount > 0" class="first-stat">赞 {{ firstMessage.likeCount }}</span>
-              <span v-if="!firstMessage.imgCount && !firstMessage.commentCount && !firstMessage.likeCount" class="first-stat muted">无互动 · 安静的开始</span>
+              <span v-if="!firstMessage.imageCount && !firstMessage.commentCount && !firstMessage.likeCount" class="first-stat muted">无互动 · 安静的开始</span>
             </div>
             <span class="first-cta">查看原说说 →</span>
           </div>
@@ -146,6 +146,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useMessagesStore } from '@/stores/messages'
 import { ARCHIVE_MODULE_GROUPS, ARCHIVE_MODULES, moduleCount } from '@/config/modules'
+import { utc8Parts, yearKey } from '@/utils/formatContent'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
@@ -153,6 +154,8 @@ const userStore = useUserStore()
 const messagesStore = useMessagesStore()
 
 const homeRef = ref<HTMLElement | null>(null)
+const avatarError = ref(false)
+const avatarSrc = computed(() => avatarError.value ? userStore.avatarFallback : userStore.avatar)
 
 /** 首页挂载时加载说说索引（首条说说与馆藏跨度） */
 onMounted(() => {
@@ -163,19 +166,18 @@ onMounted(() => {
 const sortedMessages = computed(() => {
   const list = messagesStore.index
   return [...list]
-    .filter(m => !!m.time)
-    .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+    .filter(m => m.createdAt > 0)
+    .sort((a, b) => a.createdAt - b.createdAt)
 })
 
 /** 第一条说说（时间升序最早的一条） */
 const firstMessage = computed(() => sortedMessages.value[0] || null)
 const lastMessage = computed(() => sortedMessages.value[sortedMessages.value.length - 1] || null)
 
-/** 首条说说时间解析：'YYYY-MM-DD HH:mm:ss' */
+/** 首条说说时间（UTC+8） */
 const firstDate = computed(() => {
-  const t = firstMessage.value?.time || ''
-  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
-  return m ? { y: m[1], mo: Number(m[2]), d: Number(m[3]) } : null
+  const parts = firstMessage.value ? utc8Parts(firstMessage.value.createdAt) : null
+  return parts ? { y: String(parts.year), mo: parts.month, d: parts.day } : null
 })
 const firstYear = computed(() => firstDate.value?.y || '')
 const firstMonth = computed(() => firstDate.value?.mo || '')
@@ -183,13 +185,13 @@ const firstDay = computed(() => firstDate.value?.d || '')
 
 /** 首条说说内容（去除 QQ 表情标记） */
 const firstText = computed(() => {
-  const t = firstMessage.value?.title || ''
+  const t = firstMessage.value?.summary || ''
   return t.replace(/\[em\]e\d+\[\/em\]/g, '').replace(/\[em\]\[\/em\]/g, '').trim() || '（这条说说没有文字）'
 })
 
-/** 馆藏跨度：首尾说说年份 */
-const spanStart = computed(() => (firstMessage.value?.time || '').slice(0, 4))
-const spanEnd = computed(() => (lastMessage.value?.time || '').slice(0, 4))
+/** 馆藏跨度：首尾说说年份（UTC+8） */
+const spanStart = computed(() => (firstMessage.value ? yearKey(firstMessage.value.createdAt) : ''))
+const spanEnd = computed(() => (lastMessage.value ? yearKey(lastMessage.value.createdAt) : ''))
 const spanLabel = computed(() => {
   if (!spanStart.value || !spanEnd.value) return '——'
   return spanStart.value === spanEnd.value ? spanStart.value : `${spanStart.value} — ${spanEnd.value}`
@@ -214,7 +216,7 @@ const heroStats = computed(() => {
 
 /** 首页卷目分组：配置派生，带各卷计数 */
 const moduleGroups = computed(() => {
-  const stats = userStore.stats as Record<string, number | undefined>
+  const stats = userStore.stats
   return ARCHIVE_MODULE_GROUPS.map(group => ({
     ...group,
     items: ARCHIVE_MODULES

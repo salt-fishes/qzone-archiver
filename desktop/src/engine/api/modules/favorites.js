@@ -80,6 +80,8 @@ const API_MODULE_FAVORITES = {
             default:
                 break;
         }
+        user.name = window.QZoneFields.personName(user) || favorite.custom_name || '';
+        user.uin = window.QZoneFields.cleanUin(user.uin) || user.uin;
         return user;
     },
 

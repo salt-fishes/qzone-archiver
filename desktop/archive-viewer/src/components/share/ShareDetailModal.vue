@@ -11,18 +11,18 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.time || formatUnixTime(share.shareTime) }}</span>
-        <span class="meta meta-tag">{{ index?.typeLabel || typeLabel }}</span>
-        <span class="meta">№ {{ share.uin }}</span>
+        <span class="meta">{{ formatTime(share.createdAt) || formatTime(index?.createdAt || 0) || '——' }}</span>
+        <span class="meta meta-tag">{{ share.typeLabel || index?.typeLabel || '其他' }}</span>
+        <span class="meta">№ {{ share.author.uin || '——' }}</span>
       </div>
 
       <!-- 分享人信息 -->
       <div class="share-head">
-        <div class="share-name">{{ share.nickname || '匿名' }}</div>
+        <div class="share-name">{{ personName(share.author, '匿名') }}</div>
         <a
-          v-if="share.uin"
+          v-if="share.author.uin"
           class="share-link"
-          :href="`https://user.qzone.qq.com/${share.uin}`"
+          :href="`https://user.qzone.qq.com/${share.author.uin}`"
           target="_blank"
           rel="noopener"
         >
@@ -32,49 +32,49 @@
 
       <!-- 分享描述 -->
       <div
-        v-if="share.desc"
+        v-if="share.description"
         class="detail-text"
-        v-html="formatContent(share.desc)"
+        v-html="formatContent(share.description)"
       ></div>
 
       <!-- 分享源信息块 -->
-      <section v-if="share.source" class="source-block">
+      <section v-if="hasSource" class="source-block">
         <header class="source-head">
           <span class="source-kicker">分享源</span>
           <a
-            v-if="share.source.url"
+            v-if="share.sourceUrl"
             class="source-title"
-            :href="share.source.url"
+            :href="share.sourceUrl"
             target="_blank"
             rel="noopener"
           >
-            {{ share.source.title || '原链接' }}
+            {{ share.sourceTitle || '原链接' }}
           </a>
-          <span v-else-if="share.source.title" class="source-title source-title-text">
-            {{ share.source.title }}
+          <span v-else-if="share.sourceTitle" class="source-title source-title-text">
+            {{ share.sourceTitle }}
           </span>
         </header>
 
         <!-- 来源描述 -->
         <div
-          v-if="share.source.desc"
+          v-if="share.sourceDescription"
           class="source-desc"
-          v-html="formatContent(share.source.desc)"
+          v-html="formatContent(share.sourceDescription)"
         ></div>
 
         <!-- 来源信息 -->
-        <div v-if="share.source.from?.name || share.source.count" class="source-meta">
-          <span v-if="share.source.from?.name" class="meta">
+        <div v-if="share.sourceFromName || share.sourceCount" class="source-meta">
+          <span v-if="share.sourceFromName" class="meta">
             来自：
             <a
-              v-if="share.source.from.url"
-              :href="share.source.from.url"
+              v-if="share.sourceFromUrl"
+              :href="share.sourceFromUrl"
               target="_blank"
               rel="noopener"
-            >{{ share.source.from.name }}</a>
-            <span v-else>{{ share.source.from.name }}</span>
+            >{{ share.sourceFromName }}</a>
+            <span v-else>{{ share.sourceFromName }}</span>
           </span>
-          <span v-if="share.source.count" class="meta">· 共分享 {{ share.source.count }} 次</span>
+          <span v-if="share.sourceCount" class="meta">· 共分享 {{ share.sourceCount }} 次</span>
         </div>
 
         <!-- 来源配图 -->
@@ -112,55 +112,8 @@
         </span>
       </div>
 
-      <!-- 评论树 -->
-      <section v-if="comments.length" class="detail-section">
-        <h4 class="section-title">评论 · {{ comments.length }}</h4>
-        <ul class="comment-list">
-          <li v-for="(c, i) in comments" :key="`c-${i}`" class="comment-item">
-            <div class="comment-head">
-              <a
-                v-if="c.poster?.id"
-                class="comment-name"
-                :href="`https://user.qzone.qq.com/${c.poster.id}`"
-                target="_blank"
-                rel="noopener"
-              >
-                {{ c.poster.name || c.poster.id }}
-              </a>
-              <span v-else class="comment-name">{{ c.poster?.name || '匿名' }}</span>
-              <span v-if="c.postTime" class="comment-time">{{ formatUnixTime(c.postTime) }}</span>
-            </div>
-            <div class="comment-content" v-html="formatContent(c.content || '', { plainMentions: true })"></div>
-            <MediaGrid
-              v-if="commentImages(c).length"
-              :media-items="commentImages(c)"
-              class="comment-media"
-            />
-            <!-- 二级回复 -->
-            <ul v-if="c.replies?.length" class="reply-list">
-              <li v-for="(r, j) in c.replies" :key="`r-${i}-${j}`" class="reply-item">
-                <span class="reply-arrow">↳</span>
-                <div class="reply-body">
-                  <div class="reply-head">
-                    <a
-                      v-if="r.poster?.id"
-                      class="reply-name"
-                      :href="`https://user.qzone.qq.com/${r.poster.id}`"
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      {{ r.poster.name || r.poster.id }}
-                    </a>
-                    <span v-else class="reply-name">{{ r.poster?.name || '匿名' }}</span>
-                    <span v-if="r.postTime" class="reply-time">{{ formatUnixTime(r.postTime) }}</span>
-                  </div>
-                  <div class="reply-content" v-html="formatContent(r.content || '', { plainMentions: true })"></div>
-                </div>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </section>
+      <!-- 评论树：直接展示在详情下方 -->
+      <CommentList :comments="comments" />
     </DetailSheet>
 
     <!-- 子模态：点赞列表 -->
@@ -179,8 +132,10 @@ import DetailSheet from '@/components/common/DetailSheet.vue'
 import MediaGrid from '@/components/common/MediaGrid.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import LikesModal from '@/components/common/LikesModal.vue'
-import { formatContent, formatUnixTime, resolveModulePath } from '@/utils/formatContent'
-import type { Share, ShareIndex, ShareComment, MediaImage } from '@/types'
+import CommentList from '@/components/common/CommentList.vue'
+import { formatContent, formatTime, mediaUrl } from '@/utils/formatContent'
+import { personName } from '@/utils/people'
+import type { Share, ShareIndex, Comment, MediaRef } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -201,52 +156,48 @@ const visible = computed({
 const likesVisible = ref(false)
 
 const titleText = computed(() => {
-  const name = props.index?.nickname || props.share?.nickname || '分享'
-  const time = props.index?.time || (props.share ? formatUnixTime(props.share.shareTime) : '')
+  const name = personName(props.index?.author, '') || personName(props.share?.author, '分享')
+  const time = props.share
+    ? (formatTime(props.share.createdAt) || formatTime(props.index?.createdAt || 0))
+    : formatTime(props.index?.createdAt || 0)
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 
-const TYPE_LABELS: Record<number, string> = {
-  1: '日志', 2: '相册', 3: '照片', 4: '网页',
-  5: '视频', 10: '商品', 13: '新闻', 17: '微博', 18: '音乐'
-}
-const typeLabel = computed(() => {
-  const t = props.share?.type
-  return t ? TYPE_LABELS[t] || '其它' : '未知'
+const hasSource = computed(() => {
+  const s = props.share
+  if (!s) return false
+  return !!(
+    s.sourceTitle ||
+    s.sourceDescription ||
+    s.sourceUrl ||
+    s.sourceFromName ||
+    s.sourceFromUrl ||
+    s.sourceCount ||
+    s.sourceImages.length
+  )
 })
 
-const MODULE = 'Shares'
-
-/** 来源配图（优先本地 custom_filepath，回退 custom_url） */
+/** 来源配图（v2 sourceImages: MediaRef[]） */
 const sourceImages = computed<MediaItem[]>(() => {
-  const s = props.share?.source
-  if (!s || !s.images) return []
-  return s.images.map(p => buildMediaItem(p)).filter(Boolean) as MediaItem[]
+  const imgs: MediaRef[] = props.share?.sourceImages || []
+  return imgs.map(p => buildMediaItem(p)).filter(Boolean) as MediaItem[]
 })
 
-function buildMediaItem(p: MediaImage): MediaItem | null {
-  const local = p.custom_filepath ? resolveModulePath(p.custom_filepath, MODULE) : ''
-  const src = local || p.custom_url || p.url1 || p.b_url || p.url || ''
-  const thumb = local || p.s_url || p.url3 || p.smallurl || p.b_url || p.url1 || p.url || ''
-  if (!src || !thumb) return null
+function buildMediaItem(p: MediaRef): MediaItem | null {
+  const src = mediaUrl(p)
+  if (!src) return null
   return {
     src,
-    thumb,
+    thumb: src,
     type: 'image' as const
   }
 }
 
-/** 评论配图（同样优先本地） */
-function commentImages(c: ShareComment): MediaItem[] {
-  if (!c.pic || !c.pic.length) return []
-  return c.pic.map(p => buildMediaItem(p)).filter(Boolean) as MediaItem[]
-}
-
-const comments = computed<ShareComment[]>(() => props.share?.comments || [])
-const commentCount = computed(() => props.share?.commentTotal || comments.value.length)
+const comments = computed<Comment[]>(() => props.share?.comments || [])
+const commentCount = computed(() => props.share?.commentCount ?? comments.value.length)
 
 const likeList = computed(() => props.share?.likes || [])
-const likeCount = computed(() => props.share?.likeTotal || likeList.value.length)
+const likeCount = computed(() => props.share?.likeCount ?? likeList.value.length)
 
 function openLikes() {
   if (likeCount.value === 0) return

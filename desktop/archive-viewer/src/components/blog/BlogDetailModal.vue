@@ -11,26 +11,26 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.time || formatUnixTime(blog.pubTime || blog.pubtime || 0) }}</span>
+        <span class="meta">{{ formatTime(blog.createdAt) || formatTime(index?.createdAt || 0) || '——' }}</span>
         <span v-if="blog.category" class="meta meta-tag">{{ blog.category }}</span>
-        <span class="meta">blogId {{ blog.blogId || blog.blogid }}</span>
+        <span class="meta">№ {{ blog.id }}</span>
       </div>
 
       <!-- 标题 -->
       <h3 class="detail-title">{{ displayTitle }}</h3>
 
-      <!-- 配图（img 数组，本地路径优先） -->
+      <!-- 配图（v2 images: MediaRef[]） -->
       <MediaGrid
         v-if="blogImages.length"
         :media-items="blogImages"
         class="detail-media"
       />
 
-      <!-- 正文：base64 编码的 HTML，解码后 v-html 渲染 -->
+      <!-- 正文：v2 为明文 HTML，本地引用已为档案根相对路径 -->
       <div
-        v-if="decodedHtml"
+        v-if="resolvedHtml"
         class="detail-text blog-content"
-        v-html="decodedHtml"
+        v-html="resolvedHtml"
       ></div>
       <div v-else class="empty-tip">（无正文）</div>
 
@@ -61,55 +61,8 @@
         </span>
       </div>
 
-      <!-- 评论树 -->
-      <section v-if="comments.length" class="detail-section">
-        <h4 class="section-title">评论 · {{ comments.length }}</h4>
-        <ul class="comment-list">
-          <li v-for="(c, i) in comments" :key="`c-${i}`" class="comment-item">
-            <div class="comment-head">
-              <a
-                v-if="c.poster?.id"
-                class="comment-name"
-                :href="`https://user.qzone.qq.com/${c.poster.id}`"
-                target="_blank"
-                rel="noopener"
-              >
-                {{ c.poster.name || c.poster.id }}
-              </a>
-              <span v-else class="comment-name">{{ c.poster?.name || '匿名' }}</span>
-              <span v-if="c.postTime" class="comment-time">{{ formatUnixTime(c.postTime) }}</span>
-            </div>
-            <div class="comment-content" v-html="formatContent(c.content || '', { plainMentions: true })"></div>
-            <MediaGrid
-              v-if="commentImages(c).length"
-              :media-items="commentImages(c)"
-              class="comment-media"
-            />
-            <!-- 二级回复 -->
-            <ul v-if="c.replies?.length" class="reply-list">
-              <li v-for="(r, j) in c.replies" :key="`r-${i}-${j}`" class="reply-item">
-                <span class="reply-arrow">↳</span>
-                <div class="reply-body">
-                  <div class="reply-head">
-                    <a
-                      v-if="r.poster?.id"
-                      class="reply-name"
-                      :href="`https://user.qzone.qq.com/${r.poster.id}`"
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      {{ r.poster.name || r.poster.id }}
-                    </a>
-                    <span v-else class="reply-name">{{ r.poster?.name || '匿名' }}</span>
-                    <span v-if="r.postTime" class="reply-time">{{ formatUnixTime(r.postTime) }}</span>
-                  </div>
-                  <div class="reply-content" v-html="formatContent(r.content || '', { plainMentions: true })"></div>
-                </div>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </section>
+      <!-- 评论树：直接展示在详情下方 -->
+      <CommentList :comments="comments" />
     </DetailSheet>
 
     <!-- 子模态：点赞列表 -->
@@ -128,13 +81,14 @@ import DetailSheet from '@/components/common/DetailSheet.vue'
 import MediaGrid from '@/components/common/MediaGrid.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import LikesModal from '@/components/common/LikesModal.vue'
-import { formatContent, formatUnixTime, resolveModulePath } from '@/utils/formatContent'
-import type { Blog, BlogIndex, LikeItem, MediaImage } from '@/types'
+import CommentList from '@/components/common/CommentList.vue'
+import { formatTime, mediaUrl, rewriteHtmlUrls } from '@/utils/formatContent'
+import type { Article, ArticleIndex, Comment, MediaRef } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
-  blog: Blog | null
-  index: BlogIndex | null
+  blog: Article | null
+  index: ArticleIndex | null
   loading?: boolean
 }>(), {
   loading: false
@@ -149,62 +103,39 @@ const visible = computed({
 
 const likesVisible = ref(false)
 
-const MODULE = 'Blogs'
-
-const displayTitle = computed(() => props.blog?.custom_title || props.blog?.title || '未命名日志')
+const displayTitle = computed(() => props.blog?.title || '未命名日志')
 
 const titleText = computed(() => {
   const name = displayTitle.value
-  const time = props.index?.time || (props.blog ? formatUnixTime(props.blog.pubTime || props.blog.pubtime || 0) : '')
+  const time = props.blog
+    ? (formatTime(props.blog.createdAt) || formatTime(props.index?.createdAt || 0))
+    : formatTime(props.index?.createdAt || 0)
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 
-/**
- * 解码 base64 编码的 HTML 正文（custom_html 优先，回退 html）。
- * atob 输出二进制字符串，再用 TextDecoder 按 UTF-8 解码以正确还原中文。
- */
-const decodedHtml = computed(() => {
-  const b = props.blog
-  if (!b) return ''
-  const raw = b.custom_html || b.html || ''
-  if (!raw) return ''
-  try {
-    const binary = atob(raw)
-    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0))
-    return new TextDecoder('utf-8').decode(bytes)
-  } catch (e) {
-    console.warn('[BlogDetailModal] base64 解码失败，原样返回', e)
-    return raw
-  }
-})
+/** 正文 HTML：本地相对引用改写为 SPA 可访问路径 */
+const resolvedHtml = computed(() => rewriteHtmlUrls(props.blog?.contentHtml || ''))
 
-/** 日志配图（img 数组，优先本地 custom_filepath） */
+/** 日志配图（v2 MediaRef[]） */
 const blogImages = computed<MediaItem[]>(() => {
-  const imgs = props.blog?.img || []
+  const imgs: MediaRef[] = props.blog?.images || []
   return imgs.map(p => buildMediaItem(p)).filter(Boolean) as MediaItem[]
 })
 
-const comments = computed<any[]>(() => props.blog?.comments || [])
-const commentCount = computed(() => props.blog?.replynum || comments.value.length)
+const comments = computed<Comment[]>(() => props.blog?.comments || [])
+const commentCount = computed(() => props.blog?.commentCount ?? comments.value.length)
 
-const likeList = computed<LikeItem[]>(() => props.blog?.likes || props.blog?.like?.list || [])
-const likeCount = computed(() => props.blog?.like?.total || likeList.value.length)
+const likeList = computed(() => props.blog?.likes || [])
+const likeCount = computed(() => props.blog?.likeCount ?? likeList.value.length)
 
-function buildMediaItem(p: MediaImage): MediaItem | null {
-  const local = p.custom_filepath ? resolveModulePath(p.custom_filepath, MODULE) : ''
-  const src = local || p.custom_url || p.url1 || p.b_url || p.url || ''
-  const thumb = local || p.s_url || p.url3 || p.smallurl || p.b_url || p.url1 || p.url || ''
-  if (!src || !thumb) return null
+function buildMediaItem(p: MediaRef): MediaItem | null {
+  const src = mediaUrl(p)
+  if (!src) return null
   return {
     src,
-    thumb,
+    thumb: src,
     type: 'image' as const
   }
-}
-
-function commentImages(c: any): MediaItem[] {
-  if (!c.pic || !c.pic.length) return []
-  return c.pic.map((p: MediaImage) => buildMediaItem(p)).filter(Boolean) as MediaItem[]
 }
 
 function openLikes() {

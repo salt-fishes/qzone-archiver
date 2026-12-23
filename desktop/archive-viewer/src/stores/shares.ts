@@ -2,27 +2,23 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ShareIndex, Share } from '@/types'
 import { loadSharesIndex, loadSharesByYear } from '@/api/data-loader'
+import { yearKey } from '@/utils/formatContent'
 
 export const useSharesStore = defineStore('shares', () => {
-  /** 轻量索引（启动时加载） */
   const index = ref<ShareIndex[]>([])
-  /** 按年份缓存全量数据 */
   const yearCache = ref<Map<string, Share[]>>(new Map())
-  /** 已加载完成的年份集合 */
   const loadedYears = ref<Set<string>>(new Set())
-  /** 当前加载中的年份集合 */
   const loadingYears = ref<Set<string>>(new Set())
 
   const loading = ref(false)
-  const error = ref<string>('')
+  const error = ref('')
 
   const total = computed(() => index.value.length)
 
-  /** 按年份分组的索引（用于侧边栏目录树与年份跳转） */
   const yearGroups = computed(() => {
     const map = new Map<string, ShareIndex[]>()
     for (const item of index.value) {
-      const year = (item.time || '').substring(0, 4)
+      const year = yearKey(item.createdAt)
       if (!year) continue
       if (!map.has(year)) map.set(year, [])
       map.get(year)!.push(item)
@@ -30,7 +26,6 @@ export const useSharesStore = defineStore('shares', () => {
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]))
   })
 
-  /** 启动时加载索引 */
   async function init() {
     if (index.value.length > 0 || loading.value) return
     loading.value = true
@@ -39,13 +34,12 @@ export const useSharesStore = defineStore('shares', () => {
       index.value = await loadSharesIndex()
     } catch (e: any) {
       error.value = e?.message || '分享索引加载失败'
-      console.warn('[sharesStore] 分享索引加载失败，可能尚未导出', e)
+      console.warn('[sharesStore] 分享索引加载失败，档案可能未就绪', e)
     } finally {
       loading.value = false
     }
   }
 
-  /** 按需加载某年全量数据 */
   async function loadYear(year: string | number): Promise<Share[]> {
     const y = String(year)
     if (yearCache.value.has(y)) return yearCache.value.get(y)!
@@ -69,15 +63,9 @@ export const useSharesStore = defineStore('shares', () => {
     }
   }
 
-  /**
-   * 根据索引项获取单条分享全量数据。
-   * id 为唯一标识，优先用 id 精确匹配。
-   * 注意：不使用时间作为匹配条件——扩展端索引 time 用 12 小时制格式化，
-   * SPA 端 formatUnixTime 用 24 小时制，两者不一致会导致匹配失败。
-   */
+  /** 按主键 id 精确匹配分享全量 */
   async function getShareByIndex(idx: ShareIndex): Promise<Share | undefined> {
-    const year = (idx.time || '').substring(0, 4)
-    if (!year) return undefined
+    const year = yearKey(idx.createdAt)
     const items = await loadYear(year)
     return items.find(s => s.id === idx.id)
   }

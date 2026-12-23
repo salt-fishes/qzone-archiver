@@ -13,9 +13,12 @@ import { useAuthStore } from '../stores/auth';
 import { archiveTargetLabel, archiveTargetTag } from '../utils/labels';
 import TargetAvatar from '../components/common/TargetAvatar.vue';
 import EmoticonText from '../components/common/EmoticonText.vue';
+import MigrateArchiveModal from '../components/archive/MigrateArchiveModal.vue';
 
 type HistoryEntry = {
   taskId?: string | null;
+  /** migration：由「迁移旧档案」写入的记录 */
+  source?: string;
   completedAt: number;
   targetDir: string;
   name: string;
@@ -40,6 +43,7 @@ const { auth } = useAuthStore();
 const history = ref<HistoryEntry[]>([]);
 const loading = ref(true);
 const zipping = ref<string | null>(null);
+const migrateOpen = ref(false);
 
 async function loadHistory() {
   try {
@@ -162,6 +166,14 @@ onBeforeUnmount(() => {
           每一次备份都会生成可直接打开的离线档案
         </p>
       </div>
+      <div class="page-actions">
+        <NButton
+          size="small"
+          @click="migrateOpen = true"
+        >
+          迁移旧档案
+        </NButton>
+      </div>
     </div>
 
     <template v-if="loading && !history.length">
@@ -175,12 +187,17 @@ onBeforeUnmount(() => {
         class="ar-empty"
       >
         <template #extra>
-          <NButton
-            type="primary"
-            @click="router.push('/new')"
-          >
-            去备份
-          </NButton>
+          <div class="ar-empty-actions">
+            <NButton
+              type="primary"
+              @click="router.push('/new')"
+            >
+              去备份
+            </NButton>
+            <NButton @click="migrateOpen = true">
+              迁移旧档案
+            </NButton>
+          </div>
         </template>
       </NEmpty>
     </template>
@@ -229,6 +246,14 @@ onBeforeUnmount(() => {
                 :size="22"
               />
               {{ fmtTime(h.completedAt) }}
+              <NTag
+                v-if="h.source === 'migration'"
+                size="tiny"
+                type="info"
+                :bordered="false"
+              >
+                迁移
+              </NTag>
               <NTag
                 v-if="h.errors?.length"
                 size="tiny"
@@ -309,6 +334,11 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
+
+    <MigrateArchiveModal
+      v-model:show="migrateOpen"
+      @migrated="loadHistory"
+    />
   </section>
 </template>
 
@@ -322,6 +352,13 @@ onBeforeUnmount(() => {
   padding: var(--sp-4) 0;
   text-align: center;
   color: var(--ink-muted);
+}
+.ar-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
 }
 .group {
   display: flex;

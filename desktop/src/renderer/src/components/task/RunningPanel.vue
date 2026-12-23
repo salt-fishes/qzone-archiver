@@ -3,7 +3,7 @@
  * 任务进行中面板（v4.6）：大进度环 + 模块清单 + 日志/下载抽屉 + 暂停/恢复/取消
  * 数据全部来自 backup store（主进程状态机为唯一事实源）
  */
-import { computed, ref } from 'vue';
+import { computed, ref, nextTick, watch } from 'vue';
 import { NButton, NProgress, NDrawer, NDrawerContent, NTag, useDialog } from 'naive-ui';
 import { AnimatePresence, Motion } from 'motion-v';
 import { useBackupStore, DL_STATES } from '../../stores/backup';
@@ -77,6 +77,38 @@ const moduleItems = computed(() =>
 
 const showLogs = ref(false);
 const showDownloads = ref(false);
+const logListRef = ref<HTMLElement | null>(null);
+let logPinnedToBottom = true;
+
+function onLogScroll() {
+  const el = logListRef.value;
+  if (!el) return;
+  logPinnedToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+}
+
+function scrollLogsToBottom() {
+  const el = logListRef.value;
+  if (el) el.scrollTop = el.scrollHeight;
+}
+
+watch(showLogs, async (open) => {
+  if (!open) {
+    logPinnedToBottom = true;
+    return;
+  }
+  logPinnedToBottom = true;
+  await nextTick();
+  scrollLogsToBottom();
+});
+
+watch(
+  () => bk.logs.length,
+  async () => {
+    if (!showLogs.value || !logPinnedToBottom) return;
+    await nextTick();
+    scrollLogsToBottom();
+  }
+);
 
 const dlCount = computed(() => bk.dlCount);
 const dlFailed = computed(() => bk.mediaDownloads.filter((d) => d.state === 'failed').length);
@@ -381,9 +413,13 @@ function fmtElapsed(sec?: number) {
         title="运行日志"
         closable
       >
-        <div class="log-list app-scroll">
+        <div
+          ref="logListRef"
+          class="log-list app-scroll"
+          @scroll.passive="onLogScroll"
+        >
           <div
-            v-for="(l, i) in [...bk.logs].reverse()"
+            v-for="(l, i) in bk.logs"
             :key="i"
             class="log-line"
             :class="l.level"

@@ -20,7 +20,7 @@
 .detail-sheet {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   min-width: 0;
   color: var(--ink);
 }
@@ -30,8 +30,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  padding-bottom: var(--sp-2);
+  gap: 6px var(--sp-1);
+  padding-bottom: var(--sp-1);
   border-bottom: var(--line-1);
 }
 
@@ -83,9 +83,9 @@
   margin: 0;
   max-width: 74ch;
   font-family: var(--font-serif-cn);
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--ink);
   word-break: break-word;
 }
@@ -94,15 +94,15 @@
 .detail-sheet :deep(.detail-text) {
   max-width: 74ch;
   font-family: var(--font-serif-cn);
-  font-size: 1.06rem;
-  line-height: 1.95;
+  font-size: 1rem;
+  line-height: 1.8;
   color: var(--ink);
   word-break: break-word;
   overflow-wrap: anywhere;
 }
 
 .detail-sheet :deep(.detail-text p) {
-  margin: 0 0 0.9em;
+  margin: 0 0 0.7em;
 }
 
 .detail-sheet :deep(.detail-text p:last-child) {
@@ -113,7 +113,7 @@
   display: block;
   max-width: 100%;
   height: auto;
-  margin: var(--sp-2) 0;
+  margin: var(--sp-1) 0;
   border: var(--line-1);
 }
 
@@ -123,7 +123,7 @@
 }
 
 .detail-sheet :deep(.detail-text blockquote) {
-  margin: var(--sp-2) 0;
+  margin: var(--sp-1) 0;
   padding: var(--sp-1) var(--sp-2);
   border-left: 2px solid var(--vermilion);
   background: var(--paper);
@@ -140,19 +140,19 @@
 .detail-sheet :deep(.detail-quote) {
   margin: 0;
   max-width: 74ch;
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px var(--sp-2);
   border-left: 2px solid var(--vermilion);
   background: var(--paper);
   font-family: var(--font-serif-cn);
-  font-size: 0.96rem;
-  line-height: 1.85;
+  font-size: 0.94rem;
+  line-height: 1.75;
   color: var(--ink);
   word-break: break-word;
 }
 
 .detail-sheet :deep(.quote-author) {
   display: block;
-  margin-bottom: var(--sp-1);
+  margin-bottom: 4px;
   font-family: var(--font-mono);
   font-size: 0.65rem;
   letter-spacing: 0.12em;
@@ -168,13 +168,13 @@
 
 .detail-sheet :deep(.detail-abstract) {
   max-width: 74ch;
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px var(--sp-2);
   border: var(--line-1);
   border-left: 2px solid var(--ink-muted);
   background: var(--paper);
   font-family: var(--font-serif-cn);
-  font-size: 0.98rem;
-  line-height: 1.85;
+  font-size: 0.96rem;
+  line-height: 1.75;
   color: var(--ink);
   word-break: break-word;
 }
@@ -207,17 +207,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  padding-top: var(--sp-2);
+  gap: 6px var(--sp-1);
+  padding-top: var(--sp-1);
   border-top: var(--rule-double);
 }
 
 .detail-sheet :deep(.detail-action) {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
-  min-height: 34px;
-  padding: 6px 14px;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: var(--line-1);
   border-radius: var(--radius);
   background: transparent;
@@ -295,15 +295,15 @@
 
 /* ===== 区块与评论树 ===== */
 .detail-sheet :deep(.detail-section) {
-  padding-top: var(--sp-2);
+  padding-top: 12px;
   border-top: var(--line-1);
 }
 
 .detail-sheet :deep(.section-title) {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  margin: 0 0 var(--sp-2);
+  gap: 6px;
+  margin: 0 0 var(--sp-1);
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 500;
@@ -325,11 +325,11 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: 8px;
 }
 
 .detail-sheet :deep(.comment-item) {
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px 12px;
   border: var(--line-1);
   border-left: 2px solid var(--ink-muted);
   background: var(--paper);
@@ -337,20 +337,21 @@
 
 .detail-sheet :deep(.comment-head) {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-2);
-  margin-bottom: var(--sp-1);
+  gap: 4px var(--sp-1);
+  margin-bottom: 4px;
   font-family: var(--font-mono);
   font-size: 0.68rem;
 }
 
 .detail-sheet :deep(.comment-name) {
   font-family: var(--font-serif-cn);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--indigo);
   text-decoration: none;
+  border-bottom: none;
 }
 
 .detail-sheet :deep(.comment-name:hover) {
@@ -363,24 +364,24 @@
 
 .detail-sheet :deep(.comment-content) {
   font-family: var(--font-serif-cn);
-  font-size: 0.94rem;
-  line-height: 1.8;
+  font-size: 0.92rem;
+  line-height: 1.68;
   color: var(--ink);
   word-break: break-word;
 }
 
 .detail-sheet :deep(.comment-media) {
-  margin: var(--sp-2) 0 0;
+  margin: var(--sp-1) 0 0;
 }
 
 .detail-sheet :deep(.reply-list) {
   list-style: none;
-  margin: var(--sp-2) 0 0;
-  padding: var(--sp-2) 0 0;
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-1) 0 0;
   border-top: var(--rule-dot);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: 4px;
 }
 
 .detail-sheet :deep(.detail-section > .reply-list) {
@@ -392,12 +393,12 @@
 .detail-sheet :deep(.reply-item) {
   display: flex;
   align-items: flex-start;
-  gap: var(--sp-1);
+  gap: 6px;
   padding-left: 0;
 }
 
 .detail-sheet :deep(.detail-section > .reply-list > .reply-item) {
-  padding: var(--sp-1) 0;
+  padding: 6px 0;
   border-bottom: var(--rule-dot);
 }
 
@@ -409,8 +410,8 @@
 .detail-sheet :deep(.reply-arrow) {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 0.85rem;
-  line-height: 1.7;
+  font-size: 0.82rem;
+  line-height: 1.55;
   color: var(--vermilion);
 }
 
@@ -421,20 +422,21 @@
 
 .detail-sheet :deep(.reply-head) {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 4px var(--sp-1);
-  margin-bottom: 2px;
+  gap: 2px 6px;
+  margin-bottom: 1px;
   font-family: var(--font-mono);
   font-size: 0.68rem;
 }
 
 .detail-sheet :deep(.reply-name) {
   font-family: var(--font-serif-cn);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--indigo);
   text-decoration: none;
+  border-bottom: none;
 }
 
 .detail-sheet :deep(.reply-name:hover) {
@@ -447,15 +449,15 @@
 
 .detail-sheet :deep(.reply-content) {
   font-family: var(--font-serif-cn);
-  font-size: 0.9rem;
-  line-height: 1.75;
+  font-size: 0.88rem;
+  line-height: 1.65;
   color: var(--ink);
   word-break: break-word;
 }
 
 /* ===== 最近访问（说说详情） ===== */
 .detail-sheet :deep(.detail-visitors) {
-  padding-top: var(--sp-2);
+  padding-top: 12px;
   border-top: var(--line-1);
 }
 
@@ -463,7 +465,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--sp-1);
-  margin: 0 0 var(--sp-2);
+  margin: 0 0 var(--sp-1);
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 500;
@@ -483,19 +485,19 @@
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
+  gap: 6px var(--sp-2);
 }
 
 .detail-sheet :deep(.visitor-item) {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 6px;
   min-width: 0;
 }
 
 .detail-sheet :deep(.visitor-avatar) {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border: var(--line-1);
   border-radius: 50%;
@@ -508,7 +510,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-serif-cn);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: var(--ink);
 }
 
@@ -527,8 +529,8 @@
   justify-content: space-between;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-2);
-  padding-bottom: var(--sp-2);
+  gap: 4px var(--sp-2);
+  padding-bottom: var(--sp-1);
   border-bottom: var(--line-1);
 }
 
@@ -537,9 +539,9 @@
 .detail-sheet :deep(.favorite-name),
 .detail-sheet :deep(.share-name) {
   font-family: var(--font-serif-cn);
-  font-size: 1.12rem;
+  font-size: 1.08rem;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--ink);
   word-break: break-word;
 }
@@ -549,7 +551,7 @@
   max-width: none;
   overflow: visible;
   white-space: normal;
-  font-size: 1.12rem;
+  font-size: 1.08rem;
 }
 
 .detail-sheet :deep(.board-link),
@@ -576,7 +578,7 @@
 
 /* ===== 访客足迹列表 ===== */
 .detail-sheet :deep(.visit-section) {
-  padding-top: var(--sp-2);
+  padding-top: 12px;
   border-top: var(--line-1);
 }
 
@@ -586,7 +588,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: 6px;
 }
 
 .detail-sheet :deep(.visit-list-inline) {
@@ -598,8 +600,8 @@
 .detail-sheet :deep(.visit-item) {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
+  gap: var(--sp-1);
+  padding: 6px 10px;
   border: var(--line-1);
   background: var(--paper);
 }
@@ -664,7 +666,7 @@
 /* 详情内部的行内空态（无正文 / 无关联内容） */
 .detail-sheet :deep(.empty-tip) {
   margin: 0;
-  padding: var(--sp-3);
+  padding: var(--sp-2);
   border: var(--rule-dot);
   background: var(--paper);
   text-align: center;
@@ -680,18 +682,18 @@
   }
 
   .detail-sheet :deep(.detail-title) {
-    font-size: 1.25rem;
+    font-size: 1.22rem;
   }
 
   .detail-sheet :deep(.detail-text) {
-    font-size: 1rem;
-    line-height: 1.85;
+    font-size: 0.96rem;
+    line-height: 1.75;
   }
 
   .detail-sheet :deep(.detail-quote),
   .detail-sheet :deep(.detail-abstract) {
-    padding: var(--sp-2);
-    font-size: 0.94rem;
+    padding: 10px var(--sp-2);
+    font-size: 0.92rem;
   }
 
   .detail-sheet :deep(.meta-ua) {
@@ -699,13 +701,13 @@
   }
 
   .detail-sheet :deep(.detail-actions) {
-    gap: var(--sp-1);
+    gap: 6px var(--sp-1);
   }
 
   .detail-sheet :deep(.detail-action) {
-    min-height: 44px;
-    padding: var(--sp-1) var(--sp-2);
-    font-size: 0.82rem;
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
   }
 
   .detail-sheet :deep(.detail-cta) {
@@ -715,11 +717,11 @@
   }
 
   .detail-sheet :deep(.comment-item) {
-    padding: var(--sp-2);
+    padding: 8px 10px;
   }
 
   .detail-sheet :deep(.visit-item) {
-    padding: var(--sp-2);
+    padding: 8px 10px;
   }
 
   .detail-sheet :deep(.visit-name) {

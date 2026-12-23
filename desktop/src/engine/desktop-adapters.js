@@ -93,8 +93,7 @@
   /**
    * 引擎资源访问（等价扩展端 chrome.runtime.getURL + fetch）
    * 说明：Chromium 不允许 https 页面跨源 fetch 自定义 scheme，故引擎资源一律经 IPC 读取
-   *   templates/...      → engine/templates/...
-   *   export/...         → engine/export-resources/...（基线快照目录改名）
+   *   export/...         → engine/export-resources/...（查看器产物 spa-dist）
    *   html/... 等扩展页面资源：桌面端 UI 另行实现，返回空
    */
   function resolveResourcePath(rel) {
@@ -202,6 +201,34 @@
       },
     },
 
+    api: {
+      /**
+       * v5.6 Node 化：调用主进程 utilityProcess 中的 api-kernel 只读接口。
+       * 返回 { ok:true, status, data, bytes, durationMs, attempts, responseKind }
+       * 或 { ok:false, error:{ kind, message, code?, httpStatus?, retryable } }。
+       * 鉴权 Cookie 由主进程从 persist:qzone session 读取，引擎不传 Cookie。
+       */
+      call(endpointId, params, options) {
+        return bridge.invoke('engine:api-call', {
+          endpointId,
+          params: params || {},
+          options: options || {},
+        });
+      },
+      /**
+       * 旧网络层透明切换：按原始 URL 由内核反查端点并返回 raw 文本（JSONP/JSON/HTML 原样）。
+       * 未注册 URL 由主进程返回 UNKNOWN_ENDPOINT，调用方回退旧 XHR。
+       */
+      callByUrl(url, params, options) {
+        return bridge.invoke('engine:api-call', {
+          url: String(url || ''),
+          params: params || {},
+          options: options || {},
+          includeRaw: true,
+        });
+      },
+    },
+
     network: {
       /** 主进程带 Referer 探测 MIME（等价扩展 background getMimeType） */
       getMimeType(url, timeout) {
@@ -221,7 +248,7 @@
     },
 
     resources: {
-      /** 读取引擎本地资源文本（templates 等），等价扩展端 fetch(chrome.runtime.getURL) */
+      /** 读取引擎本地资源文本（SPA 入口等），等价扩展端 fetch(chrome.runtime.getURL) */
       async readText(rel) {
         const p = resolveResourcePath(rel);
         if (!p) throw new Error(`引擎资源不存在: ${rel}`);

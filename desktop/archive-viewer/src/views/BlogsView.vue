@@ -49,9 +49,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: BlogIndex) => it.blogId"
+        :key-of="(it: ArticleIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="blog-list"
       >
         <template #default="{ item }">
@@ -87,8 +86,8 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import BlogCard from '@/components/blog/BlogCard.vue'
 import BlogDetailModal from '@/components/blog/BlogDetailModal.vue'
-import { stripFormatting } from '@/utils/formatContent'
-import type { Blog, BlogIndex } from '@/types'
+import { formatTime, stripFormatting, yearKey } from '@/utils/formatContent'
+import type { Article, ArticleIndex } from '@/types'
 
 const route = useRoute()
 const blogsStore = useBlogsStore()
@@ -98,15 +97,15 @@ const query = useRouteQuerySearch()
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
-const segmentOf = (it: BlogIndex) => (it.time || '').slice(0, 4) || null
+const segmentOf = (it: ArticleIndex) => yearKey(it.createdAt)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
 // 详情模态状态
 const detailVisible = ref(false)
 const detailLoading = ref(false)
-const detailBlog = ref<Blog | null>(null)
-const detailIndex = ref<BlogIndex | null>(null)
+const detailBlog = ref<Article | null>(null)
+const detailIndex = ref<ArticleIndex | null>(null)
 
 const headMeta = computed(() => {
   if (blogsStore.loading) return 'Loading…'
@@ -114,27 +113,27 @@ const headMeta = computed(() => {
   return `${blogsStore.total} entries`
 })
 
-const baseResults = computed<BlogIndex[]>(() => {
+const baseResults = computed<ArticleIndex[]>(() => {
   const kw = query.value.trim()
   if (!kw) return blogsStore.index
   const lower = kw.toLowerCase()
   return blogsStore.index.filter(item => {
     const title = stripFormatting(item.title || '').toLowerCase()
-    const desc = stripFormatting(item.desc || '').toLowerCase()
+    const desc = stripFormatting(item.summary || '').toLowerCase()
     const category = (item.category || '').toLowerCase()
-    const blogId = (item.blogId || '').toLowerCase()
-    const time = (item.time || '').toLowerCase()
+    const id = (item.id || '').toLowerCase()
+    const time = formatTime(item.createdAt).toLowerCase()
     return (
       title.includes(lower) ||
       desc.includes(lower) ||
       category.includes(lower) ||
-      blogId.includes(lower) ||
+      id.includes(lower) ||
       time.includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.createdAt, sortOrder.value))
 
 const searchMeta = computed(() => {
   if (query.value) {
@@ -143,7 +142,7 @@ const searchMeta = computed(() => {
   return `共 ${blogsStore.total} 条 · ${sortLabel.value}`
 })
 
-async function handleOpen(idx: BlogIndex) {
+async function handleOpen(idx: ArticleIndex) {
   detailLoading.value = true
   detailVisible.value = true
   detailBlog.value = null
@@ -162,7 +161,7 @@ async function handleOpen(idx: BlogIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.createdAt) === year)
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }

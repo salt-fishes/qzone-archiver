@@ -2,29 +2,24 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { BoardIndex, Board, BoardAuthor } from '@/types'
 import { loadBoardsIndex, loadBoardsByYear, loadBoardsAuthor } from '@/api/data-loader'
+import { yearKey } from '@/utils/formatContent'
 
 export const useBoardsStore = defineStore('boards', () => {
-  /** 轻量索引（启动时加载） */
   const index = ref<BoardIndex[]>([])
-  /** 主人寄语 */
   const author = ref<BoardAuthor | null>(null)
-  /** 按年份缓存全量数据 */
   const yearCache = ref<Map<string, Board[]>>(new Map())
-  /** 已加载完成的年份集合 */
   const loadedYears = ref<Set<string>>(new Set())
-  /** 当前加载中的年份集合 */
   const loadingYears = ref<Set<string>>(new Set())
 
   const loading = ref(false)
-  const error = ref<string>('')
+  const error = ref('')
 
   const total = computed(() => index.value.length)
 
-  /** 按年份分组的索引（用于侧边栏目录树与年份跳转） */
   const yearGroups = computed(() => {
     const map = new Map<string, BoardIndex[]>()
     for (const item of index.value) {
-      const year = (item.time || '').substring(0, 4)
+      const year = yearKey(item.createdAt)
       if (!year) continue
       if (!map.has(year)) map.set(year, [])
       map.get(year)!.push(item)
@@ -32,13 +27,11 @@ export const useBoardsStore = defineStore('boards', () => {
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]))
   })
 
-  /** 启动时加载索引 */
   async function init() {
     if (index.value.length > 0 || loading.value) return
     loading.value = true
     error.value = ''
     try {
-      // 并行加载索引与主人寄语（寄语失败不阻断索引）
       const [idx] = await Promise.all([
         loadBoardsIndex(),
         loadBoardsAuthor().then(a => { author.value = a }).catch(e => {
@@ -48,13 +41,12 @@ export const useBoardsStore = defineStore('boards', () => {
       index.value = idx
     } catch (e: any) {
       error.value = e?.message || '留言索引加载失败'
-      console.warn('[boardsStore] 留言索引加载失败，可能尚未导出', e)
+      console.warn('[boardsStore] 留言索引加载失败，档案可能未就绪', e)
     } finally {
       loading.value = false
     }
   }
 
-  /** 按需加载某年全量数据 */
   async function loadYear(year: string | number): Promise<Board[]> {
     const y = String(year)
     if (yearCache.value.has(y)) return yearCache.value.get(y)!
@@ -78,33 +70,11 @@ export const useBoardsStore = defineStore('boards', () => {
     }
   }
 
-  /**
-   * 根据索引项获取单条留言全量数据。
-   * 留言无唯一 tid，用 uin + 时间匹配。
-   * 注意：不同版本导出器的时间字段类型不一致——新档案 pubtime 为 unix 秒，
-   * 旧档案（如 D:\shanmao）pubtime 为 'YYYY-MM-DD HH:mm:ss' 字符串；
-   * 统一做字符串 / 数值双比较，并允许回退到索引的 time 字段。
-   */
-  function sameBoardTime(b: Board, idx: BoardIndex): boolean {
-    const bp = b.pubtime as unknown
-    const ip = idx.pubtime as unknown
-    if (bp === undefined || bp === null || bp === '') return false
-    if (String(bp) === String(ip)) return true
-    const bn = Number(bp)
-    const inn = Number(ip)
-    if (Number.isFinite(bn) && Number.isFinite(inn) && bn === inn) return true
-    if (idx.time && String(bp) === String(idx.time)) return true
-    return !!(b as any).time && !!idx.time && String((b as any).time) === String(idx.time)
-  }
-
+  /** 按主键 id 精确匹配留言全量 */
   async function getBoardByIndex(idx: BoardIndex): Promise<Board | undefined> {
-    const year = (idx.time || '').substring(0, 4)
-    if (!year) return undefined
+    const year = yearKey(idx.createdAt)
     const items = await loadYear(year)
-    return (
-      items.find(b => String(b.uin) === String(idx.uin) && sameBoardTime(b, idx)) ||
-      items.find(b => sameBoardTime(b, idx))
-    )
+    return items.find(b => b.id === idx.id)
   }
 
   return {

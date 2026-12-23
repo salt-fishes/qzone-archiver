@@ -121,6 +121,51 @@ declare global {
     updatedAt?: number | null;
   };
 
+  type ArchiveMigrationSourceType = 'spa' | 'html' | 'json';
+
+  type ArchiveMigrationSource = {
+    module: string;
+    type: ArchiveMigrationSourceType;
+    files: string[];
+  };
+
+  type ArchiveMigrationError = {
+    file: string;
+    message: string;
+  };
+
+  type ArchiveMigrationResult = {
+    alreadyV2: boolean;
+    aborted: boolean;
+    unsupported: boolean;
+    filesScanned: number;
+    filesMatched: number;
+    filesChanged: number;
+    changedFiles: string[];
+    writtenFiles: string[];
+    deletedFiles: string[];
+    preservedFiles: string[];
+    sources: ArchiveMigrationSource[];
+    skipped: string[];
+    errors: ArchiveMigrationError[];
+    stats: Record<string, number> | null;
+    documents?: number;
+    profile?: { uin?: string; nickname?: string; [key: string]: unknown } | null;
+  };
+
+  type ArchiveMigrationIpcResult = {
+    ok: boolean;
+    error?: string;
+    result?: ArchiveMigrationResult;
+    history?: {
+      taskId?: string | null;
+      source?: string;
+      completedAt: number;
+      targetDir: string;
+      [key: string]: unknown;
+    } | null;
+  };
+
   interface Window {
     api: {
       app: {
@@ -169,6 +214,7 @@ declare global {
           ok?: boolean;
           history?: {
             taskId?: string | null;
+            source?: string;
             completedAt: number;
             targetDir: string;
             name: string;
@@ -225,6 +271,11 @@ declare global {
       };
       viewer: {
         open(backupPath: string): Promise<any>;
+      };
+      /** 旧档案迁移：只读预览 / 原地迁移（成功后自动写入带「迁移」标记的档案历史） */
+      archive: {
+        migratePreview(dir: string): Promise<ArchiveMigrationIpcResult>;
+        migrate(dir: string): Promise<ArchiveMigrationIpcResult>;
       };
       /** v5.5 M0：任务运行时快照（状态机 + 心跳/停滞），渲染层初始化恢复用 */
       task: {

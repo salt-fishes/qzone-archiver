@@ -181,6 +181,71 @@ export const backupStats = {
   },
 
   /**
+   * 旧档案迁移成功后记录到档案列表（source: 'migration'，只写历史记录，不移动/复制档案）。
+   * 统计口径为迁移后的完整档案目录（不是本次新增文件）。
+   */
+  async recordMigration({ targetDir, profile, stats, sources, startedAt }) {
+    const dir = String(targetDir || '');
+    if (!dir) return null;
+
+    const MODULE_BY_STAT = {
+      messages: 'Messages',
+      blogs: 'Blogs',
+      diaries: 'Diaries',
+      photos: 'Photos',
+      videos: 'Videos',
+      boards: 'Boards',
+      favorites: 'Favorites',
+      shares: 'Shares',
+      friends: 'Friends',
+      visitors: 'Visitors',
+    };
+    const rawStats = stats && typeof stats === 'object' ? stats : {};
+    const moduleCounts = {};
+    let total = 0;
+    for (const [statKey, moduleName] of Object.entries(MODULE_BY_STAT)) {
+      const n = Math.max(0, Number(rawStats[statKey]) || 0);
+      moduleCounts[moduleName] = n;
+      total += n;
+    }
+    let modules = Object.values(MODULE_BY_STAT).filter((m) => (moduleCounts[m] || 0) > 0);
+    if (!modules.length && Array.isArray(sources)) {
+      const knownModules = new Set(Object.values(MODULE_BY_STAT));
+      modules = Array.from(new Set(sources.map((s) => s && s.module).filter((m) => knownModules.has(m))));
+    }
+
+    const uin = profile && profile.uin !== undefined && profile.uin !== null ? String(profile.uin) : '';
+    const entry = {
+      taskId: `migration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      source: 'migration',
+      completedAt: Date.now(),
+      startedAt: startedAt || null,
+      targetDir: dir,
+      name: path.basename(dir),
+      modules,
+      results: {},
+      moduleCounts,
+      total,
+      size: 0,
+      files: 0,
+      target: uin ? { uin, nickname: (profile && profile.nickname) || '' } : undefined,
+      archiveReady: true,
+    };
+
+    try {
+      entry.size = await dirBytes(dir, 5000, 0);
+      entry.files = await countFiles(dir, 0, 20000, 0);
+    } catch (e) {
+      console.warn('[backup-stats] 统计迁移档案目录失败', e);
+    }
+
+    const list = this.loadHistory().filter((x) => x.taskId !== entry.taskId);
+    list.unshift(entry);
+    writeJson(historyFile(), list);
+    return entry;
+  },
+
+  /**
    * v5.5 M1：下载排空后重算某次备份的「文件数/占用空间」。
    *
    * 背景：完成页不再等待媒体下载（决策 D4），recordBackup 记录的是完成瞬间的

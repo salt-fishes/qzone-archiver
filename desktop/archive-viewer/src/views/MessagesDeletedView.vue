@@ -55,7 +55,7 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: DeletedMessageIndex) => it.tid"
+        :key-of="(it: DeletedMessageIndex) => it.id"
         list-class="message-list"
       >
         <template #default="{ item }">
@@ -69,7 +69,7 @@
       </VirtualList>
     </template>
 
-    <!-- 详情模态（复用 MessageDetailModal，DeletedMessage 与 Message 结构兼容） -->
+    <!-- 详情模态（复用 MessageDetailModal：v2 已删除条目仍为完整 Message，带 deleted: true） -->
     <MessageDetailModal
       v-model="detailVisible"
       :message="detailMessage"
@@ -92,27 +92,33 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import MessageCard from '@/components/message/MessageCard.vue'
 import MessageDetailModal from '@/components/message/MessageDetailModal.vue'
-import type { DeletedMessage, MessageIndex } from '@/types'
+import type { Message, MessageIndex } from '@/types'
 
 /**
- * 衍生索引类型：将 DeletedMessage 投影为 MessageIndex 形状
+ * 衍生索引类型：将已删除 Message 投影为 MessageIndex 形状
  * 用于复用 MessageCard 组件
  */
-type DeletedMessageIndex = MessageIndex & { _raw: DeletedMessage }
+type DeletedMessageIndex = MessageIndex & { _raw: Message }
 
 const messagesStore = useMessagesStore()
 
-// 将 DeletedMessage[] 投影为 MessageIndex[]（带 _raw 引用，用于打开详情）
+// 将已删除 Message[] 投影为 MessageIndex[]（带 _raw 引用，用于打开详情）
 const indexArray = computed<DeletedMessageIndex[]>(() => {
-  return messagesStore.deletedList.map(m => ({
-    tid: m.tid,
-    time: m.custom_create_time || '',
-    title: (m.content || '').substring(0, 50),
-    imgCount: (m.custom_images && m.custom_images.length) || 0,
-    commentCount: m.commenttotal || 0,
-    likeCount: (m.like && m.like.total) || (m.likes && m.likes.length) || 0,
-    _raw: m
-  }))
+  return messagesStore.deletedList.map(m => {
+    const images = Array.isArray(m.images) ? m.images : []
+    const videos = Array.isArray(m.videos) ? m.videos : []
+    return {
+      id: m.id,
+      createdAt: m.createdAt,
+      summary: m.summary || (m.content || '').substring(0, 120),
+      imageCount: images.length,
+      videoCount: videos.length,
+      thumbs: images.slice(0, 4),
+      commentCount: m.commentCount || 0,
+      likeCount: m.likeCount || 0,
+      _raw: m
+    }
+  })
 })
 
 const { index: _ignored } = storeToRefs(messagesStore)
@@ -121,7 +127,7 @@ const indexRef = computed(() => indexArray.value)
 const { query, results: searchResults } = useFlexSearch(indexRef as any)
 useQuerySync(query)
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
-const results = computed(() => sortByTime(searchResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(searchResults.value, it => it.createdAt, sortOrder.value))
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -142,7 +148,7 @@ const searchMeta = computed(() => {
 // 详情模态
 const detailVisible = ref(false)
 const detailLoading = ref(false)
-const detailMessage = ref<DeletedMessage | null>(null)
+const detailMessage = ref<Message | null>(null)
 
 function handleOpen(idx: DeletedMessageIndex) {
   detailLoading.value = true

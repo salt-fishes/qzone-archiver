@@ -49,9 +49,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: FavoriteIndex) => it.id || `${it.type}-${it.time}`"
+        :key-of="(it: FavoriteIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="favorite-list"
       >
         <template #default="{ item }">
@@ -87,7 +86,8 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FavoriteCard from '@/components/favorite/FavoriteCard.vue'
 import FavoriteDetailModal from '@/components/favorite/FavoriteDetailModal.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting, yearKey } from '@/utils/formatContent'
+import { personName, personUin } from '@/utils/people'
 import type { Favorite, FavoriteIndex } from '@/types'
 
 const route = useRoute()
@@ -98,7 +98,7 @@ const query = useRouteQuerySearch()
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
-const segmentOf = (it: FavoriteIndex) => (it.time || '').slice(0, 4) || null
+const segmentOf = (it: FavoriteIndex) => yearKey(it.createdAt)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -120,20 +120,20 @@ const baseResults = computed<FavoriteIndex[]>(() => {
   const lower = kw.toLowerCase()
   return favoritesStore.index.filter(item => {
     const title = stripFormatting(item.title || '').toLowerCase()
-    const abstract = stripFormatting(item.abstract || '').toLowerCase()
-    const owner = stripFormatting(item.ownerName || '').toLowerCase()
+    const summary = stripFormatting(item.summary || '').toLowerCase()
+    const owner = stripFormatting(personName(item.author, '')).toLowerCase()
     return (
       title.includes(lower) ||
-      abstract.includes(lower) ||
+      summary.includes(lower) ||
       owner.includes(lower) ||
-      String(item.ownerUin).includes(lower) ||
-      item.typeLabel.toLowerCase().includes(lower) ||
-      (item.time || '').toLowerCase().includes(lower)
+      String(personUin(item.author) || '').includes(lower) ||
+      (item.typeLabel || '').toLowerCase().includes(lower) ||
+      formatTime(item.createdAt).toLowerCase().includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.createdAt, sortOrder.value))
 
 const searchMeta = computed(() => {
   if (query.value) {
@@ -161,7 +161,7 @@ async function handleOpen(idx: FavoriteIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.createdAt) === year)
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }

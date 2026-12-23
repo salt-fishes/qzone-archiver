@@ -27,7 +27,7 @@
             <div class="comment-meta">
               <span class="comment-name">{{ name(c) }}</span>
               <span v-if="uinOf(c)" class="comment-uin">№ {{ uinOf(c) }}</span>
-              <span class="comment-time">{{ formatTime(c) }}</span>
+              <span class="comment-time">{{ formatTime(c.createdAt) || '——' }}</span>
             </div>
             <div class="comment-text" v-html="formatContent(c.content || '（无内容）')"></div>
             <MediaGrid
@@ -38,9 +38,9 @@
           </div>
         </div>
 
-        <!-- 二级回复（list_3） -->
-        <ol v-if="c.list_3 && c.list_3.length" class="comment-level-2">
-          <li v-for="(r, j) in c.list_3" :key="commentKey(r, j)" class="comment-reply">
+        <!-- 二级回复 -->
+        <ol v-if="c.replies && c.replies.length" class="comment-level-2">
+          <li v-for="(r, j) in c.replies" :key="commentKey(r, j)" class="comment-reply">
             <div class="comment-avatar small">
               <img
                 v-if="avatarUrl(r)"
@@ -56,7 +56,7 @@
               <div class="comment-meta">
                 <span class="comment-name">{{ name(r) }}</span>
                 <span v-if="uinOf(r)" class="comment-uin">№ {{ uinOf(r) }}</span>
-                <span class="comment-time">{{ formatTime(r) }}</span>
+                <span class="comment-time">{{ formatTime(r.createdAt) || '——' }}</span>
               </div>
               <div class="comment-text" v-html="formatContent(r.content || '（无内容）', { plainMentions: true })"></div>
               <MediaGrid
@@ -76,12 +76,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import ModalDialog from './ModalDialog.vue'
 import MediaGrid from './MediaGrid.vue'
 import type { MediaItem } from './MediaViewer.vue'
-import { formatContent, resolveModulePath, buildQzoneAvatarUrl, resolveCommonImagePath } from '@/utils/formatContent'
-import type { Comment } from '@/types'
+import { formatContent, formatTime, mediaUrl, buildQzoneAvatarUrl } from '@/utils/formatContent'
+import { commentAuthorName, commentAuthorUin, personAvatarUrl } from '@/utils/people'
+import type { Comment, MediaRef } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -105,21 +106,15 @@ const titleText = computed(() => {
 })
 
 function name(c: Comment): string {
-  const p = c.poster
-  return p?.name || p?.nick || p?.nickname || c.nick || c.name || '匿名'
+  return commentAuthorName(c)
 }
 
-function uinOf(c: Comment): string | number | undefined {
-  return c.uin || c.poster?.uin || c.poster?.id
+function uinOf(c: Comment): string | undefined {
+  return commentAuthorUin(c) || undefined
 }
 
 function avatarUrl(c: Comment): string {
-  const direct = (c as any).portrait || (c as any).avatar || ''
-  if (direct && /^https?:/.test(direct)) return direct
-  if (direct && direct.startsWith('//')) return 'https:' + direct
-  // 无直链头像时，用 uin 指向本地已下载头像（Common/images/{uin}），缺失时 @error 回退在线 qlogo
-  const uin = uinOf(c)
-  return uin ? resolveCommonImagePath(`Common/images/${uin}`) : ''
+  return personAvatarUrl(c.author)
 }
 
 function onAvatarError(e: Event) {
@@ -131,35 +126,18 @@ function onAvatarError(e: Event) {
     return
   }
   // 本地文件缺失 → 换成在线 qlogo 头像
-  const uin = (img as any).dataset?.uin || ''
+  const uin = img.dataset?.uin || ''
   if (uin) img.src = buildQzoneAvatarUrl(uin)
   else img.style.display = 'none'
 }
 
-function formatTime(c: Comment): string {
-  if (c.custom_create_time) return c.custom_create_time
-  const ts = c.create_time || c.postTime
-  if (ts) {
-    const d = new Date(Number(ts) * 1000)
-    if (!Number.isNaN(d.getTime())) return d.toISOString().replace('T', ' ').substring(0, 16)
-  }
-  return '——'
-}
-
-/** 提取评论图片，按 custom_filepath > custom_url > o_url > hd_url > b_url > s_url > url1 优先级 */
+/** 评论配图（v2 MediaRef[]） */
 function commentMedia(c: Comment): MediaItem[] {
-  const pics = (c as any).pic || (c as any).custom_pic || []
-  return pics.map((p: any) => {
-    // 优先本地路径 custom_filepath（已下载到 Messages/images/）
-    const local = p.custom_filepath ? resolveModulePath(p.custom_filepath, 'Messages') : ''
-    const remoteSrc = p.custom_url || p.o_url || p.hd_url || p.b_url || p.url1 || ''
-    const remoteThumb = p.s_url || p.smallurl || p.url3 || p.b_url || p.url1 || ''
-    return {
-      src: local || remoteSrc,
-      thumb: local || remoteThumb,
-      type: 'image' as const
-    }
-  }).filter((m: MediaItem) => m.src && m.thumb)
+  const refs: MediaRef[] = Array.isArray(c.images) ? c.images : []
+  return refs.map(m => {
+    const src = mediaUrl(m)
+    return { src, thumb: src, type: 'image' as const }
+  }).filter((m: MediaItem) => !!m.src)
 }
 
 function commentKey(c: Comment, i: number): string {
@@ -172,25 +150,25 @@ function commentKey(c: Comment, i: number): string {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
 }
 
 .comment-item {
-  border-left: 3px solid var(--ink);
-  padding-left: var(--sp-4);
-  padding-top: var(--sp-1);
-  padding-bottom: var(--sp-1);
+  border-left: 2px solid var(--ink-muted);
+  padding-left: 12px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
 .comment-level-1 {
   display: grid;
-  grid-template-columns: 40px 1fr;
-  gap: var(--sp-3);
+  grid-template-columns: 32px 1fr;
+  gap: 10px;
 }
 
 .comment-avatar {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: var(--rule);
   overflow: hidden;
@@ -202,8 +180,8 @@ function commentKey(c: Comment, i: number): string {
 }
 
 .comment-avatar.small {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
 }
 
 .comment-avatar img {
@@ -225,15 +203,15 @@ function commentKey(c: Comment, i: number): string {
 .comment-meta {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-1);
+  gap: 4px 8px;
+  margin-bottom: 2px;
   flex-wrap: wrap;
 }
 
 .comment-name {
   font-family: var(--font-serif-cn);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   color: var(--ink);
 }
 
@@ -246,8 +224,8 @@ function commentKey(c: Comment, i: number): string {
 
 .comment-text {
   font-family: var(--font-serif-cn);
-  font-size: 0.95rem;
-  line-height: 1.7;
+  font-size: 0.92rem;
+  line-height: 1.65;
   color: var(--ink);
   white-space: pre-wrap;
   word-break: break-word;
@@ -280,37 +258,37 @@ function commentKey(c: Comment, i: number): string {
 }
 
 .comment-media {
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-1);
 }
 
 /* 二级回复列表 */
 .comment-level-2 {
   list-style: none;
-  margin-top: var(--sp-2);
-  margin-left: calc(var(--sp-4) + 40px);
-  padding-left: var(--sp-3);
+  margin-top: var(--sp-1);
+  margin-left: 42px;
+  padding-left: 10px;
   border-left: var(--rule-dot);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: 4px;
 }
 
 .comment-reply {
   display: grid;
-  grid-template-columns: 28px 1fr;
-  gap: var(--sp-2);
-  padding: var(--sp-1) 0;
+  grid-template-columns: 24px 1fr;
+  gap: 8px;
+  padding: 4px 0;
   position: relative;
 }
 
 .comment-reply::before {
   content: '↳';
   position: absolute;
-  left: -1.2rem;
+  left: -0.85rem;
   top: 0;
   font-family: var(--font-mono);
   color: var(--vermilion);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 
 .loading-tip,
@@ -324,36 +302,37 @@ function commentKey(c: Comment, i: number): string {
 
 @media (max-width: 600px) {
   .comment-level-1 {
-    grid-template-columns: 32px 1fr;
-    gap: var(--sp-2);
+    grid-template-columns: 28px 1fr;
+    gap: 8px;
   }
   .comment-avatar {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
   .comment-level-2 {
-    margin-left: var(--sp-4);
+    margin-left: 36px;
+    padding-left: 8px;
   }
   /* 移动端扩大点击区域 */
   .comment-item {
-    padding-left: var(--sp-4);
-    padding-top: var(--sp-3);
-    padding-bottom: var(--sp-3);
+    padding-left: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
   .comment-reply {
-    padding: var(--sp-2) 0;
-    gap: var(--sp-2);
+    padding: 4px 0;
+    gap: 6px;
   }
   .comment-name {
-    font-size: 0.95rem;
+    font-size: 0.9rem;
   }
   .comment-text {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
   }
   /* 二级回复头像稍大，避免误触 */
   .comment-avatar.small {
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
   }
 }
 </style>

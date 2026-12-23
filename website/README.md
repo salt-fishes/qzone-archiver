@@ -104,10 +104,10 @@ python website/scripts/optimize_demo_shots.py
 **线上地址**
 
 - 主入口：<https://qzone.saltfish.top/>
-- 兜底入口：<https://saltfish.top/qzone/>
+- 旧兜底入口：<https://saltfish.top/qzone/>（2026-12-15 起由 landing 的 `_redirects` 301 到主入口）
 
-产物在服务器 `/var/www/qzone`，nginx 配置为 `/etc/nginx/sites-available/qzone`（`sites-enabled` 软链），
-另有 `saltfish.top` 上的 `/qzone/` 兜底 location（写在 landing 的 vhost 里，带 `# >>> qzone-archiver` 标记）。
+2026-12-15 起站点托管在 **Cloudflare Pages**（项目 `qzone`，Pages 子域 `qzone-yav.pages.dev`）；
+DNS 为 CNAME `qzone.saltfish.top` → `qzone-yav.pages.dev`（Proxied），HTTPS 由边缘签发。
 
 发布：
 
@@ -116,14 +116,10 @@ cd website
 npm run deploy
 ```
 
-脚本做的事：构建 → 打包 `dist/` → `scp` 到服务器 → 解包到 `/var/www/qzone`
-→ 写入独立 server 块（子域）与 `saltfish.top/qzone/` 兜底入口（幂等、改前备份、`nginx -t` 失败自动回滚）→ reload → 自检
-→ 预热边缘缓存（HTML 与静态资源各打一遍）。
+脚本做的事：`vite build` 生成 `dist/` → `wrangler pages deploy dist --project-name qzone --branch main` → 线上自检。
 
-- SSH 登录默认复用 `C:\Users\15572\Documents\blog\deploy\run-remote.ps1`，本仓库不保存服务器地址；可用 `-Runner` / `-SshHost` 覆盖。
-- 子域名走 **Cloudflare Tunnel**（与 blog / atlas 等子域一致）：DNS 为 CNAME `qzone` → `840b542b-7236-4963-ade4-8365339c4565.cfargotunnel.com`（Proxied），
-  隧道 ingress 里是 `qzone.saltfish.top → http://localhost:80`。两者只在首次接入时配置，之后的发布不需要再动。
-- HTTPS 由 Universal SSL 覆盖 `*.saltfish.top`，源站 nginx 只监听 80。
+- 2026-12-15 之前是「打包 `dist/` → scp 到服务器 `/var/www/qzone` → nginx 注入」；旧脚本 `scripts/deploy-remote.sh` 仍留在仓库里，仅作回滚兜底。
+- 下面「Cloudflare 优选实验」是 2026-10-28 在旧 Tunnel 方案上做的历史实验，已回滚，仅作记录。
 
 ### Cloudflare 优选实验（2026-10-28，已回滚）
 

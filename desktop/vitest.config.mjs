@@ -22,7 +22,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['tests/**/*.test.mjs'],
+    include: ['tests/**/*.test.{mjs,ts}'],
     environment: 'node',
   },
 });

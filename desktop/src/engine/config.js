@@ -57,7 +57,6 @@ const Default_Config = {
             max: 2
         },
         isFull: true, //是否获取全文
-        isShowMore: false, //是否展开全文
         Comments: {
             isFull: true, //是否全部评论
             pageSize: 20,
@@ -103,7 +102,6 @@ const Default_Config = {
             '免费领取',
             '0元抢购'
         ],
-        hasThatYearToday: true,
         refreshWeChatLbs: false, // 刷新朋友圈坐标信息
         Like: {
             isGet: true, //是否获取赞
@@ -124,8 +122,6 @@ const Default_Config = {
     // 日志模块
     Blogs: {
         exportType: "SPA", // 内容备份类型
-        showType: '1', // HTML查看方式，0:表格视图，1:列表视图
-        viewType: '1', // 视图类型，0:列表视图，1:摘要视图
         pageSize: 15,
         randomSeconds: {
             min: 1,
@@ -167,7 +163,6 @@ const Default_Config = {
     // 日记模块
     Diaries: {
         exportType: "SPA", // 内容备份类型
-        showType: '1', // HTML查看方式，0:表格视图，1:列表视图
         pageSize: 15,
         randomSeconds: {
             min: 1,
@@ -312,7 +307,6 @@ const Default_Config = {
         IncrementType: "Full", // 增量备份类型
         IncrementTime: Default_IncrementTime, // 增量时间
         IncrementField: "pubtime", // 增量字段
-        hasThatYearToday: true
     },
     // 好友模块
     Friends: {
@@ -321,7 +315,6 @@ const Default_Config = {
             min: 1,
             max: 2
         },
-        showType: '1', // HTML查看方式，0:表格视图，1:列表视图
         Interactive: true, // 是否获取好友互动信息，如亲密度、添加时间、共同好友、共同群组等
         ZoneAccess: true, // 是否判断空间权限
         SpecialCare: true, // 是否获取特别关心
@@ -366,7 +359,6 @@ const Default_Config = {
         IncrementType: "Full", // 增量备份类型
         IncrementTime: Default_IncrementTime, // 增量时间
         IncrementField: "shareTime", // 增量字段
-        hasThatYearToday: true,
         Like: {
             isGet: true, //是否获取赞
             randomSeconds: {
@@ -615,193 +607,6 @@ const MODULE_NAME_MAPS = (window.QZONE_MODULES || []).reduce(function (acc, m) {
 }, {});
 
 /**
- * HTML备份导出文件
- */
-const ExportFiles = [{
-    original: 'export/css/common.css',
-    target: 'Common/css/common.css'
-}, {
-    original: 'export/js/sidebar.js',
-    target: 'Common/js/sidebar.js'
-}, {
-    original: 'export/images/index.jpg',
-    target: 'Common/images/index.jpg'
-}, {
-    original: 'export/images/video-play.png',
-    target: 'Common/images/video-play.png'
-}, {
-    original: 'export/images/loading.gif',
-    target: 'Common/images/loading.gif'
-}, {
-    original: 'export/images/favicon.ico',
-    target: 'Common/images/favicon.ico'
-}, {
-    original: 'export/js/common.js',
-    target: 'Common/js/common.js'
-}, {
-    original: 'export/js/messages.js',
-    target: 'Messages/js/messages.js'
-}, {
-    original: 'export/js/blogs.js',
-    target: 'Blogs/js/blogs.js'
-}, {
-    original: 'export/js/bloginfo.js',
-    target: 'Blogs/js/bloginfo.js'
-}, {
-    original: 'export/js/diaries.js',
-    target: 'Diaries/js/diaries.js'
-}, {
-    original: 'export/js/diaryinfo.js',
-    target: 'Diaries/js/diaryinfo.js'
-}, {
-    original: 'export/js/friends.js',
-    target: 'Friends/js/friends.js'
-}, {
-    original: 'export/js/photos.js',
-    target: 'Albums/js/photos.js'
-}, {
-    original: 'export/js/albums.js',
-    target: 'Albums/js/albums.js'
-}, {
-    original: 'export/js/videos.js',
-    target: 'Videos/js/videos.js'
-}, {
-    original: 'export/js/boards.js',
-    target: 'Boards/js/boards.js'
-}, {
-    original: 'export/js/favorites.js',
-    target: 'Favorites/js/favorites.js'
-}, {
-    original: 'export/js/shares.js',
-    target: 'Shares/js/shares.js'
-}, {
-    original: 'export/js/visitors.js',
-    target: 'Visitors/js/visitors.js'
-}, {
-    original: 'export/js/statistics.js',
-    target: 'Statistics/js/statistics.js'
-}, {
-    original: 'export/images/earth.svg',
-    target: 'Statistics/images/earth.svg'
-}, {
-    original: 'export/images/share.svg',
-    target: 'Statistics/images/share.svg'
-}, {
-    original: 'export/js/lib/coordtransform.min.js',
-    target: 'Statistics/js/lib/coordtransform.min.js'
-}, {
-    original: 'export/js/maps/china/china-cities.js',
-    target: 'Statistics/js/maps/china/china-cities.js'
-}, {
-    original: 'export/js/maps/china/china.js',
-    target: 'Statistics/js/maps/china/china.js'
-}, {
-    original: 'export/js/maps/config.js',
-    target: 'Statistics/js/maps/config.js'
-}, {
-    original: 'export/js/maps/world/world.js',
-    target: 'Statistics/js/maps/world/world.js'
-}, {
-    original: 'templates/statistics.html',
-    target: 'Statistics/index.html'}, {
-    original: 'export/vendor/bootstrap-table/css/bootstrap-table.min.css',
-    target: 'Common/vendor/bootstrap-table/css/bootstrap-table.min.css'
-}, {
-    original: 'export/vendor/bootstrap-table/js/bootstrap-table.min.js',
-    target: 'Common/vendor/bootstrap-table/js/bootstrap-table.min.js'
-}, {
-    original: 'export/vendor/bootstrap-table/js/locale/bootstrap-table-zh-CN.min.js',
-    target: 'Common/vendor/bootstrap-table/js/locale/bootstrap-table-zh-CN.min.js'
-}, {
-    original: 'export/vendor/bootstrap/css/bootstrap.min.css',
-    target: 'Common/vendor/bootstrap/css/bootstrap.min.css'
-}, {
-    original: 'export/vendor/bootstrap/js/bootstrap.bundle.min.js',
-    target: 'Common/vendor/bootstrap/js/bootstrap.bundle.min.js'
-}, {
-    original: 'export/vendor/echarts/echarts.min.js',
-    target: 'Common/vendor/echarts/echarts.min.js'
-}, {
-    original: 'export/vendor/font-awesome/css/font-awesome.min.css',
-    target: 'Common/vendor/font-awesome/css/font-awesome.min.css'
-}, {
-    original: 'export/vendor/font-awesome/fonts/fontawesome-webfont.woff',
-    target: 'Common/vendor/font-awesome/fonts/fontawesome-webfont.woff'
-}, {
-    original: 'export/vendor/font-awesome/fonts/fontawesome-webfont.woff2',
-    target: 'Common/vendor/font-awesome/fonts/fontawesome-webfont.woff2'
-}, {
-    original: 'export/vendor/jquery-mousewheel/jquery.mousewheel.min.js',
-    target: 'Common/vendor/jquery-mousewheel/jquery.mousewheel.min.js'
-}, {
-    original: 'vendor/jquery/jquery.min.js',
-    target: 'Common/vendor/jquery/jquery.min.js'
-}, {
-    original: 'export/vendor/jquery_lazyload/lazyload.min.js',
-    target: 'Common/vendor/jquery_lazyload/lazyload.min.js'
-}, {
-    original: 'export/vendor/lightgallery/css/lightgallery-bundle.min.css',
-    target: 'Common/vendor/lightgallery/css/lightgallery-bundle.min.css'
-}, {
-    original: 'export/vendor/lightgallery/css/lightgallery.min.css',
-    target: 'Common/vendor/lightgallery/css/lightgallery.min.css'
-}, {
-    original: 'export/vendor/lightgallery/fonts/lg.svg',
-    target: 'Common/vendor/lightgallery/fonts/lg.svg'
-}, {
-    original: 'export/vendor/lightgallery/fonts/lg.ttf',
-    target: 'Common/vendor/lightgallery/fonts/lg.ttf'
-}, {
-    original: 'export/vendor/lightgallery/fonts/lg.woff',
-    target: 'Common/vendor/lightgallery/fonts/lg.woff'
-}, {
-    original: 'export/vendor/lightgallery/fonts/lg.woff2',
-    target: 'Common/vendor/lightgallery/fonts/lg.woff2'
-}, {
-    original: 'export/vendor/lightgallery/images/loading.gif',
-    target: 'Common/vendor/lightgallery/images/loading.gif'
-}, {
-    original: 'export/vendor/lightgallery/lightgallery.min.js',
-    target: 'Common/vendor/lightgallery/lightgallery.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/autoplay/lg-autoplay.min.js',
-    target: 'Common/vendor/lightgallery/plugins/autoplay/lg-autoplay.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/comment/lg-comment.min.js',
-    target: 'Common/vendor/lightgallery/plugins/comment/lg-comment.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/fullscreen/lg-fullscreen.min.js',
-    target: 'Common/vendor/lightgallery/plugins/fullscreen/lg-fullscreen.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/hash/lg-hash.min.js',
-    target: 'Common/vendor/lightgallery/plugins/hash/lg-hash.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/rotate/lg-rotate.min.js',
-    target: 'Common/vendor/lightgallery/plugins/rotate/lg-rotate.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/thumbnail/lg-thumbnail.min.js',
-    target: 'Common/vendor/lightgallery/plugins/thumbnail/lg-thumbnail.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/video/lg-video.min.js',
-    target: 'Common/vendor/lightgallery/plugins/video/lg-video.min.js'
-}, {
-    original: 'export/vendor/lightgallery/plugins/zoom/lg-zoom.min.js',
-    target: 'Common/vendor/lightgallery/plugins/zoom/lg-zoom.min.js'
-}, {
-    original: 'vendor/lodash/lodash.min.js',
-    target: 'Common/vendor/lodash/lodash.min.js'
-}, {
-    original: 'export/vendor/moment/locale/zh-cn.min.js',
-    target: 'Common/vendor/moment/locale/zh-cn.min.js'
-}, {
-    original: 'export/vendor/moment/moment.min.js',
-    target: 'Common/vendor/moment/moment.min.js'
-}, {
-    original: 'export/vendor/template/index.aio.min.js',
-    target: 'Common/vendor/template/index.aio.min.js'
-}]
-
-/**
  * SPA 导出资源文件清单
  * original: 扩展内资源路径（构建产物在 src/export/spa-dist/）
  * target:   备份 ZIP 内目标路径（统一放 Common/spa/ 供各模块共享引用）
@@ -854,11 +659,9 @@ var QZone = {
             ZIP_NAME: 'QQ空间备份'
         },
         FILE_URLS: new Map(),
-        // 桌面端：打包/文件系统由主进程承担（P1/P5），MD 需 turndown 库（Markdown 导出时再挂载）
+        // 桌面端：打包/文件系统由主进程承担（P1/P5）
         Zip: undefined,
-        MD: window['TurndownService'] ? new TurndownService() : undefined,
         Filer: undefined,
-        ExportFiles: ExportFiles,
         SpaExportFiles: SpaExportFiles
     },
     // 说说模块

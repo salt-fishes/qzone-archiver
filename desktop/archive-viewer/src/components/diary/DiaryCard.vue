@@ -1,5 +1,5 @@
 <template>
-  <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
+  <ArchiveEntry :time="formatTime(index.createdAt)" :clickable="clickable" @click="handleClick">
     <template #tag>
       <span class="entry-type-tag">日记</span>
     </template>
@@ -37,22 +37,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ArchiveEntry from '@/components/common/ArchiveEntry.vue'
-import { stripFormatting } from '@/utils/formatContent'
-import type { DiaryIndex } from '@/types'
+import { formatTime, stripFormatting } from '@/utils/formatContent'
+import type { ArticleIndex } from '@/types'
 
 const props = withDefaults(defineProps<{
-  index: DiaryIndex
+  index: ArticleIndex
   clickable?: boolean
 }>(), {
   clickable: true
 })
 
-const emit = defineEmits<{ open: [index: DiaryIndex] }>()
+const emit = defineEmits<{ open: [index: ArticleIndex] }>()
 
 // 无标题时显示占位文案
 const displayTitle = computed(() => props.index.title || '(无标题)')
-// 摘要去格式化后展示
-const displayDesc = computed(() => stripFormatting(props.index.desc || ''))
+// 摘要：v2 summary 已是正文纯文本摘要
+const displayDesc = computed(() => stripFormatting(props.index.summary || ''))
 
 function handleClick() {
   if (props.clickable) emit('open', props.index)

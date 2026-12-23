@@ -6,6 +6,7 @@
  * 且离线时看不到。同一 uin 只请求一次（失败也记账，避免反复重试刷 IPC）。
  */
 import { reactive } from 'vue';
+import QZoneFields from '../../../shared/qzone-fields.cjs';
 
 const cache = reactive<Record<string, string | null>>({});
 const inflight = new Map<string, Promise<string | null>>();
@@ -14,7 +15,7 @@ const failedAt: Record<string, number> = {};
 const RETRY_COOLDOWN_MS = 60_000;
 
 export function avatarOf(uin?: string | number | null): string | null {
-  const key = String(uin || '').replace(/\D/g, '');
+  const key = QZoneFields.cleanUin(uin);
   if (!key) return null;
 
   const cached = cache[key];

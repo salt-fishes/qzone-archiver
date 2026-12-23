@@ -9,7 +9,7 @@ QZoneExporters.Common = {
      * 检测指定导出类型是否被任一模块启用
      * 用于判断是否需要复制 SPA 静态资源等共享行为
      * 仅检查本次实际备份的模块（桌面端），未备份模块的配置不参与判断
-     * @param {string} exportType 导出类型，如 'SPA' / 'HTML' / 'MarkDown' / 'JSON'
+     * @param {string} exportType 导出类型，如 'SPA' / 'JSON'
      * @returns {boolean}
      */
     hasExportType: (exportType) => {
@@ -22,63 +22,13 @@ QZoneExporters.Common = {
     },
 
     /**
-     * 导出个人信息到HTML文件
-     * @param {Array} friends 好友列表
-     */
-    exportUserToHtml: async(userInfo) => {
-        // 导出类型存在HTML的时候才生成首页HTML
-        // 说说
-        let hasHtml = QZone_Config.Messages.exportType === 'HTML';
-        // 日志
-        hasHtml = hasHtml || QZone_Config.Blogs.exportType === 'HTML';
-        // 日记
-        hasHtml = hasHtml || QZone_Config.Diaries.exportType === 'HTML';
-        // 留言
-        hasHtml = hasHtml || QZone_Config.Boards.exportType === 'HTML';
-        // 好友
-        hasHtml = hasHtml || QZone_Config.Friends.exportType === 'HTML';
-        // 收藏
-        hasHtml = hasHtml || QZone_Config.Favorites.exportType === 'HTML';
-        // 分享
-        hasHtml = hasHtml || QZone_Config.Shares.exportType === 'HTML';
-        // 访客
-        hasHtml = hasHtml || QZone_Config.Visitors.exportType === 'HTML';
-        // 相册
-        hasHtml = hasHtml || QZone_Config.Photos.exportType === 'HTML';
-        // 视频
-        hasHtml = hasHtml || QZone_Config.Videos.exportType === 'HTML';
-
-        if (!hasHtml) {
-            return;
-        }
-
-        // 导出HTML依赖的JS、CSS
-        for (let index = 0; index < QZone.Common.ExportFiles.length; index++) {
-            const pathInfo = QZone.Common.ExportFiles[index];
-            let paths = (API.Common.getRootFolder() + '/' + pathInfo.target).split('/');
-            let filename = paths.pop();
-            await API.Utils.createFolder(paths.join('/'));
-            // 桌面端：资源经 QZonePlatform.resources 读取（IPC，避开跨源 fetch 限制）
-            await window.QZonePlatform.resources.copyToFile(pathInfo.original, paths.join('/') + '/' + filename);
-        }
-
-        console.info('生成首页HTML文件开始', userInfo);
-        // 基于模板生成HTML
-        let fileEntry = await API.Common.writeHtmlofTpl('index', { user: userInfo }, API.Common.getRootFolder() + "/index.html");
-        console.info('生成首页HTML文件结束', fileEntry, userInfo);
-    },
-
-    /**
      * 导出个人信息到 SPA
-     * 检测任一模块是否启用 SPA，是则复制 SPA 静态资源到 Common/spa/，
+     * v2 档案固定复制 SPA 静态资源到 Common/spa/，
      * 并在备份根目录生成入口 index.html（重定向到 Common/spa/index.html）
      * @param {object} userInfo 用户信息
      */
     exportUserToSpa: async(userInfo) => {
-        // 检测任一模块是否启用 SPA
-        const hasSpa = API.Common.hasExportType('SPA');
-        if (!hasSpa) return;
-
+        // v2 档案：查看器只通过 SPA 呈现，始终复制 SPA 静态资源到 Common/spa/
         console.info('复制 SPA 静态资源开始', userInfo);
         // 复制 SPA 静态资源（index.html / assets/*）到 Common/spa/
         for (const pathInfo of QZone.Common.SpaExportFiles) {
@@ -119,43 +69,9 @@ QZoneExporters.Common = {
     },
 
     /**
-     * 基于模板生成HTML文件
-     * @param {string} name 模板文件名
-     * @param {object} params 参数
-     * @param {object} params 参数
-     */
-    writeHtmlofTpl: async(name, params, indexHtmlePath) => {
-        let html = await API.Common.getHtmlTemplate(name, params);
-        let fileEntry = await API.Utils.writeText(html, indexHtmlePath);
-        return fileEntry;
-    },
-
-    /**
-     * 渲染HTML模板
-     * @param {string} name 模板文件名
-     * @param {object} params 参数
-     */
-    getHtmlTemplate: async(name, params) => {
-        // MV3 改造：原通过 template(html, params) 运行时编译，受 CSP unsafe-eval 限制
-        // 改为调用预编译函数 templates-compiled.js 中的 window.__templates__[name]
-        if (!params) {
-            // 无参数时仍读取原始模板文件（仅返回 HTML 骨架）
-            return await window.QZonePlatform.resources.readText('templates/' + name + '.html');
-        }
-        const templates = window.__templates__ || {};
-        const render = templates[name];
-        if (typeof render !== 'function') {
-            // 兜底：预编译函数未找到，回退到运行时编译（仅在 CSP 允许 unsafe-eval 时生效）
-            console.warn('预编译模板未找到：' + name + '，回退到运行时编译');
-            const html = await window.QZonePlatform.resources.readText('templates/' + name + '.html');
-            return template(html, params);
-        }
-        // 调用预编译函数，第二个参数为 modifierMap（在 templates-compiled.js 中定义）
-        return render(params, window.__modifierMap__);
-    },
-
-    /**
      * 导出用户个人档信息
+     * JSON 模式输出原始数据（userInfo 附带各模块统计与 isOwner）；
+     * 存在非 JSON（SPA，含旧 HTML/Markdown 配置回退）模块时生成 v2 清单并复制 SPA 查看器。
      */
     exportUser: async() => {
 
@@ -169,46 +85,92 @@ QZoneExporters.Common = {
         const indicator = new StatusIndicator('Init_User_Info_Export_Other');
         indicator.print();
 
-        let userInfo = QZone.Common.Target
+        try {
+            const A = window.QZoneArchiveV2;
+            const userInfo = QZone.Common.Target || {};
 
-        // 添加统计信息到用户信息
-        userInfo.messages = QZone.Messages.Data.length;
-        userInfo.blogs = QZone.Blogs.Data.length;
-        userInfo.diaries = QZone.Diaries.Data.length;
-        let photos = [];
-        for (const album of QZone.Photos.Album.Data) {
-            photos = photos.concat(album.photoList || []);
+            let photoCount = 0;
+            const albums = (QZone.Photos && QZone.Photos.Album && QZone.Photos.Album.Data) || [];
+            for (const album of albums) {
+                photoCount += ((album && (album.photoList || album.photos)) || []).length;
+            }
+            const arrayOrItems = (value) => {
+                if (Array.isArray(value)) return value;
+                if (value && Array.isArray(value.items)) return value.items;
+                return [];
+            };
+            const stats = A.normalizeStats({
+                messages: arrayOrItems(QZone.Messages && QZone.Messages.Data).length,
+                blogs: arrayOrItems(QZone.Blogs && QZone.Blogs.Data).length,
+                diaries: arrayOrItems(QZone.Diaries && QZone.Diaries.Data).length,
+                photos: photoCount,
+                videos: arrayOrItems(QZone.Videos && QZone.Videos.Data).length,
+                boards: arrayOrItems(QZone.Boards && QZone.Boards.Data).length,
+                favorites: arrayOrItems(QZone.Favorites && QZone.Favorites.Data).length,
+                shares: arrayOrItems(QZone.Shares && QZone.Shares.Data).length,
+                friends: arrayOrItems(QZone.Friends && QZone.Friends.Data).length,
+                visitors: arrayOrItems(QZone.Visitors && QZone.Visitors.Data).length,
+            });
+
+            const ownerUin = A.cleanUin(QZone.Common && QZone.Common.Owner && QZone.Common.Owner.uin);
+            const targetUin = A.cleanUin(userInfo.uin);
+            const isOwner = ownerUin ? targetUin === ownerUin : userInfo.isOwner === true;
+
+            const backupModules = (window.__engineExportState && window.__engineExportState.modules) || [];
+            const moduleList = (backupModules.length
+                ? backupModules
+                : ['Messages', 'Blogs', 'Diaries', 'Photos', 'Videos',
+                    'Boards', 'Friends', 'Favorites', 'Shares', 'Visitors'])
+                .filter(m => m !== 'Statistics');
+            const hasJson = moduleList.some(m => QZone_Config[m] && QZone_Config[m].exportType === 'JSON');
+            const hasSpa = moduleList.some(m => QZone_Config[m] && QZone_Config[m].exportType !== 'JSON');
+
+            if (hasJson) {
+                // JSON 原始数据导出保留旧语义：userInfo 附带各模块统计与 isOwner
+                const boardsData = QZone.Boards && QZone.Boards.Data;
+                const visitorsData = QZone.Visitors && QZone.Visitors.Data;
+                Object.assign(userInfo, {
+                    messages: stats.messages,
+                    blogs: stats.blogs,
+                    diaries: stats.diaries,
+                    photos: stats.photos,
+                    videos: stats.videos,
+                    boards: boardsData && typeof boardsData.total === 'number' ? boardsData.total : stats.boards,
+                    favorites: stats.favorites,
+                    shares: stats.shares,
+                    friends: stats.friends,
+                    visitors: visitorsData && typeof visitorsData.total === 'number' ? visitorsData.total : stats.visitors,
+                    isOwner,
+                });
+                await API.Common.exportUserToJson(userInfo);
+            }
+
+            if (hasSpa) {
+                const profile = A.normalizeProfile(userInfo, { uin: targetUin || userInfo.uin, isOwner });
+                const manifest = A.buildManifest({
+                    profile,
+                    stats,
+                    generatedAt: Math.floor(Date.now() / 1000),
+                });
+
+                // v2 清单 Common/archive.js
+                await A.writeManifestWithApi(API, manifest);
+
+                // 复制 SPA 查看器资源并生成根入口 index.html
+                await API.Common.exportUserToSpa(userInfo);
+            }
+
+            indicator.complete();
+        } catch (error) {
+            console.error('导出用户 v2 清单异常', error);
+            indicator.complete();
+            throw error;
         }
-        userInfo.photos = photos.length;
-        userInfo.videos = QZone.Videos.Data.length;
-        userInfo.boards = QZone.Boards.Data.total;
-        userInfo.favorites = QZone.Favorites.Data.length;
-        userInfo.shares = QZone.Shares.Data.length;
-        userInfo.friends = QZone.Friends.Data.length;
-        userInfo.visitors = QZone.Visitors.Data.total;
-
-        // 是否备份自身空间
-        userInfo.isOwner = QZone.Common.Target.uin === QZone.Common.Owner.uin;
-
-        // 根据导出类型导出数据
-        await API.Common.exportUserToJson(userInfo);
-
-        // 生成MarkDown
-        await API.Common.exportUserToMd(userInfo);
-
-        // 生成HTML
-        await API.Common.exportUserToHtml(userInfo);
-
-        // 生成SPA（任一模块启用 SPA 时复制 SPA 静态资源并生成入口 index.html）
-        await API.Common.exportUserToSpa(userInfo);
-
-        // 完成
-        indicator.complete();
     },
 
     /**
      * 导出个人信息到JSON文件
-     * @param {Array} friends 好友列表
+     * @param {object} jsonObj 用户信息
      */
     exportUserToJson: async(jsonObj) => {
         const path = API.Common.getModuleRoot('Common') + '/json';
@@ -221,61 +183,6 @@ QZoneExporters.Common = {
             console.info("导出用户个人档信息完成", fileEntry);
         }).catch((error) => {
             console.error("导出用户个人档信息异常", error);
-        });
-    },
-
-    /**
-     * 导出个人信息到MarkDown文件
-     * @param {Array} friends 好友列表
-     */
-    exportUserToMd: async(userInfo) => {
-        // 导出类型存在MarkDown的时候才生成首页MarkDown
-        // 说说
-        let hasMd = QZone_Config.Messages.exportType === 'MarkDown';
-        // 日志
-        hasMd = hasMd || QZone_Config.Blogs.exportType === 'MarkDown';
-        // 日记
-        hasMd = hasMd || QZone_Config.Diaries.exportType === 'MarkDown';
-        // 留言
-        hasMd = hasMd || QZone_Config.Boards.exportType === 'MarkDown';
-        // 好友
-        hasMd = hasMd || QZone_Config.Friends.exportType === 'MarkDown';
-        // 收藏
-        hasMd = hasMd || QZone_Config.Favorites.exportType === 'MarkDown';
-        // 分享
-        hasMd = hasMd || QZone_Config.Shares.exportType === 'MarkDown';
-        // 访客
-        hasMd = hasMd || QZone_Config.Visitors.exportType === 'MarkDown';
-        // 相册
-        hasMd = hasMd || QZone_Config.Photos.exportType === 'MarkDown';
-        // 视频
-        hasMd = hasMd || QZone_Config.Videos.exportType === 'MarkDown';
-
-        if (!hasMd) {
-            return;
-        }
-
-        console.info('导出空间预览到Markdown文件开始', userInfo);
-
-        const contents = [];
-        contents.push('### 个人信息');
-        contents.push('{nickname}({uin})'.format(QZone.Common.Target));
-
-        contents.push('### 空间名称');
-        contents.push('{spacename}'.format(QZone.Common.Target));
-
-        contents.push('### 空间说明');
-        contents.push('{desc}'.format(QZone.Common.Target));
-
-        contents.push('### 空间概览');
-        contents.push('说说|日志|日记|相册|视频|留言|收藏|分享|访客|好友');
-        contents.push('---|---|---|---|---|---|---|---');
-        contents.push('{messages}|{blogs}|{diaries}|{photos}|{videos}|{boards}|{favorites}|{shares}|{visitors}|{friends}'.format(QZone.Common.Target));
-
-        await API.Utils.writeText(contents.join('\r\n'), API.Common.getRootFolder() + "/index.md").then((fileEntry) => {
-            console.info("导出空间预览到Markdown文件完成", fileEntry, userInfo);
-        }).catch((error) => {
-            console.error("导出空间预览到Markdown文件异常", error, userInfo);
         });
     },
 
@@ -313,8 +220,7 @@ QZoneExporters.Common = {
     },
 
     /**
-     * 导出助手到JSON文件
-     * @param {Array} friends 好友列表
+     * 导出助手配置到JSON文件
      */
     exportConfigToJson: async() => {
 

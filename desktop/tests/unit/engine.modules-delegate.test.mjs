@@ -141,12 +141,17 @@ describe('P2-4 modules 编排层全链挂接证明', () => {
     });
   }
 
-  it('API.Common 基线方法集零丢失（基线 50 个方法全部存在于全链）', () => {
-    const expected = grab(origSandbox, 'Object.keys(API.Common)');
+  it('API.Common 基线方法集零丢失（Phase 4c 删除的旧导出方法除外）', () => {
+    // Phase 4c：删除 HTML/Markdown 导出与模板渲染方法
+    const P4C_REMOVED = ['exportUserToMd', 'exportUserToHtml', 'writeHtmlofTpl', 'getHtmlTemplate'];
+    const expected = grab(origSandbox, 'Object.keys(API.Common)').filter((k) => !P4C_REMOVED.includes(k));
     const actual = grab(fullSandbox, 'Object.keys(API.Common)');
     // 全链 API.Common 额外包含 api/common.js 基础方法，故断言基线 ⊆ 全链
     const missing = expected.filter((k) => !actual.includes(k));
     expect(missing, '基线方法丢失：' + missing.join(', ')).toEqual([]);
+    for (const k of P4C_REMOVED) {
+      expect(grab(fullSandbox, `API.Common.${k}`), `${k} 应已删除`).toBeUndefined();
+    }
   });
 
   it('API.Common 抽样方法与五层注册表为同一引用', () => {
@@ -158,7 +163,7 @@ describe('P2-4 modules 编排层全链挂接证明', () => {
       ['API.Common.maybeWarnHeavy', 'QZoneCollectors.Common.maybeWarnHeavy'],
       ['API.Common.exportUserAvatar', 'QZoneCollectors.Common.exportUserAvatar'],
       ['API.Common.exportUser', 'QZoneExporters.Common.exportUser'],
-      ['API.Common.exportUserToMd', 'QZoneExporters.Common.exportUserToMd'],
+      ['API.Common.exportUserToJson', 'QZoneExporters.Common.exportUserToJson'],
       ['API.Common.exportBackupItemsToJson', 'QZoneExporters.Common.exportBackupItemsToJson'],
       ['API.Common.isFullBackup', 'QZoneRepo.incremental.isFullBackup'],
       ['API.Common.resetQZoneBackupItems', 'QZoneRepo.incremental.resetQZoneBackupItems'],
@@ -182,7 +187,7 @@ describe('P2-4 批次 3c（common）逐字搬迁证明', () => {
   // 抽样覆盖三类落点：collectors（下载执行/翻页驱动/点赞访客/头像）、exporters、repos（增量判定/重置）
   const SAMPLES = [
     'initUserInfo', 'downloadsByAjax', 'downloadByAria2', 'getModulesLikeList', 'exportUserAvatar',
-    'exportUser', 'exportUserToMd', 'exportConfigToJson',
+    'exportUser', 'exportUserToJson', 'exportConfigToJson',
     'isPreBackupPos', 'removeNewItems', 'isNewExport', 'resetQZoneBackupItems', 'isOnlyFileExport',
   ];
 
@@ -202,6 +207,14 @@ describe('P2-4 批次 3c（common）逐字搬迁证明', () => {
       'MAX_LIKE_PAGES = 200',
       '分页达到上限，提前结束',
       '游标未前进，停止翻页',
+    ],
+    // v5.6 Phase 4a/4c 有意偏差：exportUser 改为按 JSON/SPA 分支——
+    // JSON 模块调用 exportUserToJson；存在非 JSON 模块时生成 v2 清单（Common/archive.js）并复制 SPA。
+    exportUser: [
+      'window.QZoneArchiveV2',
+      'exportUserToJson',
+      'writeManifestWithApi',
+      'exportUserToSpa',
     ],
   };
 

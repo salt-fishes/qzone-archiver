@@ -2,12 +2,14 @@
  * backup IPC：备份任务 start/pause/resume/cancel/get-state
  * 编排由引擎侧 runner（__engineCommands.start）执行；主进程负责检查点持久化
  */
-import { ipcMain } from 'electron';
+import { ipcMain, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { engineBridge, registerTaskContext, pushEngineStatus, sendToUi } from '../services/engine-bridge.js';
 import { createEngineWindow, waitForEngineLoad } from '../windows.js';
+import { readQzoneCookieHeader, qzoneApiHost } from '../services/qzone-api-host.js';
+import { queryFriendsList, queryValidateTarget } from '../services/qzone-queries.js';
 import { stateStore } from '../services/state-store.js';
 import { taskRuntime } from '../services/task-runtime.js';
 import { taskRunner } from '../services/task-runner.js';
@@ -16,6 +18,7 @@ import { backupStats } from '../services/backup-stats.js';
 import { downloadManager } from '../services/download-manager.js';
 import { avatarStore } from '../services/avatar-store.js';
 import { logger } from '../services/logger.js';
+import QZoneFields from '../../shared/qzone-fields.cjs';
 import { Channels, PushChannels } from '../../shared/ipc-contract.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -112,7 +115,7 @@ export function copyBuiltinEmoticons(targetDir) {
  * 这里负责找真实文件名（经典 .gif / 魔法 .png）并内联返回。
  */
 function emoticonDataUrl(id) {
-  const clean = String(id || '').replace(/\D/g, '');
+  const clean = QZoneFields.cleanUin(id);
   if (!clean) return null;
   for (const ext of ['gif', 'png', 'jpg', 'jpeg']) {
     const p = path.join(EMOTICONS_DIR, 'qq', `e${clean}.${ext}`);
@@ -277,7 +280,7 @@ export function registerBackupIpc() {
    * 未命中缓存时先尝试下载一次（带引擎 session，减少防盗链失败），失败返回 null 由 UI 兜底。
    */
   ipcMain.handle(Channels.avatars.get, async (event, { uin } = {}) => {
-    const clean = String(uin || '').replace(/\D/g, '');
+    const clean = QZoneFields.cleanUin(uin);
     if (!clean) return { ok: false, dataUrl: null };
     let dataUrl = avatarStore.getDataUrl(clean);
     let source = dataUrl ? '本地缓存' : '';
@@ -323,7 +326,7 @@ export function registerBackupIpc() {
     try {
       // v5.6：重试也使用个人空间地址，避免引擎窗停留在 i.qq.com 登录页
       const rawUin = await engineBridge.getCookie('uin').catch(() => '');
-      const uin = String(rawUin || '').replace(/\D/g, '');
+      const uin = QZoneFields.cleanUin(rawUin);
       const startUrl = uin ? `https://user.qzone.qq.com/${uin}` : undefined;
       const engine = createEngineWindow(startUrl);
       await waitForEngineLoad(engine, 15000);
@@ -340,7 +343,14 @@ export function registerBackupIpc() {
   });
 
   // v4.6 他人模式：好友列表（登录者视角，供目标选择器远程搜索）
+  // v5.6 Phase 3：主进程直连 Node 内核（不依赖引擎页注入）；异常时回退引擎命令
   ipcMain.handle(Channels.backup.listFriends, async () => {
+    try {
+      const cookieHeader = await readQzoneCookieHeader(session.fromPartition('persist:qzone'));
+      return await queryFriendsList({ host: qzoneApiHost, cookieHeader });
+    } catch (e) {
+      logger.warn(`[backup] 主进程好友查询失败，回退引擎：${e?.message || e}`);
+    }
     try {
       const r = await engineBridge.exec(
         'window.__engineCommands && window.__engineCommands.listFriends ? window.__engineCommands.listFriends() : null',
@@ -355,7 +365,17 @@ export function registerBackupIpc() {
   });
 
   // v4.6 他人模式：探测目标空间可访问性（返回 isOwner / 昵称 / 头像，供向导第①步确认）
+  // v5.6 Phase 3：主进程直连 Node 内核；异常时回退引擎命令
   ipcMain.handle(Channels.backup.validateTarget, async (event, targetUin) => {
+    try {
+      const cookieHeader = await readQzoneCookieHeader(session.fromPartition('persist:qzone'));
+      return await queryValidateTarget(String(targetUin ?? ''), {
+        host: qzoneApiHost,
+        cookieHeader,
+      });
+    } catch (e) {
+      logger.warn(`[backup] 主进程目标探测失败，回退引擎：${e?.message || e}`);
+    }
     try {
       const r = await engineBridge.exec(
         `window.__engineCommands ? window.__engineCommands.validateTarget(${JSON.stringify(String(targetUin ?? ''))}) : null`,

@@ -49,9 +49,8 @@
         v-else
         ref="listRef"
         :items="results"
-        :key-of="(it: ShareIndex) => it.id || `${it.uin}_${it.shareTime}`"
+        :key-of="(it: ShareIndex) => it.id"
         :segment-of="segmentOf"
-        :grid-available="results.length <= 800"
         list-class="share-list"
       >
         <template #default="{ item }">
@@ -87,7 +86,8 @@ import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import ShareCard from '@/components/share/ShareCard.vue'
 import ShareDetailModal from '@/components/share/ShareDetailModal.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting, yearKey } from '@/utils/formatContent'
+import { personName, personUin } from '@/utils/people'
 import type { Share, ShareIndex } from '@/types'
 
 const route = useRoute()
@@ -98,7 +98,7 @@ const query = useRouteQuerySearch()
 const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
-const segmentOf = (it: ShareIndex) => (it.time || '').slice(0, 4) || null
+const segmentOf = (it: ShareIndex) => yearKey(it.createdAt)
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -119,8 +119,8 @@ const baseResults = computed<ShareIndex[]>(() => {
   if (!kw) return sharesStore.index
   const lower = kw.toLowerCase()
   return sharesStore.index.filter(item => {
-    const nickname = stripFormatting(item.nickname || '').toLowerCase()
-    const desc = stripFormatting(item.desc || '').toLowerCase()
+    const nickname = stripFormatting(personName(item.author, '')).toLowerCase()
+    const desc = stripFormatting(item.summary || '').toLowerCase()
     const sourceTitle = stripFormatting(item.sourceTitle || '').toLowerCase()
     const sourceFrom = stripFormatting(item.sourceFromName || '').toLowerCase()
     return (
@@ -128,14 +128,14 @@ const baseResults = computed<ShareIndex[]>(() => {
       desc.includes(lower) ||
       sourceTitle.includes(lower) ||
       sourceFrom.includes(lower) ||
-      String(item.uin).includes(lower) ||
-      item.typeLabel.toLowerCase().includes(lower) ||
-      (item.time || '').toLowerCase().includes(lower)
+      String(personUin(item.author) || '').includes(lower) ||
+      (item.typeLabel || '').toLowerCase().includes(lower) ||
+      formatTime(item.createdAt).toLowerCase().includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.createdAt, sortOrder.value))
 
 const searchMeta = computed(() => {
   if (query.value) {
@@ -163,7 +163,7 @@ async function handleOpen(idx: ShareIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.createdAt) === year)
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }

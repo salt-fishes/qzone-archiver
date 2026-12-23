@@ -75,20 +75,6 @@ const API_MODULE_FRIENDS = {
     },
 
     /**
-     * 获取首页基本信息
-     * @param {string} 目标QQ号
-     */
-    getZoneAccess(targetUin) {
-        let params = {
-            "uin": targetUin,
-            "param": '3_' + targetUin + '_0|8_8_' + targetUin + '_1_1_0_0_1|15|16',
-            "g_tk": QZone.Common.Config.gtk || API.Utils.initGtk(),
-            "qzonetoken": QZone.Common.Config.token || API.Utils.getQZoneToken()
-        };
-        return API.Utils.get(REST_URLS.USER_OVERVIEW_URL, params);
-    },
-
-    /**
      * 获取特别关心列表
      */
     getSpecialCare() {

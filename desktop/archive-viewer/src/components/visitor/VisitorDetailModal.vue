@@ -11,20 +11,20 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.time || formatUnixTime(visitor.time) }}</span>
-        <span class="meta">№ {{ visitor.uin }}</span>
-        <span v-if="visitor.is_hide_visit === 1" class="meta meta-tag">隐身</span>
-        <span v-if="visitor.supervip > 0" class="meta meta-tag meta-svip">SVIP</span>
+        <span class="meta">{{ formatTime(visitor.visitedAt) || formatTime(index?.visitedAt || 0) || '——' }}</span>
+        <span class="meta">№ {{ visitor.visitor.uin || '——' }}</span>
+        <span v-if="visitor.hidden" class="meta meta-tag">隐身</span>
+        <span v-if="visitor.superVip > 0" class="meta meta-tag meta-svip">SVIP</span>
         <span v-else-if="visitor.yellow > 0" class="meta meta-tag meta-yellow">黄钻</span>
       </div>
 
       <!-- 访客信息块 -->
       <div class="visitor-head">
-        <div class="visitor-name">{{ index?.name || visitor.name || '匿名访客' }}</div>
+        <div class="visitor-name">{{ displayName || '匿名访客' }}</div>
         <a
-          v-if="visitor.uin"
+          v-if="visitor.visitor.uin"
           class="visitor-link"
-          :href="`https://user.qzone.qq.com/${visitor.uin}`"
+          :href="`https://user.qzone.qq.com/${visitor.visitor.uin}`"
           target="_blank"
           rel="noopener"
         >
@@ -33,11 +33,11 @@
       </div>
 
       <!-- 查看的内容 -->
-      <section v-if="shuoshuoes.length" class="visit-section">
-        <h4 class="section-title">查看了说说 · {{ shuoshuoes.length }}</h4>
+      <section v-if="messages.length" class="visit-section">
+        <h4 class="section-title">查看了说说 · {{ messages.length }}</h4>
         <ul class="visit-list">
-          <li v-for="item in shuoshuoes" :key="item.id" class="visit-item">
-            <span class="visit-name" v-html="formatContent(item.name || '（无标题）')"></span>
+          <li v-for="item in messages" :key="item.id" class="visit-item">
+            <span class="visit-name" v-html="formatContent(item.title || '（无标题）')"></span>
             <a
               v-if="item.url"
               :href="item.url"
@@ -52,24 +52,38 @@
       <section v-if="blogs.length" class="visit-section">
         <h4 class="section-title">查看了日志 · {{ blogs.length }}</h4>
         <ul class="visit-list">
-          <li v-for="(item, i) in blogs" :key="`b-${i}`" class="visit-item">
-            <span class="visit-name" v-html="formatContent(item.name || '（无标题）')"></span>
+          <li v-for="item in blogs" :key="item.id" class="visit-item">
+            <span class="visit-name" v-html="formatContent(item.title || '（无标题）')"></span>
+            <a
+              v-if="item.url"
+              :href="item.url"
+              class="visit-link"
+              target="_blank"
+              rel="noopener"
+            >查看原文</a>
           </li>
         </ul>
       </section>
 
-      <section v-if="photoes.length" class="visit-section">
-        <h4 class="section-title">查看了相册 · {{ photoes.length }}</h4>
+      <section v-if="photos.length" class="visit-section">
+        <h4 class="section-title">查看了相册 · {{ photos.length }}</h4>
         <ul class="visit-list">
-          <li v-for="(item, i) in photoes" :key="`p-${i}`" class="visit-item">
-            <span class="visit-name" v-html="formatContent(item.name || '（无标题）')"></span>
+          <li v-for="item in photos" :key="item.id" class="visit-item">
+            <span class="visit-name" v-html="formatContent(item.title || '（无标题）')"></span>
             <img
-              v-if="item.custom_filepath || item.custom_url"
+              v-if="mediaUrl(item.image)"
               class="visit-thumb"
-              :src="resolveModulePath(item.custom_filepath || item.custom_url || '', 'Visitors')"
-              :alt="item.name"
+              :src="mediaUrl(item.image)"
+              :alt="item.title"
               loading="lazy"
             />
+            <a
+              v-if="item.url"
+              :href="item.url"
+              class="visit-link"
+              target="_blank"
+              rel="noopener"
+            >查看原文</a>
           </li>
         </ul>
       </section>
@@ -77,26 +91,33 @@
       <section v-if="shares.length" class="visit-section">
         <h4 class="section-title">查看了分享 · {{ shares.length }}</h4>
         <ul class="visit-list">
-          <li v-for="(item, i) in shares" :key="`s-${i}`" class="visit-item">
-            <span class="visit-name" v-html="formatContent(item.name || '（无标题）')"></span>
+          <li v-for="item in shares" :key="item.id" class="visit-item">
+            <span class="visit-name" v-html="formatContent(item.title || '（无标题）')"></span>
+            <a
+              v-if="item.url"
+              :href="item.url"
+              class="visit-link"
+              target="_blank"
+              rel="noopener"
+            >查看原文</a>
           </li>
         </ul>
       </section>
 
       <!-- 同期其他访客 -->
-      <section v-if="uins.length" class="visit-section">
-        <h4 class="section-title">同期访问的访客 · {{ uins.length }}</h4>
+      <section v-if="coVisitors.length" class="visit-section">
+        <h4 class="section-title">同期访问的访客 · {{ coVisitors.length }}</h4>
         <ul class="visit-list visit-list-inline">
-          <li v-for="(item, i) in uins" :key="`u-${i}`" class="visit-inline">
-            <span class="visit-name">{{ item.name || '匿名' }}</span>
-            <span class="visit-time">{{ formatUnixTime(item.time) }}</span>
+          <li v-for="(item, i) in coVisitors" :key="`u-${item.person.uin}-${i}`" class="visit-inline">
+            <span class="visit-name">{{ personName(item.person) || item.person.uin || '匿名' }}</span>
+            <span class="visit-time">{{ formatTime(item.visitedAt) }}</span>
           </li>
         </ul>
       </section>
 
       <!-- 空内容提示 -->
       <div
-        v-if="!shuoshuoes.length && !blogs.length && !photoes.length && !shares.length && !uins.length"
+        v-if="!messages.length && !blogs.length && !photos.length && !shares.length && !coVisitors.length"
         class="empty-tip"
       >
         该访客记录未关联查看的具体内容（可能是主页访问）。
@@ -109,7 +130,8 @@
 import { computed } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import DetailSheet from '@/components/common/DetailSheet.vue'
-import { formatContent, resolveModulePath, formatUnixTime } from '@/utils/formatContent'
+import { formatContent, formatTime, mediaUrl } from '@/utils/formatContent'
+import { personName } from '@/utils/people'
 import type { Visitor, VisitorIndex } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -128,17 +150,24 @@ const visible = computed({
   set: v => emit('update:modelValue', v)
 })
 
+const displayName = computed(() => {
+  const name = personName(props.visitor?.visitor, '')
+  return name || personName(props.index?.visitor, '')
+})
+
 const titleText = computed(() => {
-  const name = props.index?.name || props.visitor?.name || '访客'
-  const time = props.index?.time || (props.visitor ? formatUnixTime(props.visitor.time) : '')
+  const name = displayName.value || '访客'
+  const time = props.visitor
+    ? (formatTime(props.visitor.visitedAt) || formatTime(props.index?.visitedAt || 0))
+    : formatTime(props.index?.visitedAt || 0)
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 
-const shuoshuoes = computed(() => props.visitor?.shuoshuoes || [])
-const blogs = computed(() => props.visitor?.blogs || [])
-const photoes = computed(() => props.visitor?.photoes || [])
-const shares = computed(() => props.visitor?.shares || [])
-const uins = computed(() => props.visitor?.uins || [])
+const messages = computed(() => props.visitor?.viewed.messages || [])
+const blogs = computed(() => props.visitor?.viewed.blogs || [])
+const photos = computed(() => props.visitor?.viewed.photos || [])
+const shares = computed(() => props.visitor?.viewed.shares || [])
+const coVisitors = computed(() => props.visitor?.coVisitors || [])
 
 function handleClose() {
   emit('close')

@@ -17,30 +17,33 @@ import {
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
+/** UTC+8 墙上时间字符串 → Unix 秒 */
+const ts = (s) => Date.parse(`${s.replace(' ', 'T')}+08:00`) / 1000;
+
 const baseMessages = [
-  { tid: 'm1', time: '2023-01-01 10:00:00', title: '2023 的第一条说说，记录生活', imgCount: 2, commentCount: 3, likeCount: 5 },
-  { tid: 'm2', time: '2024-01-02 23:30:00', title: '深夜的碎碎念', imgCount: 0, commentCount: 1, likeCount: 2 },
-  { tid: 'm3', time: '2024-01-03 23:40:00', title: '连续第二天', imgCount: 1, commentCount: 0, likeCount: 0 },
-  { tid: 'm4', time: '2024-03-08 09:10:00', title: '隔了两个月，去北京', imgCount: 0, commentCount: 4, likeCount: 6 },
+  { id: 'm1', createdAt: ts('2023-01-01 10:00:00'), summary: '2023 的第一条说说，记录生活', imageCount: 2, videoCount: 0, commentCount: 3, likeCount: 5, thumbs: [] },
+  { id: 'm2', createdAt: ts('2024-01-02 23:30:00'), summary: '深夜的碎碎念', imageCount: 0, videoCount: 0, commentCount: 1, likeCount: 2, thumbs: [] },
+  { id: 'm3', createdAt: ts('2024-01-03 23:40:00'), summary: '连续第二天', imageCount: 1, videoCount: 0, commentCount: 0, likeCount: 0, thumbs: [] },
+  { id: 'm4', createdAt: ts('2024-03-08 09:10:00'), summary: '隔了两个月，去北京', imageCount: 0, videoCount: 0, commentCount: 4, likeCount: 6, thumbs: [] },
 ];
 
 const baseAlbums = [
-  { albumId: 'a1', name: '2023 的夏天', createTime: '2023-06-01 00:00:00', createTimestamp: 1685577600, photoCount: 10, coverUrl: '' },
-  { albumId: 'a2', name: '2024 的旅行', createTime: '2024-03-08 00:00:00', createTimestamp: 1709856000, photoCount: 25, coverUrl: '' },
-  { albumId: 'a3', name: '2024 的日常', createTime: '2024-05-01 00:00:00', createTimestamp: 1714521600, photoCount: 5, coverUrl: '' },
-  { albumId: 'a4', name: '2024 的另一个相册', createTime: '2024-06-01 00:00:00', createTimestamp: 1717200000, photoCount: 3, coverUrl: '' },
+  { id: 'a1', name: '2023 的夏天', createdAt: ts('2023-06-01 00:00:00'), photoCount: 10, updatedAt: 0, description: '', category: '', noAccess: false, commentCount: 0, likeCount: 0 },
+  { id: 'a2', name: '2024 的旅行', createdAt: ts('2024-03-08 00:00:00'), photoCount: 25, updatedAt: 0, description: '', category: '', noAccess: false, commentCount: 0, likeCount: 0 },
+  { id: 'a3', name: '2024 的日常', createdAt: ts('2024-05-01 00:00:00'), photoCount: 5, updatedAt: 0, description: '', category: '', noAccess: false, commentCount: 0, likeCount: 0 },
+  { id: 'a4', name: '2024 的另一个相册', createdAt: ts('2024-06-01 00:00:00'), photoCount: 3, updatedAt: 0, description: '', category: '', noAccess: false, commentCount: 0, likeCount: 0 },
 ];
 
 const baseFriends = [
-  { uin: 'f1', name: '老朋友', remark: '', groupName: '同学', addFriendTime: 1672531200, care: true, isFriend: true, deleted: false, intimacyScore: 8 },
-  { uin: 'f2', name: '普通朋友', remark: '', groupName: '同学', addFriendTime: 1672531200, care: false, isFriend: true, deleted: false, intimacyScore: 2 },
+  { uin: 'f1', nickname: '老朋友', remark: '', searchField: '', groupName: '同学', groupId: 1, addedAt: ts('2023-01-01 12:00:00'), care: true, isFriend: true, deleted: false, intimacyScore: 8, zoneAccess: null },
+  { uin: 'f2', nickname: '普通朋友', remark: '', searchField: '', groupName: '同学', groupId: 1, addedAt: ts('2023-01-01 12:00:00'), care: false, isFriend: true, deleted: false, intimacyScore: 2, zoneAccess: null },
 ];
 
 const baseVisitors = [
-  { uin: 'v1', name: '访客甲', time: '2024-01-02 12:00:00' },
-  { uin: 'v1', name: '访客甲', time: '2024-01-03 12:00:00' },
-  { uin: 'v1', name: '访客甲', time: '2024-01-04 12:00:00' },
-  { uin: 'v2', name: '<img src=x onerror=1>', time: '2024-03-08 12:00:00' },
+  { id: 'v1-1', visitor: { uin: 'v1', name: '访客甲' }, visitedAt: ts('2024-01-02 12:00:00') },
+  { id: 'v1-2', visitor: { uin: 'v1', name: '访客甲' }, visitedAt: ts('2024-01-03 12:00:00') },
+  { id: 'v1-3', visitor: { uin: 'v1', name: '访客甲' }, visitedAt: ts('2024-01-04 12:00:00') },
+  { id: 'v2-1', visitor: { uin: 'v2', name: '<img src=x onerror=1>' }, visitedAt: ts('2024-03-08 12:00:00') },
 ];
 
 const emptyOther = {
@@ -225,7 +228,7 @@ describe('年报索引聚合（v5.6.2）', () => {
     const all = makeStats();
     expect(all.totalPhotos).toBe(43);
     expect(all.albumCount).toBe(4);
-    expect(all.topAlbums.map((a) => a.albumId)).toEqual(['a2', 'a1', 'a3']);
+    expect(all.topAlbums.map((a) => a.id)).toEqual(['a2', 'a1', 'a3']);
     const y2023 = makeStats({ year: 2023 });
     expect(y2023.totalPhotos).toBe(10);
     expect(y2023.albumCount).toBe(1);
@@ -493,9 +496,9 @@ describe('年报章节内容（v5.6.2）', () => {
   it('文案中的用户名称统一转义（避免 v-html 注入）', () => {
     const s = makeStats({
       visitors: [
-        { uin: 'evil', name: '<img src=x onerror=1>', time: '2024-01-02 12:00:00' },
-        { uin: 'evil', name: '<img src=x onerror=1>', time: '2024-01-03 12:00:00' },
-        { uin: 'evil', name: '<img src=x onerror=1>', time: '2024-01-04 12:00:00' },
+        { id: 'evil-1', visitor: { uin: 'evil', name: '<img src=x onerror=1>' }, visitedAt: ts('2024-01-02 12:00:00') },
+        { id: 'evil-2', visitor: { uin: 'evil', name: '<img src=x onerror=1>' }, visitedAt: ts('2024-01-03 12:00:00') },
+        { id: 'evil-3', visitor: { uin: 'evil', name: '<img src=x onerror=1>' }, visitedAt: ts('2024-01-04 12:00:00') },
       ],
     });
     const chapters = buildChapters(s, loadedDetail);

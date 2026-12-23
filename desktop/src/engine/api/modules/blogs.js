@@ -94,7 +94,7 @@ const API_MODULE_BLOGS = {
             "pos": page * QZone_Config.Blogs.pageSize,
             "num": QZone_Config.Blogs.pageSize,
             "sortType": "0",
-            "absType": QZone_Config.Blogs.viewType || '0', // 视图类型，0:列表视图，1:摘要视图
+            "absType": "1", // 视图类型，0:列表视图，1:摘要视图（固定摘要视图，保留原默认行为）
             "source": "0",
             "rand": Math.random(),
             "ref": "qzone",

@@ -443,38 +443,6 @@ QZoneCollectors.Blogs = {
   },
 
   /**
-   * 处理日志列表的图片（迁移自 modules/blogs.js handerListImages）
-   * @param {Array} items 日志列表
-   */
-  handerListImages: async(items) => {
-    if (QZone_Config.Blogs.exportType !== 'HTML' || QZone_Config.Blogs.viewType !== '1' || API.Common.isQzoneUrl()) {
-        // 非HTMl备份、非摘要模式、QQ空间外链，无需处理列表图片
-        return;
-    }
-    for (const item of items) {
-        if (!API.Common.isNewItem(item)) {
-            // 列表由新到旧，只要遍历到旧项，后续的都是旧的，跳出循环
-            break;
-        }
-        const images = item.img || [];
-        for (const image of images) {
-            // 图片地址
-            const url = API.Utils.toHttp(image.url);
-
-            // 添加下载任务
-            const uid = API.Utils.newSimpleUid(8, 16);
-            const suffix = await API.Utils.autoFileSuffix(url);
-            image.custom_url = uid + suffix;
-
-            API.Utils.newDownloadTask('Blogs', url, 'Blogs/images', image.custom_url, item);
-
-            // 备份的显示地址
-            image.custom_url = 'images/' + image.custom_url;
-        }
-    }
-  },
-
-  /**
    * 处理日志内容的图片（迁移自 modules/blogs.js handerContentImages）
    * @param {object} item 日志
    * @param {Array} images 图片元素列表
@@ -484,8 +452,6 @@ QZoneCollectors.Blogs = {
         // 无图片不处理
         return item;
     }
-    // 导出类型
-    const exportType = QZone_Config.Blogs.exportType;
     for (let i = 0; i < images.length; i++) {
         const $img = $(images[i]);
         // 处理相对协议
@@ -503,7 +469,7 @@ QZoneCollectors.Blogs = {
             API.Utils.newDownloadTask('Blogs', url, 'Blogs/images', custom_filename, item);
 
             // 新的图片离线地址
-            url = 'MarkDown' === exportType ? '../images/' + custom_filename : 'images/' + custom_filename;
+            url = 'images/' + custom_filename;
         }
 
         // 修改日志中的图片链接
@@ -538,8 +504,6 @@ QZoneCollectors.Blogs = {
         // 无图片不处理
         return item;
     }
-    // 导出类型
-    const exportType = QZone_Config.Blogs.exportType;
     for (let i = 0; i < embeds.length; i++) {
         const $embed = $(embeds[i]);
         const data_type = $embed.attr('data-type');
@@ -568,7 +532,7 @@ QZoneCollectors.Blogs = {
                         API.Utils.newDownloadTask('Blogs', vurl, 'Blogs/images', custom_filename, item);
 
                         // 新的图片离线地址
-                        vurl = 'MarkDown' === exportType ? '../images/' + custom_filename : 'images/' + custom_filename;
+                        vurl = 'images/' + custom_filename;
                     }
                     $embed.replaceWith('<video src="{0}" height="auto" width="100%" controls="controls" ></video>'.format(vurl));
                 } else {

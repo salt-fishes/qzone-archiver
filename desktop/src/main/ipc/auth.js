@@ -18,6 +18,9 @@ import { loginViewManager } from '../services/login-view.js';
 import { configStore } from '../services/config-store.js';
 import { logger } from '../services/logger.js';
 import { taskMachine } from '../services/task-machine.js';
+import { readQzoneCookieHeader } from '../services/qzone-api-host.js';
+import { queryLoginStatus } from '../services/qzone-queries.js';
+import QZoneFields from '../../shared/qzone-fields.cjs';
 import { Channels, PushChannels } from '../../shared/ipc-contract.mjs';
 
 /** 登录成功后跳转新建任务的延迟秒数（与 LoginSuccessNotifier.vue 一致，由 main.login-notice.test.mjs 守卫） */
@@ -75,14 +78,31 @@ function saveCachedProfile(profile) {
   }
 }
 
+/**
+ * 登录者资料查询：主进程 Node 内核直连 persist:qzone session（不依赖引擎窗注入）；
+ * 无身份/异常时回退引擎命令，兼容旧启动路径。
+ * @returns {Promise<any>}
+ */
+async function resolveLoginDetail() {
+  try {
+    const detail = await queryLoginStatus({
+      readCookieHeader: () => readQzoneCookieHeader(session.fromPartition('persist:qzone')),
+    });
+    if (detail && (detail.loggedIn || detail.nickname)) return detail;
+  } catch (e) {
+    logger.warn(`[auth] 主进程登录态查询失败，回退引擎：${e?.message || e}`);
+  }
+  return engineBridge.getLoginStatus().catch(() => null);
+}
+
 /** 检测当前登录状态（p_skey 为登录凭证，httpOnly 只能从 session 读） */
 export async function getAuthStatus() {
   const pSkey = await engineBridge.getCookie('p_skey');
   if (!pSkey) {
     return { loggedIn: false };
   }
-  const detail = await engineBridge.getLoginStatus().catch(() => null);
-  const qqNumber = detail?.qqNumber || (await engineBridge.getCookie('uin').then(cleanUin));
+  const detail = await resolveLoginDetail();
+  const qqNumber = detail?.qqNumber || (await engineBridge.getCookie('uin').then((v) => QZoneFields.cleanUin(v)));
   const status = {
     loggedIn: true,
     qqNumber,
@@ -137,7 +157,7 @@ function scheduleNicknameRetry() {
       return;
     }
     try {
-      const detail = await engineBridge.getLoginStatus();
+      const detail = await resolveLoginDetail();
       if (!detail?.nickname) return;
       saveCachedProfile(detail);
       stopNicknameRetry();
@@ -169,7 +189,7 @@ function ensureEngineWindow(startUrl) {
 
 /** 由 QQ 号构造个人空间地址（引擎窗口必须落在 user.qzone.qq.com，不能在 i.qq.com 登录页注入） */
 function userSpaceUrl(status) {
-  const uin = String(status?.qqNumber || '').replace(/\D/g, '');
+  const uin = QZoneFields.cleanUin(status?.qqNumber);
   return uin ? `https://user.qzone.qq.com/${uin}` : '';
 }
 
@@ -308,7 +328,7 @@ export function registerAuthIpc() {
   });
 
   ipcMain.handle(Channels.auth.getOverview, async () => {
-    const detail = await engineBridge.getLoginStatus().catch(() => null);
+    const detail = await resolveLoginDetail().catch(() => null);
     return detail || { loggedIn: false };
   });
 
@@ -346,9 +366,4 @@ export function registerAuthIpc() {
     sendToUi(PushChannels.authStatusChanged, { loggedIn: false });
     return null;
   });
-}
-
-function cleanUin(v) {
-  const m = /\d+/.exec(v || '');
-  return m ? m[0] : '';
 }

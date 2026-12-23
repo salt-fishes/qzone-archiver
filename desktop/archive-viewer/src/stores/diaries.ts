@@ -1,28 +1,24 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { DiaryIndex, Diary } from '@/types'
+import type { ArticleIndex, Article } from '@/types'
 import { loadDiariesIndex, loadDiariesByYear } from '@/api/data-loader'
+import { yearKey } from '@/utils/formatContent'
 
 export const useDiariesStore = defineStore('diaries', () => {
-  /** 轻量索引（启动时加载） */
-  const index = ref<DiaryIndex[]>([])
-  /** 按年份缓存全量数据 */
-  const yearCache = ref<Map<string, Diary[]>>(new Map())
-  /** 已加载完成的年份集合 */
+  const index = ref<ArticleIndex[]>([])
+  const yearCache = ref<Map<string, Article[]>>(new Map())
   const loadedYears = ref<Set<string>>(new Set())
-  /** 当前加载中的年份集合 */
   const loadingYears = ref<Set<string>>(new Set())
 
   const loading = ref(false)
-  const error = ref<string>('')
+  const error = ref('')
 
   const total = computed(() => index.value.length)
 
-  /** 按年份分组的索引（用于侧边栏目录树与年份跳转） */
   const yearGroups = computed(() => {
-    const map = new Map<string, DiaryIndex[]>()
+    const map = new Map<string, ArticleIndex[]>()
     for (const item of index.value) {
-      const year = (item.time || '').substring(0, 4)
+      const year = yearKey(item.createdAt)
       if (!year) continue
       if (!map.has(year)) map.set(year, [])
       map.get(year)!.push(item)
@@ -30,7 +26,6 @@ export const useDiariesStore = defineStore('diaries', () => {
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]))
   })
 
-  /** 启动时加载索引 */
   async function init() {
     if (index.value.length > 0 || loading.value) return
     loading.value = true
@@ -39,14 +34,13 @@ export const useDiariesStore = defineStore('diaries', () => {
       index.value = await loadDiariesIndex()
     } catch (e: any) {
       error.value = e?.message || '日记索引加载失败'
-      console.warn('[diariesStore] 日记索引加载失败，可能尚未导出', e)
+      console.warn('[diariesStore] 日记索引加载失败，档案可能未就绪', e)
     } finally {
       loading.value = false
     }
   }
 
-  /** 按需加载某年全量数据 */
-  async function loadYear(year: string | number): Promise<Diary[]> {
+  async function loadYear(year: string | number): Promise<Article[]> {
     const y = String(year)
     if (yearCache.value.has(y)) return yearCache.value.get(y)!
     if (loadingYears.value.has(y)) {
@@ -69,17 +63,11 @@ export const useDiariesStore = defineStore('diaries', () => {
     }
   }
 
-  /**
-   * 根据索引项获取单条日记全量数据。
-   * blogId 为唯一标识，优先用 blogId/blogid 精确匹配。
-   * 注意：不使用时间作为匹配条件——扩展端索引 time 用 12 小时制格式化，
-   * SPA 端 formatUnixTime 用 24 小时制，两者不一致会导致匹配失败。
-   */
-  async function getDiaryByIndex(idx: DiaryIndex): Promise<Diary | undefined> {
-    const year = (idx.time || '').substring(0, 4)
-    if (!year) return undefined
+  /** 按主键 id 在对应年份分片中查找日记全量 */
+  async function getDiaryByIndex(idx: ArticleIndex): Promise<Article | undefined> {
+    const year = yearKey(idx.createdAt)
     const items = await loadYear(year)
-    return items.find(d => d.blogId === idx.blogId || d.blogid === idx.blogId)
+    return items.find(d => d.id === idx.id)
   }
 
   return {

@@ -1,6 +1,7 @@
 // 全文搜索 hook —— 基于 FlexSearch Document 索引
-// 用于说说索引列表的关键字筛选（标题 + 时间）
+// 用于说说索引列表的关键字筛选（摘要 + 格式化时间）
 import { ref, watch, type Ref } from 'vue'
+import { formatTime } from '@/utils/formatContent'
 import type { MessageIndex } from '@/types'
 
 // 动态加载 flexsearch 模块，避免静态 import 在 ESM 模式下的解析问题
@@ -22,6 +23,14 @@ export function useFlexSearch(source: Ref<MessageIndex[]>) {
   /** 是否已构建索引（异步加载 lib 后才可用） */
   let indexed = false
 
+  function indexDoc(item: MessageIndex) {
+    return {
+      id: item.id,
+      summary: item.summary || '',
+      timeText: formatTime(item.createdAt)
+    }
+  }
+
   async function buildIndex() {
     if (!source.value.length) {
       index = null
@@ -30,8 +39,6 @@ export function useFlexSearch(source: Ref<MessageIndex[]>) {
       return
     }
     // 先同步填充 results，避免异步加载 flexsearch 期间的空窗期
-    // 否则首次进入 /messages?year=YYYY 时 VirtualList 不会渲染，
-    // jumpToYear 因 listRef 为 null 而失效（说说左侧年份跳转失败）
     results.value = source.value
     const lib = await ensureLib()
     index = new lib.Document({
@@ -39,11 +46,11 @@ export function useFlexSearch(source: Ref<MessageIndex[]>) {
       tokenize: 'full',
       optimize: true,
       document: {
-        id: 'tid',
-        index: ['title', 'time']
+        id: 'id',
+        index: ['summary', 'timeText']
       }
     })
-    source.value.forEach(item => index.add(item))
+    source.value.forEach(item => index.add(indexDoc(item)))
     indexed = true
     search(query.value)
   }
@@ -61,7 +68,7 @@ export function useFlexSearch(source: Ref<MessageIndex[]>) {
       (r.result || []).forEach((id: string) => idSet.add(String(id)))
     })
     // 保留原顺序，避免搜索后顺序跳动
-    results.value = source.value.filter(item => idSet.has(String(item.tid)))
+    results.value = source.value.filter(item => idSet.has(String(item.id)))
   }
 
   watch(source, () => {

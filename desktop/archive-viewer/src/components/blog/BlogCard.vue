@@ -1,5 +1,5 @@
 <template>
-  <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
+  <ArchiveEntry :time="formatTime(index.createdAt)" :clickable="clickable" @click="handleClick">
     <template #tag>
       <span class="entry-type-tag">日志</span>
     </template>
@@ -43,26 +43,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ArchiveEntry from '@/components/common/ArchiveEntry.vue'
-import { stripFormatting } from '@/utils/formatContent'
-import type { BlogIndex } from '@/types'
+import { formatTime, stripFormatting } from '@/utils/formatContent'
+import type { ArticleIndex } from '@/types'
 
 const props = withDefaults(defineProps<{
-  index: BlogIndex
+  index: ArticleIndex
   clickable?: boolean
 }>(), {
   clickable: true
 })
 
-const emit = defineEmits<{ open: [index: BlogIndex] }>()
+const emit = defineEmits<{ open: [index: ArticleIndex] }>()
 
 // 无标题时显示占位文案
 const displayTitle = computed(() => props.index.title || '(无标题)')
-// 摘要去格式化后展示；旧导出器会把内部 effect1 写进 desc（纯数字，如 134218249），
-// 不是正文摘要，直接忽略，避免卡片出现无意义数字
-const displayDesc = computed(() => {
-  const clean = stripFormatting(props.index.desc || '')
-  return /^\d+$/.test(clean) ? '' : clean
-})
+// 摘要：v2 summary 已是正文纯文本摘要
+const displayDesc = computed(() => stripFormatting(props.index.summary || ''))
 
 function handleClick() {
   if (props.clickable) emit('open', props.index)

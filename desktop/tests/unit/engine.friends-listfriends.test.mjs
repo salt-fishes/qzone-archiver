@@ -45,6 +45,9 @@ function makeCtx({ getFriends, getSortFriends }) {
   };
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
+  vm.runInContext(readFileSync(join(ROOT, 'src/shared/qzone-fields.cjs'), 'utf8'), ctx, {
+    filename: 'shared/qzone-fields.cjs',
+  });
   vm.runInContext(readFileSync(join(engineRoot, 'tasks/orchestrator.js'), 'utf8'), ctx, {
     filename: 'tasks/orchestrator.js',
   });
@@ -67,6 +70,7 @@ describe('F①/F③ listFriends 字段映射', () => {
             { uin: 111, nick: '昵称子', remark: '备注意', searchField: '111 备注意 昵称子 yc sx' },
             { uin: 222, name: '旧名丁' },
             { uin: 444, nickname: '别名戊' },
+            { uin: 555, name: '名单', remark: '备注戊', img: 'http://qlogo1.store.qq.com/qzone/555/555/30' },
           ],
         },
       },
@@ -79,7 +83,8 @@ describe('F①/F③ listFriends 字段映射', () => {
     expect(r.friends[0].searchField).toBe('111 备注意 昵称子 yc sx');
     expect(r.friends[1].nickname).toBe('旧名丁'); // name 兜底
     expect(r.friends[2].nickname).toBe('别名戊'); // nickname 兜底
-    expect(r.friends[0].avatar).toContain('111'); // 无 avatar → qlogo 兜底
+    expect(r.friends[0].avatar).toContain('111'); // 无 avatar/img → qlogo 兜底
+    expect(r.friends[3].avatar).toBe('http://qlogo1.store.qq.com/qzone/555/555/30'); // img 头像优先
   });
 
   it('getFriends 异常 → 回退 getSortFriends，取值口径一致', async () => {
@@ -103,9 +108,11 @@ describe('F①/F③ listFriends 字段映射', () => {
     expect(r.error).toContain('获取好友列表失败');
   });
 
-  it('静态守卫：mapItems 必须读 it.nick（回退单读 it.nickname 立刻红）', () => {
+  it('静态守卫：listFriends 统一走共享 QZoneFields（不再内联字段映射）', () => {
     const code = readFileSync(join(engineRoot, 'tasks/orchestrator.js'), 'utf8');
-    expect(code).toMatch(/it\.nick \|\| it\.nickname \|\| it\.name/);
-    expect(code).not.toContain('nickname: it.nickname || ');
+    expect(code).toContain('window.QZoneFields');
+    expect(code).toContain('fields.normalizeFriendList');
+    expect(code).toContain('fields.mergeFriendItems');
+    expect(code).not.toContain('nickname: it.nick ||');
   });
 });

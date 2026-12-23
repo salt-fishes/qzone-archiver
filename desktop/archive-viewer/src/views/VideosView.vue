@@ -60,7 +60,7 @@
       <div v-else class="video-grid">
         <VideoCard
           v-for="(item, i) in visibleVideos"
-          :key="`${item.vid}_${item.uploadTime}`"
+          :key="item.id"
           :index="item"
           :clickable="true"
           variant="grid"
@@ -93,7 +93,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import VideoCard from '@/components/video/VideoCard.vue'
 import VideoDetailModal from '@/components/video/VideoDetailModal.vue'
-import { stripFormatting } from '@/utils/formatContent'
+import { formatTime, stripFormatting, yearKey } from '@/utils/formatContent'
 import type { Video, VideoIndex } from '@/types'
 
 const route = useRoute()
@@ -129,19 +129,19 @@ const baseResults = computed<VideoIndex[]>(() => {
   const lower = kw.toLowerCase()
   return videosStore.index.filter(item => {
     const title = stripFormatting(item.title || '').toLowerCase()
-    const desc = stripFormatting(item.desc || '').toLowerCase()
-    const vid = (item.vid || '').toLowerCase()
-    const time = (item.time || '').toLowerCase()
+    const desc = stripFormatting(item.summary || '').toLowerCase()
+    const id = (item.id || '').toLowerCase()
+    const time = formatTime(item.createdAt).toLowerCase()
     return (
       title.includes(lower) ||
       desc.includes(lower) ||
-      vid.includes(lower) ||
+      id.includes(lower) ||
       time.includes(lower)
     )
   })
 })
 
-const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+const results = computed(() => sortByTime(baseResults.value, it => it.createdAt, sortOrder.value))
 
 const searchMeta = computed(() => {
   if (query.value) {
@@ -183,7 +183,7 @@ async function handleOpen(idx: VideoIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => yearKey(item.createdAt) === year)
   if (pos < 0) return
   // 目标尚未渲染（分批）时，先把分页扩到包含该位置
   if (pos >= visibleCount.value) {

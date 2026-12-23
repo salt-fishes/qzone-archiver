@@ -1,0 +1,1 @@
+callback({ code:'0', subcode:'0', message:'operation success', data:{ aboutHostFeeds_new_cnt:0, replyHostFeeds_new_cnt:0, myFeeds_new_cnt:0, friendFeeds_new_cnt:0, friendFeeds_newblog_cnt:0, friendFeeds_newphoto_cnt:0, specialCareFeeds_new_cnt:0, totalcount:0, todaycount:0, hasMoreFeeds:false } })

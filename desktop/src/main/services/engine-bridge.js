@@ -51,18 +51,16 @@ function commandTimeout(name) {
 
 /** 注入顺序（依赖关系：适配器 → 运行时库 → 基础工具 → 五层 → runner） */export const ENGINE_SCRIPTS = [
   'desktop-adapters.js',
+  '../shared/qzone-fields.cjs', // 字段统一归一化（主进程/引擎共用单一实现）
+  '../shared/archive-v2.cjs', // v2 档案共享归一化/序列化（依赖 qzone-fields）
   'vendor/jquery/jquery.min.js',
   'vendor/lodash/lodash.min.js',
   'vendor/json/json5.min.js', // v5.6.2：toJson 脏 JSON 兜底（JSON5.parse）
   'vendor/json/jsonrepair.min.js', // v5.6.2：toJson 脏 JSON 兜底（JSONRepair.jsonrepair）
-  'vendor/turndown/turndown.js',
-  'vendor/template/template.js',
-  'vendor/sheetjs/xlsx.lite.js',
   'utils.js',
   'config.js',
   'module-error.js', // P2-5：模块级错误协议，须先于 modules/* 注入
   'emoticons.js',
-  'templates-compiled.js',
   // P2-1：api.js 拆分为基础层 + 模块接口层 + 装配器（逐字搬迁，注入顺序见架构改造计划 §4.1）
   'api/rest-urls.js',
   'api/request.js',

@@ -11,8 +11,8 @@
     <DetailSheet v-else>
       <!-- 元数据栏 -->
       <div class="detail-meta">
-        <span class="meta">{{ index?.createTime || formatUnixTime(album?.createtime || 0) }}</span>
-        <span v-if="displayClassName" class="meta meta-tag">{{ displayClassName }}</span>
+        <span class="meta">{{ formatTime(album?.createdAt || index?.createdAt || 0) || '——' }}</span>
+        <span v-if="displayCategory" class="meta meta-tag">{{ displayCategory }}</span>
         <span v-if="modifyTimeText" class="meta">修改于 {{ modifyTimeText }}</span>
         <span class="meta">{{ isNoAccess ? '未采集' : `照片 ${photoList.length}` }}</span>
       </div>
@@ -22,9 +22,9 @@
 
       <!-- 描述（未备份相册详情分片可能缺失，全部可选访问） -->
       <div
-        v-if="album?.desc"
+        v-if="album?.description"
         class="detail-text"
-        v-html="formatContent(album?.desc || '')"
+        v-html="formatContent(album?.description || '')"
       ></div>
 
       <!-- 未备份（无权限相册）：明确说明原因，不再显示空白网格 -->
@@ -111,50 +111,8 @@
         <div v-if="hasMore" ref="sentinelEl" class="grid-sentinel" aria-hidden="true"></div>
       </section>
 
-      <!-- 评论树 -->
-      <section v-if="comments.length" class="detail-section">
-        <h4 class="section-title">评论 · {{ comments.length }}</h4>
-        <ul class="comment-list">
-          <li v-for="(c, i) in comments" :key="`c-${i}`" class="comment-item">
-            <div class="comment-head">
-              <a
-                v-if="c.poster?.id"
-                class="comment-name"
-                :href="`https://user.qzone.qq.com/${c.poster.id}`"
-                target="_blank"
-                rel="noopener"
-              >
-                {{ c.poster.name || c.poster.id }}
-              </a>
-              <span v-else class="comment-name">{{ c.poster?.name || c.poster?.nick || '匿名' }}</span>
-              <span v-if="c.postTime" class="comment-time">{{ formatUnixTime(c.postTime) }}</span>
-            </div>
-            <div class="comment-content" v-html="formatContent(c.content || '', { plainMentions: true })"></div>
-            <!-- 二级回复 -->
-            <ul v-if="c.replies?.length" class="reply-list">
-              <li v-for="(r, j) in c.replies" :key="`r-${i}-${j}`" class="reply-item">
-                <span class="reply-arrow">↳</span>
-                <div class="reply-body">
-                  <div class="reply-head">
-                    <a
-                      v-if="r.poster?.id"
-                      class="reply-name"
-                      :href="`https://user.qzone.qq.com/${r.poster.id}`"
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      {{ r.poster.name || r.poster.id }}
-                    </a>
-                    <span v-else class="reply-name">{{ r.poster?.name || r.poster?.nick || '匿名' }}</span>
-                    <span v-if="r.postTime" class="reply-time">{{ formatUnixTime(r.postTime) }}</span>
-                  </div>
-                  <div class="reply-content" v-html="formatContent(r.content || '', { plainMentions: true })"></div>
-                </div>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </section>
+      <!-- 评论树：直接展示在详情下方 -->
+      <CommentList :comments="comments" />
     </DetailSheet>
 
     <!-- 子模态：点赞列表 -->
@@ -177,19 +135,10 @@ import VideoCover from '@/components/common/VideoCover.vue'
 import MediaViewer from '@/components/common/MediaViewer.vue'
 import type { MediaItem } from '@/components/common/MediaViewer.vue'
 import LikesModal from '@/components/common/LikesModal.vue'
-import { formatContent, formatUnixTime } from '@/utils/formatContent'
+import CommentList from '@/components/common/CommentList.vue'
+import { formatContent, formatTime } from '@/utils/formatContent'
 import { isAlbumVideo, albumPhotoThumb, albumVideoSrc } from '@/utils/albumPhoto'
-import type { Album, AlbumIndex, Photo, LikeItem } from '@/types'
-
-/** 相册评论（结构沿用扩展端，与 ShareComment/VideoComment 兼容） */
-interface AlbumComment {
-  poster?: { id?: number | string; name?: string; nick?: string; [k: string]: any }
-  content?: string
-  /** unix 秒 */
-  postTime?: number
-  replies?: AlbumComment[]
-  [key: string]: any
-}
+import type { Album, AlbumIndex, Photo, Comment } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -214,41 +163,31 @@ const photoErrors = ref<Record<number, boolean>>({})
 
 const titleText = computed(() => {
   const name = props.album?.name || props.index?.name || '相册'
-  const time = props.index?.createTime || (props.album?.createtime ? formatUnixTime(props.album.createtime) : '')
+  const time = formatTime(props.album?.createdAt || props.index?.createdAt || 0)
   return time ? `${name} · ${time.substring(0, 10)}` : name
 })
 
 const displayTitle = computed(() => props.album?.name || props.index?.name || '未命名相册')
-const displayClassName = computed(() => props.album?.className || props.index?.className || '')
-const modifyTimeText = computed(() => {
-  if (props.index?.modifyTime) return props.index.modifyTime
-  if (props.album?.modifytime) return formatUnixTime(props.album.modifytime)
-  return ''
-})
+const displayCategory = computed(() => props.album?.category || props.index?.category || '')
+const modifyTimeText = computed(() => formatTime(props.album?.updatedAt || props.index?.updatedAt || 0))
 
-const photoList = computed<Photo[]>(() => props.album?.photoList || [])
+const photoList = computed<Photo[]>(() => props.album?.photos || [])
 
-/** 无权限相册（未备份）：索引标记或原始数据 allowAccess=0 */
-const isNoAccess = computed(() => props.index?.noAccess === true || props.album?.allowAccess === 0)
+/** 无权限相册（未备份） */
+const isNoAccess = computed(() => props.index?.noAccess === true || props.album?.noAccess === true)
 /** 空相册：有权限但 0 张照片 */
 const isEmptyAlbum = computed(() => !isNoAccess.value && photoList.value.length === 0)
 
 // ============ 分批渲染（大相册性能优化） ============
-/** 每批渲染的照片数量 */
 const BATCH = 120
-/** 当前已渲染数量 */
 const visibleCount = ref(BATCH)
-/** 是否还有未渲染的照片 */
 const hasMore = computed(() => visibleCount.value < photoList.value.length)
 
-/** 网格条目：预计算好展示所需字段，避免模板内重复调用函数 */
 interface PhotoMedia {
   index: number
   photo: Photo
   isVideo: boolean
-  /** 缩略图/封面 URL */
   src: string
-  /** 视频源（仅视频条目有效） */
   videoSrc: string
 }
 
@@ -269,14 +208,12 @@ const mediaList = computed<PhotoMedia[]>(() => {
   return out
 })
 
-/** 加载下一批 */
 function loadMore() {
   if (hasMore.value) {
     visibleCount.value += BATCH
   }
 }
 
-// 分批加载哨兵：IntersectionObserver 检测滚动到网格末尾
 const sentinelEl = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 
@@ -287,7 +224,6 @@ function setupObserver() {
   observer = new IntersectionObserver(entries => {
     if (entries.some(e => e.isIntersecting)) {
       loadMore()
-      // 加载下一批后 sentinel 下移，重新触发检测
       nextTick(() => observer?.disconnect())
       nextTick(setupObserver)
     }
@@ -299,16 +235,11 @@ onBeforeUnmount(() => {
   observer?.disconnect()
 })
 
-const comments = computed<AlbumComment[]>(() => (props.album?.comments as AlbumComment[]) || [])
-const commentCount = computed(() => props.album?.comments?.length || props.index?.commentCount || comments.value.length)
+const comments = computed<Comment[]>(() => props.album?.comments || [])
+const commentCount = computed(() => props.album?.commentCount ?? comments.value.length)
 
-const likeList = computed<LikeItem[]>(() => props.album?.likes || props.album?.like?.list || [])
-const likeCount = computed(() => props.album?.like?.total || props.index?.likeCount || likeList.value.length)
-
-/**
- * 条目路径解析统一走 utils/albumPhoto（相册列表卡片与本网格共用）：
- * 视频条目取封面图（custom_pre_filepath），图片条目取原图（custom_filepath）
- */
+const likeList = computed(() => props.album?.likes || [])
+const likeCount = computed(() => props.album?.likeCount ?? likeList.value.length)
 
 // ============ 内嵌媒体预览（公共查看器：缩放 / 左右切换） ============
 const previewIndex = ref(-1)
@@ -353,10 +284,8 @@ function handleClose() {
 
 watch([visible, () => photoList.value.length], ([v]) => {
   if (v) {
-    // 每次打开重置分批渲染状态并挂载加载哨兵
     visibleCount.value = BATCH
     photoErrors.value = {}
-    // album 可能是异步加载（photoList 随后填充），photoList 就绪后再次挂载哨兵
     nextTick(setupObserver)
   } else {
     observer?.disconnect()

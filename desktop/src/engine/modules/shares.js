@@ -60,9 +60,6 @@ Object.assign(API.Shares, {
     addMediaToTasks: QZoneCollectors.Shares.addMediaToTasks,
     exportAllListToFiles: QZoneExporters.Shares.exportAllListToFiles,
     exportToSpa: QZoneExporters.Shares.exportToSpa,
-    exportToHtml: QZoneExporters.Shares.exportToHtml,
-    getMarkdown: QZoneExporters.Shares.getMarkdown,
-    exportToMarkdown: QZoneExporters.Shares.exportToMarkdown,
     exportToJson: QZoneExporters.Shares.exportToJson,
     addDownloadEmoticonTasks: QZoneCollectors.Shares.addDownloadEmoticonTasks,
 });

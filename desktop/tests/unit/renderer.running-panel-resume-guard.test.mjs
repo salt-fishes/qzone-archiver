@@ -35,4 +35,12 @@ describe('非用户暂停的恢复守卫（v5.5 M0 补 / M1 收敛到 TaskRunner
     expect(runnerSrc).toContain('canResumePaused(snap.pausedReason)');
     expect(runnerSrc).toContain('引擎会话已丢失，请取消本任务后重新发起备份');
   });
+
+  it('运行日志按时间顺序展示：最老在上、最新在下，并自动跟随底部', () => {
+    expect(panelSrc).not.toContain('[...bk.logs].reverse()');
+    expect(panelSrc).toContain('v-for="(l, i) in bk.logs"');
+    expect(panelSrc).toContain('ref="logListRef"');
+    expect(panelSrc).toContain('@scroll.passive="onLogScroll"');
+    expect(panelSrc).toContain('scrollLogsToBottom');
+  });
 });

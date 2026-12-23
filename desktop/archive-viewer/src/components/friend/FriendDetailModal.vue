@@ -23,10 +23,10 @@
         </div>
         <div class="head-info">
           <h3 class="detail-title">{{ displayName }}</h3>
-          <p v-if="friend.remark && friend.name && friend.remark !== friend.name" class="head-sub">
-            昵称 · {{ friend.name }}
+          <p v-if="friend.remark && nickname && friend.remark !== nickname" class="head-sub">
+            昵称 · {{ nickname }}
           </p>
-          <p class="head-sub head-uin">QQ · {{ friend.uin ?? index?.uin }}</p>
+          <p class="head-sub head-uin">QQ · {{ friend.uin || index?.uin }}</p>
         </div>
       </div>
 
@@ -58,16 +58,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import DetailSheet from '@/components/common/DetailSheet.vue'
-import { formatUnixTime, resolveCommonImagePath, buildQzoneAvatarUrl } from '@/utils/formatContent'
-import type { Friend, FriendIndex } from '@/types'
+import { formatTime } from '@/utils/formatContent'
+import { friendDisplayName, friendNickname, personAvatarFallback, personAvatarUrl } from '@/utils/people'
+import type { Friend } from '@/types'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
   friend: Friend | null
-  index: FriendIndex | null
+  index?: Friend | null
   loading?: boolean
 }>(), {
   loading: false
@@ -80,11 +81,17 @@ const visible = computed({
   set: v => emit('update:modelValue', v)
 })
 
-// 主标题：备注名 → 昵称 → QQ 号
+// 主标题：备注名 → 昵称 → QQ 号（统一走共享 QZoneFields.friendDisplayName）
 const displayName = computed(() => {
   const f = props.friend
   if (!f) return ''
-  return f.remark || f.name || (f.uin ? String(f.uin) : '(未知好友)')
+  return friendDisplayName(f, f.uin ? String(f.uin) : '(未知好友)')
+})
+
+// 昵称副行：统一走共享 friendNickname
+const nickname = computed(() => {
+  const f = props.friend
+  return f ? friendNickname(f) : ''
 })
 
 const titleText = computed(() => {
@@ -92,30 +99,33 @@ const titleText = computed(() => {
   return uin ? `${displayName.value} · ${uin}` : displayName.value
 })
 
-// 头像：本地 Common/images/ → 在线 qlogo → 占位字
-const avatarState = ref<'local' | 'remote' | 'none'>('local')
+// 头像：MediaRef（本地优先 / 远程回退）→ 在线 qlogo → 占位字
+const avatarState = ref<'primary' | 'fallback' | 'none'>('primary')
 
 const avatarSrc = computed(() => {
   const f = props.friend
   if (!f || avatarState.value === 'none') return ''
-  if (avatarState.value === 'remote') {
-    const uin = f.uin != null && f.uin !== '' ? String(f.uin) : ''
-    return buildQzoneAvatarUrl(uin)
-  }
-  // 优先本地已下载头像（custom_avatar = 'Common/images/{uin}'）
-  if (f.custom_avatar) return resolveCommonImagePath(f.custom_avatar)
-  if (f.avatar && /^https?:\/\//i.test(f.avatar)) return f.avatar
-  return ''
+  if (avatarState.value === 'fallback') return personAvatarFallback(f)
+  return personAvatarUrl(f)
 })
 
 function onAvatarError() {
-  if (avatarState.value === 'local') {
-    // 本地文件缺失，回退到在线头像
-    avatarState.value = 'remote'
-    return
+  const f = props.friend
+  if (!f) return
+  if (avatarState.value === 'primary') {
+    const fallback = personAvatarFallback(f)
+    if (fallback && fallback !== personAvatarUrl(f)) {
+      avatarState.value = 'fallback'
+      return
+    }
   }
   avatarState.value = 'none'
 }
+
+// 切换好友时重置头像回退状态
+watch(() => props.friend, () => {
+  avatarState.value = 'primary'
+})
 
 // 无头像时的占位字符（取 displayName 首字）
 const avatarFallback = computed(() => {
@@ -128,19 +138,16 @@ const groupLabel = computed(() => {
   return g ? `分组 · ${g}` : '分组 · (未分组)'
 })
 
-// 添加时间：优先索引已格式化字符串，回退全量数据的 addFriendTime（unix 秒）
+// 添加时间：v2 addedAt 为 Unix 秒
 const addTimeText = computed(() => {
-  if (props.index?.time) return `添加于 ${props.index.time.substring(0, 10)}`
-  const t = props.friend?.addFriendTime
-  if (t && Number.isFinite(t) && t > 0) {
-    const s = formatUnixTime(t)
-    return s ? `添加于 ${s.substring(0, 10)}` : ''
-  }
-  return ''
+  const t = props.friend?.addedAt ?? props.index?.addedAt ?? 0
+  if (!t || !Number.isFinite(t) || t <= 0) return ''
+  const s = formatTime(t)
+  return s ? `添加于 ${s.substring(0, 10)}` : ''
 })
 
 const isDeleted = computed(() => {
-  if (props.index?.deleted) return true
+  if (props.friend?.deleted ?? props.index?.deleted) return true
   if (props.friend?.isFriend === false) return false
   return false
 })

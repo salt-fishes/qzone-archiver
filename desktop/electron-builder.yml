@@ -30,6 +30,7 @@ directories:
 # 由 tests/unit/packaging.files-coverage.test.mjs 守住。
 files:
   - src/main/**/*
+  - src/api-kernel/**/*
   - src/preload/**/*
   - src/shared/**/*
   - src/engine/**/*
