@@ -5,6 +5,7 @@
     <div class="entry-date">
       <div class="entry-md">{{ mdText }}</div>
       <div class="entry-sub"><span>{{ yearText }}</span><span v-if="timeText">{{ timeText }}</span></div>
+      <div v-if="$slots.tag" class="entry-tag"><slot name="tag" /></div>
     </div>
 
     <!-- 主体 -->
@@ -79,8 +80,9 @@ function handleClick() {
 <style scoped>
 .archive-entry {
   display: grid;
-  grid-template-columns: 64px 1fr;
-  gap: var(--sp-3);
+  /* 收缩单条左侧占用：56px 日期列 + 16px 间距 + 8px 正文左距（原 64 + 24 + 16） */
+  grid-template-columns: 56px 1fr;
+  gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-2);
   border-bottom: var(--rule-dot);
   position: relative;
@@ -125,12 +127,20 @@ function handleClick() {
 
 :global(.vl-grid .archive-entry .entry-date) {
   display: flex;
+  flex-direction: row;
   align-items: baseline;
   gap: var(--sp-1);
   text-align: left;
   padding: 0 0 var(--sp-1);
   border-right: none;
   border-bottom: var(--rule-dot);
+}
+
+:global(.vl-grid .archive-entry .entry-tag) {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 0;
+  margin-left: 0;
 }
 
 :global(.vl-grid .archive-entry .entry-md) {
@@ -201,9 +211,13 @@ function handleClick() {
 }
 
 .entry-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
   font-family: var(--font-mono);
   text-align: right;
-  padding-right: var(--sp-2);
+  padding-right: var(--sp-1);
   border-right: var(--line-1);
 }
 
@@ -213,6 +227,7 @@ function handleClick() {
   color: var(--ink);
   line-height: 1.4;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .entry-sub {
@@ -221,12 +236,48 @@ function handleClick() {
   color: var(--ink-muted);
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 1px;
   letter-spacing: 0.04em;
 }
 
+/* 类型标签移入左侧日期列（日期 / 时间正下方），不再占用正文头部高度与宽度 */
+.entry-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.entry-tag :deep(.entry-type-tag),
+.entry-tag :deep(.entry-stamp-tag) {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-tag :deep(.entry-type-tag) {
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1px solid var(--ink-muted);
+}
+
+.entry-tag :deep(.entry-stamp-tag) {
+  color: var(--vermilion);
+  border: 1px solid var(--vermilion);
+}
+
 .entry-body {
-  padding-left: var(--sp-2);
+  padding-left: var(--sp-1);
   min-width: 0;
 }
 
@@ -237,6 +288,10 @@ function handleClick() {
   gap: var(--sp-2);
   margin-bottom: var(--sp-2);
   flex-wrap: wrap;
+}
+
+.entry-head:empty {
+  display: none;
 }
 
 /* 通用头部标签（编号/印章/类型）—— 各 Card 直接复用 */
@@ -438,6 +493,7 @@ function handleClick() {
     padding: var(--sp-4) var(--sp-3);
   }
   .entry-date {
+    flex-direction: row;
     text-align: left;
     border-right: none;
     border-bottom: var(--rule-dot);
@@ -449,7 +505,14 @@ function handleClick() {
   }
   .entry-sub {
     flex-direction: row;
+    align-items: baseline;
     gap: var(--sp-2);
+  }
+  .entry-tag {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 0;
+    margin-left: auto;
   }
   /* 触屏无悬停：CTA 常显 */
   .archive-entry :deep(.entry-stat-cta) {

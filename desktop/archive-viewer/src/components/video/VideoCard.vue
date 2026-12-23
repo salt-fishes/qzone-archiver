@@ -34,10 +34,11 @@
 
     <!-- 列表形态（默认）：沿用 ArchiveEntry 整行卡片 -->
     <ArchiveEntry v-else :time="index.time" :clickable="clickable" @click="handleClick">
-      <template #head>
+      <template #tag>
         <span class="entry-type-tag">视频</span>
+      </template>
+      <template v-if="!index.hasLocalVideo" #head>
         <span
-          v-if="!index.hasLocalVideo"
           class="entry-badge entry-badge-external"
           title="外部视频无本地文件"
         >外部</span>

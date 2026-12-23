@@ -1,6 +1,6 @@
 <template>
   <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
-    <template #head>
+    <template #tag>
       <span class="entry-type-tag">日记</span>
     </template>
 

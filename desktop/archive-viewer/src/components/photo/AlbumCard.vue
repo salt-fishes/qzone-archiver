@@ -5,8 +5,10 @@
     :class="['album-entry', { 'album-noaccess': isNoAccess }]"
     @click="handleClick"
   >
-    <template #head>
+    <template #tag>
       <span class="entry-type-tag">相册</span>
+    </template>
+    <template v-if="isNoAccess || isEmpty || index.className" #head>
       <span v-if="isNoAccess" class="album-badge album-badge-seal">未备份</span>
       <span v-else-if="isEmpty" class="album-badge album-badge-empty">空相册</span>
       <span v-if="index.className" class="album-class">{{ index.className }}</span>

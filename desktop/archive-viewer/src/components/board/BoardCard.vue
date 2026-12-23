@@ -1,5 +1,8 @@
 <template>
   <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
+    <template #tag>
+      <span class="entry-type-tag">留言</span>
+    </template>
     <template #head>
       <span class="entry-num">№ {{ index.uin }}</span>
       <span v-if="index.secret" class="entry-stamp-tag" title="私密留言，仅彼此可见">私密</span>

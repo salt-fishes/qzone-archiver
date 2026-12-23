@@ -1,5 +1,8 @@
 <template>
   <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
+    <template #tag>
+      <span class="entry-type-tag">访客</span>
+    </template>
     <template #head>
       <span class="entry-num">№ {{ index.uin }}</span>
       <span v-if="index.isHideVisit" class="entry-stamp-tag" title="隐身访问">隐身</span>

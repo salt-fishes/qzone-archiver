@@ -1,8 +1,10 @@
 <template>
   <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
-    <template #head>
+    <template #tag>
       <span class="entry-type-tag" :title="`分享类型：${index.typeLabel}`">{{ index.typeLabel }}</span>
-      <span v-if="index.nickname" class="entry-owner" :title="`分享人：${index.nickname}`">
+    </template>
+    <template v-if="index.nickname" #head>
+      <span class="entry-owner" :title="`分享人：${index.nickname}`">
         <span class="entry-owner-label">@</span>{{ displayNickname }}
       </span>
     </template>

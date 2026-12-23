@@ -1,9 +1,10 @@
 <template>
   <ArchiveEntry :time="index.time" :clickable="clickable" @click="handleClick">
-    <template #head>
+    <template #tag>
       <span class="entry-type-tag">日志</span>
+    </template>
+    <template v-if="index.category" #head>
       <span
-        v-if="index.category"
         class="entry-badge entry-badge-category"
         :title="`分类：${index.category}`"
       >{{ index.category }}</span>

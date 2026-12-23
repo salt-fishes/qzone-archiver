@@ -301,6 +301,82 @@ describe('可视范围优化（P4）', () => {
   });
 });
 
+describe('列表类型标签左移与分段折叠', () => {
+  it('ArchiveEntry 日期列承载类型标签并收缩单条左侧占用', () => {
+    const entry = readFileSync(join(SPA_SRC, 'components/common/ArchiveEntry.vue'), 'utf8');
+    expect(entry).toContain('<div v-if="$slots.tag" class="entry-tag"><slot name="tag" /></div>');
+    expect(entry).toMatch(/\.archive-entry\s*\{[^}]*grid-template-columns:\s*56px 1fr;/);
+    expect(entry).toMatch(/\.archive-entry\s*\{[^}]*gap:\s*var\(--sp-2\);/);
+    expect(entry).toMatch(/\.entry-body\s*\{[^}]*padding-left:\s*var\(--sp-1\);/);
+    expect(entry).toContain('.entry-head:empty');
+    // 标签必须位于 entry-date 列内，而不是 entry-head 区域
+    const dateBlock = entry.slice(entry.indexOf('<div class="entry-date">'), entry.indexOf('<div class="entry-body">'));
+    expect(dateBlock).toContain('<slot name="tag" />');
+    const tagCss = entry.slice(entry.indexOf('.entry-tag {'), entry.indexOf('.entry-body {'));
+    expect(tagCss).toContain('flex-direction: column');
+    expect(tagCss).toContain('align-items: flex-end');
+    expect(entry).toContain(':global(.vl-grid .archive-entry .entry-tag)');
+  });
+
+  it('所有 ArchiveEntry 卡片把类型标签放入 #tag，不再占用正文头部', () => {
+    const cards = [
+      'message/MessageCard.vue',
+      'blog/BlogCard.vue',
+      'diary/DiaryCard.vue',
+      'photo/AlbumCard.vue',
+      'favorite/FavoriteCard.vue',
+      'share/ShareCard.vue',
+      'board/BoardCard.vue',
+      'visitor/VisitorCard.vue',
+      'video/VideoCard.vue',
+    ];
+    for (const file of cards) {
+      const src = readFileSync(join(SPA_SRC, 'components', file), 'utf8');
+      expect(src, `${file} 缺少 #tag 插槽`).toContain('<template #tag>');
+      const tagStart = src.indexOf('<template #tag>');
+      const tagEnd = src.indexOf('</template>', tagStart);
+      const tagBlock = src.slice(tagStart, tagEnd);
+      expect(tagBlock, `${file} 的类型标签未移入 #tag`).toContain('entry-type-tag');
+      const headStart = src.indexOf('#head');
+      if (headStart > -1) {
+        expect(tagStart, `${file} 的 #head 仍写在 #tag 之前`).toBeLessThan(headStart);
+        const headBlock = src.slice(headStart, src.indexOf('</template>', headStart));
+        expect(headBlock, `${file} 的 #head 仍包含类型标签`).not.toContain('entry-type-tag');
+      }
+    }
+    // 留言 / 访客补齐类型标签
+    expect(readFileSync(join(SPA_SRC, 'components/board/BoardCard.vue'), 'utf8')).toContain('>留言</span>');
+    expect(readFileSync(join(SPA_SRC, 'components/visitor/VisitorCard.vue'), 'utf8')).toContain('>访客</span>');
+  });
+
+  it('分段头可点击折叠并暴露展开状态', () => {
+    const seg = readFileSync(join(SPA_SRC, 'components/common/SegmentHeader.vue'), 'utf8');
+    expect(seg).toContain(':aria-expanded="!seg.collapsed"');
+    expect(seg).toContain('@click="$emit(\'toggle\', seg.id)"');
+    expect(seg).toContain("defineEmits<{ toggle: [id: string] }>()");
+    expect(seg).toContain('seg-hint');
+    expect(seg).toContain('seg.collapsed ? \'▸\' : \'▾\'');
+  });
+
+  it('VirtualList 维护折叠段并在数据变化 / 跳转时恢复展开', () => {
+    const vlist = readFileSync(join(SPA_SRC, 'components/common/VirtualList.vue'), 'utf8');
+    expect(vlist).toContain('const collapsedSegs = ref<Set<string>>(new Set())');
+    expect(vlist).toContain('watch(() => props.items');
+    expect(vlist).toContain('if (seg && collapsed.has(seg)) continue');
+    expect(vlist).toContain('collapsed: collapsed.has(seg)');
+    expect(vlist).toContain('function toggleSeg(id: string)');
+    expect(vlist).toContain('function expandSeg(id: string)');
+    // 网格与流式两处 SegmentHeader 都绑定 toggle
+    expect(vlist.match(/@toggle="toggleSeg"/g)).toHaveLength(2);
+    // scrollToItem 先展开目标折叠段，再定位原始下标
+    const scrollBlock = vlist.slice(vlist.indexOf('function scrollToItem'), vlist.indexOf('function scrollToTop'));
+    expect(scrollBlock).toContain('collapsedSegs.value.has(seg)');
+    expect(scrollBlock).toContain('expandSeg(seg)');
+    expect(scrollBlock).toContain('nextTick(() => scrollToItem(index))');
+    expect(scrollBlock).toContain('row.__orig === index');
+  });
+});
+
 describe('设计令牌有效性（P2）', () => {
   it('--line-1 是合法边框简写（不再嵌套 --rule 导致 border 计算为 none）', () => {
     const tokens = readFileSync(join(SPA_SRC, 'styles/tokens.scss'), 'utf8');

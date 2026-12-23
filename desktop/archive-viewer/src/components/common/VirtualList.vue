@@ -11,6 +11,7 @@
           class="vl-grid-seg"
           :seg="row.__seg"
           :grid-available="gridAvailable"
+          @toggle="toggleSeg"
         />
         <div v-else class="vl-grid-cell" :data-vl-orig="row.__orig">
           <slot :item="row" />
@@ -56,6 +57,7 @@
             v-if="item.__seg"
             :seg="item.__seg"
             :grid-available="gridAvailable"
+            @toggle="toggleSeg"
           />
           <!--
             默认插槽接收当前项，由调用方决定渲染哪个 Card 组件
@@ -69,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { animate, stagger as animeStagger, utils } from 'animejs'
 import { DynamicScroller, DynamicScrollerItem } from 'vue-virtual-scroller'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
@@ -151,31 +153,70 @@ function onLayoutChanged(): void {
 const { density } = useDensity()
 const { reduced, dur, stagger, ease } = useMotion()
 
-interface SegRow { __key: string; __seg: { id: string; label: string; count: number } }
+interface SegInfo { id: string; label: string; count: number; collapsed: boolean }
+interface SegRow { __key: string; __seg: SegInfo }
 type Row = (any & { __key: string; __orig: number }) | SegRow
 
 const useGrid = computed(() => props.gridAvailable && density.value === 'grid' && props.items.length <= GRID_MAX)
 
+/** 已折叠的分段（年份 / 相册 / 好友分组），id 即 segmentOf 返回值 */
+const collapsedSegs = ref<Set<string>>(new Set())
+
+// 搜索 / 排序 / 筛选改变数据后恢复全部展开，避免新结果被上次折叠状态藏起来
+watch(() => props.items, () => {
+  if (collapsedSegs.value.size) {
+    collapsedSegs.value = new Set()
+    nextTick(updateCurrentSeg)
+  }
+})
+
 const rows = computed<Row[]>(() => {
   const keyed = props.items.map((it, i) => ({ ...it, __key: keyFor(it, i), __orig: i }))
   if (!props.segmentOf) return keyed
+  const collapsed = collapsedSegs.value
   const out: Row[] = []
   let cur: string | null = null
   let curHead: SegRow | null = null
   for (const it of keyed) {
     const seg = props.segmentOf(it) || null
     if (seg && seg !== cur) {
-      curHead = { __key: `seg-${seg}`, __seg: { id: seg, label: segLabel(seg), count: 0 } }
+      curHead = {
+        __key: `seg-${seg}`,
+        __seg: { id: seg, label: segLabel(seg), count: 0, collapsed: collapsed.has(seg) }
+      }
       out.push(curHead)
       cur = seg
     }
     if (seg && curHead) curHead.__seg.count++
+    // 折叠段只保留分段头，条目不再进入渲染 / 虚拟滚动行
+    if (seg && collapsed.has(seg)) continue
     out.push(it)
   }
   return out
 })
 
 const rowsHaveSegs = computed(() => rows.value.some(r => !!(r as SegRow).__seg))
+
+function toggleSeg(id: string) {
+  const next = new Set(collapsedSegs.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  collapsedSegs.value = next
+  nextTick(updateCurrentSeg)
+}
+
+function expandSeg(id: string) {
+  if (!collapsedSegs.value.has(id)) return
+  const next = new Set(collapsedSegs.value)
+  next.delete(id)
+  collapsedSegs.value = next
+}
+
+function segOfItem(index: number): string | null {
+  const target = props.items[index]
+  if (!target || !props.segmentOf) return null
+  return props.segmentOf(target) || null
+}
 
 function keyFor(it: any, i: number): string {
   if (props.keyOf) return String(props.keyOf(it))
@@ -197,7 +238,7 @@ function segLabel(seg: string): string {
 }
 
 /* ===== 当前卷指示条：随滚动计算当前段 ===== */
-const currentSeg = ref<{ id: string; label: string; count: number } | null>(null)
+const currentSeg = ref<SegInfo | null>(null)
 
 function updateCurrentSeg(): void {
   if (!rowsHaveSegs.value) return
@@ -231,18 +272,23 @@ function updateCurrentSeg(): void {
 }
 
 function scrollToItem(index: number) {
-  if (useGrid.value) {
-    // 非虚拟网格：按原始下标找到 DOM 单元格滚动
-    document.querySelector(`[data-vl-orig="${index}"]`)?.scrollIntoView({ block: 'start' })
+  // 目标条目所在分段已折叠：先展开再定位
+  const seg = segOfItem(index)
+  if (seg && collapsedSegs.value.has(seg)) {
+    expandSeg(seg)
+    nextTick(() => scrollToItem(index))
     return
   }
-  // 流式：原始下标 → 行下标（分段头行占位偏移）
+  if (useGrid.value) {
+    // 非虚拟网格：按原始下标找到 DOM 单元格滚动
+    rootWrap.value?.querySelector<HTMLElement>(`[data-vl-orig="${index}"]`)?.scrollIntoView({ block: 'start' })
+    return
+  }
+  // 流式：原始下标 → 当前可见行下标（折叠段条目不在 rows 中）
   let rowIdx = -1
-  let orig = -1
   for (let i = 0; i < rows.value.length; i++) {
     const row = rows.value[i] as any
-    if (!row.__seg) orig++
-    if (orig === index) { rowIdx = i; break }
+    if (!row.__seg && row.__orig === index) { rowIdx = i; break }
   }
   if (rowIdx < 0) return
   const scroller = scrollerRef.value
