@@ -144,7 +144,7 @@ function onWindowResize(): void {
   syncWrapHeight()
 }
 
-/** 顶栏收起 / 展开时内容帧做位移动画，逐帧重算通底高度避免底部留白或溢出 */
+/** 页面导语收起 / 展开时上方高度变化，逐帧重算列表通底高度避免底部留白或溢出 */
 function onLayoutChanged(): void {
   syncWrapHeight()
 }
@@ -249,6 +249,12 @@ function scrollToItem(index: number) {
   if (scroller && scroller.scrollToItem) scroller.scrollToItem(rowIdx)
 }
 
+/** 回到列表顶部（切换排序 / 筛选后使用） */
+function scrollToTop() {
+  const el = rootWrap.value?.querySelector<HTMLElement>('.vue-recycle-scroller, .vl-grid')
+  if (el) el.scrollTop = 0
+}
+
 /* ===== 细条划卡入场（§3.1②，一次性） =====
    3px 墨线先 scaleX 划出，朱砂条沿线扫过，卡片在条尾依次落位。
    播完整体淡出并移除（残留的墨线/色块会一直挡在列表顶部）；
@@ -320,7 +326,7 @@ onUnmounted(() => {
   syncTimers.forEach(t => clearTimeout(t))
 })
 
-defineExpose({ scrollToItem })
+defineExpose({ scrollToItem, scrollToTop })
 </script>
 
 <style scoped>

@@ -1,19 +1,27 @@
 <template>
   <section class="messages-view messages-deleted-view">
-    <PageHeader :num="sectionLabel('/messages') + '′'" title="说说 · 已删除" :meta="headMeta" />
-
-    <!-- 实验性提示 -->
-    <StatePanel
-      kind="notice"
-      kicker="实验性功能 · Experimental"
-      title="以下说说通过好友互动消息（评论/点赞通知）恢复，可能与原说说存在差异："
-    >
-      <ul class="exp-list">
-        <li>仅能恢复有互动的说说；私密说说无通知故无法恢复</li>
-        <li>摘要文本可能被截断；图片链接可能已失效</li>
-        <li>评论/点赞为通知中提到的零散记录，可能不完整</li>
-      </ul>
-    </StatePanel>
+    <PageIntro :num="sectionLabel('/messages') + '′'" title="说说 · 已删除" :meta="headMeta">
+      <!-- 实验性提示 -->
+      <StatePanel
+        kind="notice"
+        kicker="实验性功能 · Experimental"
+        title="以下说说通过好友互动消息（评论/点赞通知）恢复，可能与原说说存在差异："
+      >
+        <ul class="exp-list">
+          <li>仅能恢复有互动的说说；私密说说无通知故无法恢复</li>
+          <li>摘要文本可能被截断；图片链接可能已失效</li>
+          <li>评论/点赞为通知中提到的零散记录，可能不完整</li>
+        </ul>
+      </StatePanel>
+      <template v-if="!messagesStore.deletedLoading && messagesStore.deletedTotal > 0">
+        <!-- 搜索结果元信息 -->
+        <div class="search-meta">
+          <span class="meta">{{ searchMeta }}</span>
+          <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
+          <SortToggle :model-value="sortOrder" @update:model-value="setSortOrder" />
+        </div>
+      </template>
+    </PageIntro>
 
     <!-- 加载状态 -->
     <div v-if="messagesStore.deletedLoading && !messagesStore.deletedLoaded" class="app-loading">
@@ -30,12 +38,6 @@
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
-      <!-- 搜索结果元信息 -->
-      <div class="search-meta">
-        <span class="meta">{{ searchMeta }}</span>
-        <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
-      </div>
-
       <!-- 无结果 -->
       <StatePanel
         v-if="results.length === 0"
@@ -77,14 +79,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMessagesStore } from '@/stores/messages'
 import { useFlexSearch } from '@/composables/useFlexSearch'
 import { useQuerySync } from '@/composables/useRouteQuerySearch'
+import SortToggle from '@/components/common/SortToggle.vue'
+import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
+import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import MessageCard from '@/components/message/MessageCard.vue'
 import MessageDetailModal from '@/components/message/MessageDetailModal.vue'
@@ -114,8 +118,10 @@ const indexArray = computed<DeletedMessageIndex[]>(() => {
 const { index: _ignored } = storeToRefs(messagesStore)
 // 用衍生索引作为搜索源
 const indexRef = computed(() => indexArray.value)
-const { query, results } = useFlexSearch(indexRef as any)
+const { query, results: searchResults } = useFlexSearch(indexRef as any)
 useQuerySync(query)
+const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
+const results = computed(() => sortByTime(searchResults.value, it => it.time, sortOrder.value))
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -128,9 +134,9 @@ const headMeta = computed(() => {
 const searchMeta = computed(() => {
   const total = messagesStore.deletedTotal
   if (query.value) {
-    return `匹配 ${results.value.length} / ${total} 条`
+    return `匹配 ${results.value.length} / ${total} 条 · ${sortLabel.value}`
   }
-  return `共 ${total} 条`
+  return `共 ${total} 条 · ${sortLabel.value}`
 })
 
 // 详情模态
@@ -146,6 +152,12 @@ function handleOpen(idx: DeletedMessageIndex) {
   detailMessage.value = idx._raw
   detailLoading.value = false
 }
+
+// 切换排序后回到列表顶部（同时让页面导语恢复）
+watch(sortOrder, async () => {
+  await nextTick()
+  listRef.value?.scrollToTop()
+})
 
 onMounted(() => {
   // 确保已删除数据已加载（SideBar 已预加载，这里做幂等保障）

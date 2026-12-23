@@ -1,6 +1,15 @@
 <template>
   <section class="messages-view">
-    <PageHeader :num="sectionLabel('/messages')" title="说说 · 档案" :meta="headMeta" />
+    <PageIntro :num="sectionLabel('/messages')" title="说说 · 档案" :meta="headMeta">
+      <template v-if="!messagesStore.loading && !messagesStore.error && messagesStore.total > 0">
+        <!-- 搜索结果元信息 -->
+        <div class="search-meta">
+          <span class="meta">{{ searchMeta }}</span>
+          <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
+          <SortToggle :model-value="sortOrder" @update:model-value="setSortOrder" />
+        </div>
+      </template>
+    </PageIntro>
 
     <!-- 加载状态 -->
     <div v-if="messagesStore.loading" class="app-loading">正在加载说说索引…</div>
@@ -23,12 +32,6 @@
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
-      <!-- 搜索结果元信息 -->
-      <div class="search-meta">
-        <span class="meta">{{ searchMeta }}</span>
-        <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
-      </div>
-
       <!-- 无结果 -->
       <StatePanel
         v-if="results.length === 0"
@@ -77,9 +80,11 @@ import { storeToRefs } from 'pinia'
 import { useMessagesStore } from '@/stores/messages'
 import { useFlexSearch } from '@/composables/useFlexSearch'
 import { useQuerySync } from '@/composables/useRouteQuerySearch'
+import SortToggle from '@/components/common/SortToggle.vue'
+import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
+import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import MessageCard from '@/components/message/MessageCard.vue'
 import MessageDetailModal from '@/components/message/MessageDetailModal.vue'
@@ -92,11 +97,15 @@ const messagesStore = useMessagesStore()
 const { index: indexRef } = storeToRefs(messagesStore)
 
 // 全文搜索 hook —— 自动 watch source 重建索引
-const { query, results } = useFlexSearch(indexRef)
+const { query, results: searchResults } = useFlexSearch(indexRef)
 useQuerySync(query)
+const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
 const segmentOf = (it: MessageIndex) => (it.time || '').slice(0, 4) || null
+
+// 按选择的排序方式重排（搜索 / 全量共用）
+const results = computed(() => sortByTime(searchResults.value, it => it.time, sortOrder.value))
 
 const listRef = ref<InstanceType<typeof VirtualList> | null>(null)
 
@@ -113,9 +122,9 @@ const headMeta = computed(() => {
 
 const searchMeta = computed(() => {
   if (query.value) {
-    return `查询「${query.value}」 · 命中 ${results.value.length} 条`
+    return `查询「${query.value}」 · 命中 ${results.value.length} 条 · ${sortLabel.value}`
   }
-  return `共 ${messagesStore.total} 条 · 按时间倒序`
+  return `共 ${messagesStore.total} 条 · ${sortLabel.value}`
 })
 
 async function handleOpen(idx: MessageIndex) {
@@ -143,7 +152,7 @@ async function handleOpen(idx: MessageIndex) {
 
 async function jumpToYear(year: string) {
   // 在索引中找到该年第一条的位置，调用虚拟滚动 API 跳转
-  const pos = messagesStore.index.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
   if (pos < 0) return
   // 等待 listRef 就绪（首次渲染时 VirtualList 可能还没挂载）
   for (let i = 0; i < 20; i++) {
@@ -200,7 +209,7 @@ watch(() => route.query.tid, async (tid) => {
   }
   await nextTick()
   // 4. 定位到该条并打开详情
-  const pos = messagesStore.index.findIndex(m => String(m.tid) === t)
+  const pos = results.value.findIndex(m => String(m.tid) === t)
   if (pos < 0) return
   for (let i = 0; i < 20; i++) {
     if (listRef.value) break
@@ -211,8 +220,14 @@ watch(() => route.query.tid, async (tid) => {
     await new Promise(r => requestAnimationFrame(() => r(null as any)))
     listRef.value.scrollToItem(pos)
   }
-  handleOpen(messagesStore.index[pos])
+  handleOpen(results.value[pos])
 }, { immediate: true })
+
+// 切换排序后回到列表顶部（同时让页面导语恢复）
+watch(sortOrder, async () => {
+  await nextTick()
+  listRef.value?.scrollToTop()
+})
 
 onMounted(() => {
   if (messagesStore.index.length === 0 && !messagesStore.loading) {

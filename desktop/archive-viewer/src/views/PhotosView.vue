@@ -1,6 +1,29 @@
 <template>
   <section class="photos-view">
-    <PageHeader :num="sectionLabel('/photos')" title="相册 · 档案" :meta="headMeta" />
+    <PageIntro :num="sectionLabel('/photos')" title="相册 · 档案" :meta="headMeta">
+      <template v-if="!photosStore.loading && !photosStore.error && photosStore.total > 0">
+        <!-- 状态筛选（v5.4「相册分开」：有照片 / 空相册 / 未备份一眼分清） -->
+        <div class="chip-row">
+          <span class="chip-label">状态</span>
+          <button
+            v-for="f in filterChips"
+            :key="f.key"
+            type="button"
+            class="chip"
+            :class="{ active: filter === f.key }"
+            @click="filter = f.key"
+          >
+            {{ f.label }}<span class="chip-num">{{ f.count }}</span>
+          </button>
+        </div>
+        <!-- 搜索结果元信息 -->
+        <div class="search-meta">
+          <span class="meta">{{ searchMeta }}</span>
+          <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
+          <SortToggle :model-value="sortOrder" @update:model-value="setSortOrder" />
+        </div>
+      </template>
+    </PageIntro>
 
     <!-- 加载状态 -->
     <div v-if="photosStore.loading" class="app-loading">正在加载相册索引…</div>
@@ -23,27 +46,6 @@
 
     <!-- 主视图：状态筛选 + 搜索结果 + 虚拟滚动列表 -->
     <template v-else>
-      <!-- 状态筛选（v5.4「相册分开」：有照片 / 空相册 / 未备份一眼分清） -->
-      <div class="chip-row">
-        <span class="chip-label">状态</span>
-        <button
-          v-for="f in filterChips"
-          :key="f.key"
-          type="button"
-          class="chip"
-          :class="{ active: filter === f.key }"
-          @click="filter = f.key"
-        >
-          {{ f.label }}<span class="chip-num">{{ f.count }}</span>
-        </button>
-      </div>
-
-      <!-- 搜索结果元信息 -->
-      <div class="search-meta">
-        <span class="meta">{{ searchMeta }}</span>
-        <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
-      </div>
-
       <!-- 无结果 -->
       <StatePanel
         v-if="results.length === 0"
@@ -87,13 +89,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photos'
 import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import SortToggle from '@/components/common/SortToggle.vue'
+import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
+import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import AlbumCard from '@/components/photo/AlbumCard.vue'
 import AlbumDetailModal from '@/components/photo/AlbumDetailModal.vue'
@@ -106,6 +110,7 @@ const photosStore = usePhotosStore()
 
 // 客户端搜索：相册数据量通常适中，用普通 includes 过滤即可
 const query = useRouteQuerySearch()
+const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段：按相册创建年份归段，段首获得密度切换 / 年代卷记
 const segmentOf = (it: AlbumIndex) => (it.createTime || '').slice(0, 4) || null
@@ -144,7 +149,7 @@ function matchFilter(item: AlbumIndex): boolean {
   }
 }
 
-const results = computed<AlbumIndex[]>(() => {
+const baseResults = computed<AlbumIndex[]>(() => {
   const byFilter = photosStore.index.filter(matchFilter)
   const kw = query.value.trim()
   if (!kw) return byFilter
@@ -161,13 +166,15 @@ const results = computed<AlbumIndex[]>(() => {
   })
 })
 
+const results = computed(() => sortByTime(baseResults.value, it => it.createTime, sortOrder.value))
+
 const searchMeta = computed(() => {
   if (query.value) {
-    return `查询「${query.value}」 · 命中 ${results.value.length} 个相册`
+    return `查询「${query.value}」 · 命中 ${results.value.length} 个相册 · ${sortLabel.value}`
   }
   const f = filterChips.value.find(c => c.key === filter.value)
   const prefix = f && f.key !== 'all' ? `${f.label} · ` : ''
-  return `${prefix}共 ${results.value.length} 个相册 · ${photosStore.totalPhotos} 张照片`
+  return `${prefix}共 ${results.value.length} 个相册 · ${photosStore.totalPhotos} 张照片 · ${sortLabel.value}`
 })
 
 async function handleOpen(idx: AlbumIndex) {
@@ -232,6 +239,12 @@ watch(() => route.query.album, async (albumId) => {
   delete next.album
   router.replace({ query: next })
 }, { immediate: true })
+
+// 切换排序后回到列表顶部（同时让页面导语恢复）
+watch(sortOrder, async () => {
+  await nextTick()
+  listRef.value?.scrollToTop()
+})
 
 onMounted(() => {
   if (photosStore.index.length === 0 && !photosStore.loading) {

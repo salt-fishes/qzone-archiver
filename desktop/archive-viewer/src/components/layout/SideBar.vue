@@ -483,12 +483,6 @@ onMounted(() => {
     display: none;
   }
 
-  /* 顶栏自动收起时，卷目与书签一同上移，吃满纵向视口 */
-  :global(.frame.header-collapsed .toc) {
-    top: var(--sp-2);
-    max-height: calc(100vh - var(--sp-2) * 2);
-  }
-
   .toc-reopen {
     position: fixed;
     top: 84px;
@@ -507,10 +501,6 @@ onMounted(() => {
     cursor: pointer;
     transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
       transform var(--dur-1) var(--ease-out);
-  }
-
-  :global(.frame.header-collapsed .toc-reopen) {
-    top: var(--sp-2);
   }
 
   .toc-reopen:hover {
@@ -649,11 +639,6 @@ onMounted(() => {
     font-size: 0.5rem;
     color: var(--ink-muted);
     transform: scale(0.9);
-  }
-
-  :global(.frame.header-collapsed .side-rail) {
-    top: var(--sp-2);
-    max-height: calc(100vh - var(--sp-2) * 2);
   }
 
   .side-backdrop {

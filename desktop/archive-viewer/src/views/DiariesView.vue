@@ -1,6 +1,15 @@
 <template>
   <section class="diaries-view">
-    <PageHeader :num="sectionLabel('/diaries')" title="日记 · 档案" :meta="headMeta" />
+    <PageIntro :num="sectionLabel('/diaries')" title="日记 · 档案" :meta="headMeta">
+      <template v-if="!diariesStore.loading && !diariesStore.error && diariesStore.total > 0">
+        <!-- 搜索结果元信息 -->
+        <div class="search-meta">
+          <span class="meta">{{ searchMeta }}</span>
+          <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
+          <SortToggle :model-value="sortOrder" @update:model-value="setSortOrder" />
+        </div>
+      </template>
+    </PageIntro>
 
     <!-- 加载状态 -->
     <div v-if="diariesStore.loading" class="app-loading">正在加载日记索引…</div>
@@ -23,12 +32,6 @@
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
-      <!-- 搜索结果元信息 -->
-      <div class="search-meta">
-        <span class="meta">{{ searchMeta }}</span>
-        <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
-      </div>
-
       <!-- 无结果 -->
       <StatePanel
         v-if="results.length === 0"
@@ -76,9 +79,11 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useDiariesStore } from '@/stores/diaries'
 import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import SortToggle from '@/components/common/SortToggle.vue'
+import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
+import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import DiaryCard from '@/components/diary/DiaryCard.vue'
 import DiaryDetailModal from '@/components/diary/DiaryDetailModal.vue'
@@ -90,6 +95,7 @@ const diariesStore = useDiariesStore()
 
 // 客户端搜索：日记数据量通常适中，用普通 includes 过滤即可
 const query = useRouteQuerySearch()
+const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
 const segmentOf = (it: DiaryIndex) => (it.time || '').slice(0, 4) || null
@@ -108,7 +114,7 @@ const headMeta = computed(() => {
   return `${diariesStore.total} entries`
 })
 
-const results = computed<DiaryIndex[]>(() => {
+const baseResults = computed<DiaryIndex[]>(() => {
   const kw = query.value.trim()
   if (!kw) return diariesStore.index
   const lower = kw.toLowerCase()
@@ -126,11 +132,13 @@ const results = computed<DiaryIndex[]>(() => {
   })
 })
 
+const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+
 const searchMeta = computed(() => {
   if (query.value) {
-    return `查询「${query.value}」 · 命中 ${results.value.length} 条`
+    return `查询「${query.value}」 · 命中 ${results.value.length} 条 · ${sortLabel.value}`
   }
-  return `共 ${diariesStore.total} 条 · 按时间倒序`
+  return `共 ${diariesStore.total} 条 · ${sortLabel.value}`
 })
 
 async function handleOpen(idx: DiaryIndex) {
@@ -152,7 +160,7 @@ async function handleOpen(idx: DiaryIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = diariesStore.index.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }
@@ -172,6 +180,12 @@ watch(() => route.query.year, async (year) => {
   await nextTick()
   jumpToYear(y)
 }, { immediate: true })
+
+// 切换排序后回到列表顶部（同时让页面导语恢复）
+watch(sortOrder, async () => {
+  await nextTick()
+  listRef.value?.scrollToTop()
+})
 
 onMounted(() => {
   if (diariesStore.index.length === 0 && !diariesStore.loading) {

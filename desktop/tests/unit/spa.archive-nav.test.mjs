@@ -115,9 +115,9 @@ describe('模块页统一骨架（P1）', () => {
   };
 
   for (const [path, file] of Object.entries(VIEWS)) {
-    it(`${file} 使用 PageHeader / StatePanel，章节号来自 sectionLabel('${path}')`, () => {
+    it(`${file} 使用 PageIntro / PageHeader 与 StatePanel，章节号来自 sectionLabel('${path}')`, () => {
       const src = readFileSync(join(SPA_SRC, 'views', file), 'utf8');
-      expect(src).toContain('<PageHeader');
+      expect(src.includes('<PageIntro') || src.includes('<PageHeader')).toBe(true);
       expect(src).toContain(`sectionLabel('${path}')`);
       expect(src).toContain('<StatePanel');
       expect(src).not.toContain('<span class="section-num">');
@@ -128,7 +128,7 @@ describe('模块页统一骨架（P1）', () => {
 
   it('已删除说说页复用统一章节头与状态面板', () => {
     const src = readFileSync(join(SPA_SRC, 'views/MessagesDeletedView.vue'), 'utf8');
-    expect(src).toContain('<PageHeader');
+    expect(src).toContain('<PageIntro');
     expect(src).toContain("sectionLabel('/messages') + '′'");
     expect(src).toContain('<StatePanel');
     expect(src).not.toContain('class="empty-tip"');
@@ -229,24 +229,75 @@ describe('可视范围优化（P4）', () => {
     expect(sidebar).toContain(':aria-expanded="!collapsed"');
   });
 
-  it('顶栏下滑自动收起、上滑/回顶/切页恢复，并同步侧栏与列表可视高度', () => {
+  it('全局报头保持常驻，改为列表页导语自动收起（PageIntro）', () => {
     const masthead = readFileSync(join(SPA_SRC, 'components/layout/Masthead.vue'), 'utf8');
     const sidebar = readFileSync(join(SPA_SRC, 'components/layout/SideBar.vue'), 'utf8');
-    const base = readFileSync(join(SPA_SRC, 'styles/base.scss'), 'utf8');
+    const intro = readFileSync(join(SPA_SRC, 'components/common/PageIntro.vue'), 'utf8');
     const vlist = readFileSync(join(SPA_SRC, 'components/common/VirtualList.vue'), 'utf8');
-    expect(masthead).toContain("defineModel<boolean>('collapsed'");
-    expect(masthead).toContain('updateHeaderCollapse');
-    expect(masthead).toContain("'is-collapsed': collapsed");
-    expect(masthead).toContain('translateY(-100%)');
-    expect(masthead).toContain('route.fullPath');
-    expect(masthead).toContain('syncMastheadHeight');
-    expect(sidebar).toContain(':global(.frame.header-collapsed .toc)');
-    expect(sidebar).toContain(':global(.frame.header-collapsed .toc-reopen)');
-    expect(sidebar).toContain(':global(.frame.header-collapsed .side-rail)');
-    expect(sidebar).not.toMatch(/:global\([^)]*\)\s+\./);
-    expect(base).toContain('.frame.header-collapsed:has(.vl-wrap)');
-    expect(base).toContain('var(--masthead-h');
+    // 顶栏不再随滚动收起
+    expect(masthead).not.toContain('is-collapsed');
+    expect(masthead).not.toContain('updateHeaderCollapse');
+    expect(sidebar).not.toContain('header-collapsed');
+    // 列表页导语（章节头 + 筛选 / 搜索摘要 / 排序条）下滑收起，上滑 / 回顶 / 切页恢复
+    expect(intro).toContain('PageHeader');
+    expect(intro).toContain('grid-template-rows: 0fr');
+    expect(intro).toContain("t.classList.contains('vue-recycle-scroller')");
+    expect(intro).toContain('archive:layout-change');
+    expect(intro).toContain('route.fullPath');
     expect(vlist).toContain('archive:layout-change');
+    expect(vlist).toContain('scrollToTop');
+    const introViews = [
+      'MessagesView.vue',
+      'MessagesDeletedView.vue',
+      'BlogsView.vue',
+      'DiariesView.vue',
+      'PhotosView.vue',
+      'BoardsView.vue',
+      'FavoritesView.vue',
+      'SharesView.vue',
+      'FriendsView.vue',
+      'VisitorsView.vue',
+    ];
+    for (const file of introViews) {
+      const src = readFileSync(join(SPA_SRC, 'views', file), 'utf8');
+      expect(src, `${file} 未使用 PageIntro`).toContain('<PageIntro');
+      expect(src, `${file} 导语未包裹搜索摘要`).toContain('<div class="search-meta">');
+    }
+  });
+
+  it('列表页支持切换排序方式：时间倒序 / 时间正序，好友支持分组 / 亲密度 / 最近添加', () => {
+    const sortHook = readFileSync(join(SPA_SRC, 'composables/useSortOrder.ts'), 'utf8');
+    const toggle = readFileSync(join(SPA_SRC, 'components/common/SortToggle.vue'), 'utf8');
+    expect(sortHook).toContain("localStorage.getItem(KEY) === 'asc'");
+    expect(sortHook).toContain('sortByTime');
+    expect(toggle).toContain("value: 'desc'");
+    expect(toggle).toContain("value: 'asc'");
+    expect(toggle).toContain(':aria-pressed="modelValue === opt.value"');
+
+    const sortViews = {
+      'MessagesView.vue': 'it => it.time',
+      'MessagesDeletedView.vue': 'it => it.time',
+      'BlogsView.vue': 'it => it.time',
+      'DiariesView.vue': 'it => it.time',
+      'PhotosView.vue': 'it => it.createTime',
+      'VideosView.vue': 'it => it.time',
+      'BoardsView.vue': 'it => it.time',
+      'FavoritesView.vue': 'it => it.time',
+      'SharesView.vue': 'it => it.time',
+      'VisitorsView.vue': 'it => it.time',
+    };
+    for (const [file, getter] of Object.entries(sortViews)) {
+      const src = readFileSync(join(SPA_SRC, 'views', file), 'utf8');
+      expect(src, `${file} 缺少排序控件`).toContain('<SortToggle');
+      expect(src, `${file} 未按时间排序`).toContain(getter);
+      expect(src, `${file} 未接入 useSortOrder`).toContain('useSortOrder');
+      expect(src, `${file} 摘要未反映排序方式`).toContain('sortLabel');
+    }
+    const friends = readFileSync(join(SPA_SRC, 'views/FriendsView.vue'), 'utf8');
+    expect(friends).toContain('friendSortOptions');
+    expect(friends).toContain("value: 'intimacy'");
+    expect(friends).toContain("value: 'time'");
+    expect(friends).toContain("sortMode.value === 'group'");
   });
 });
 

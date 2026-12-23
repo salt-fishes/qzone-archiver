@@ -1,6 +1,15 @@
 <template>
   <section class="visitors-view">
-    <PageHeader :num="sectionLabel('/visitors')" title="访客 · 档案" :meta="headMeta" />
+    <PageIntro :num="sectionLabel('/visitors')" title="访客 · 档案" :meta="headMeta">
+      <template v-if="!visitorsStore.loading && !visitorsStore.error && visitorsStore.total > 0">
+        <!-- 搜索结果元信息 -->
+        <div class="search-meta">
+          <span class="meta">{{ searchMeta }}</span>
+          <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
+          <SortToggle :model-value="sortOrder" @update:model-value="setSortOrder" />
+        </div>
+      </template>
+    </PageIntro>
 
     <!-- 加载状态 -->
     <div v-if="visitorsStore.loading" class="app-loading">正在加载访客索引…</div>
@@ -23,12 +32,6 @@
 
     <!-- 主视图：搜索结果 + 虚拟滚动列表 -->
     <template v-else>
-      <!-- 搜索结果元信息 -->
-      <div class="search-meta">
-        <span class="meta">{{ searchMeta }}</span>
-        <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
-      </div>
-
       <!-- 无结果 -->
       <StatePanel
         v-if="results.length === 0"
@@ -76,9 +79,11 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useVisitorsStore } from '@/stores/visitors'
 import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import SortToggle from '@/components/common/SortToggle.vue'
+import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
 import VirtualList from '@/components/common/VirtualList.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
+import PageIntro from '@/components/common/PageIntro.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import VisitorCard from '@/components/visitor/VisitorCard.vue'
 import VisitorDetailModal from '@/components/visitor/VisitorDetailModal.vue'
@@ -90,6 +95,7 @@ const visitorsStore = useVisitorsStore()
 
 // 客户端搜索：访客数据量通常较小（几百到几千条），用普通 includes 过滤即可
 const query = useRouteQuerySearch()
+const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 年代分段（V1 阅读型骨架 §4.1）：相邻同年条目归段，段首注入 sticky 分段头
 const segmentOf = (it: VisitorIndex) => (it.time || '').slice(0, 4) || null
@@ -108,7 +114,7 @@ const headMeta = computed(() => {
   return `${visitorsStore.total} entries`
 })
 
-const results = computed<VisitorIndex[]>(() => {
+const baseResults = computed<VisitorIndex[]>(() => {
   const kw = query.value.trim()
   if (!kw) return visitorsStore.index
   const lower = kw.toLowerCase()
@@ -122,13 +128,15 @@ const results = computed<VisitorIndex[]>(() => {
   })
 })
 
+const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+
 const uniqueVisitors = computed(() => new Set(visitorsStore.index.map(v => String(v.uin))).size)
 
 const searchMeta = computed(() => {
   if (query.value) {
-    return `查询「${query.value}」 · 命中 ${results.value.length} 条`
+    return `查询「${query.value}」 · 命中 ${results.value.length} 条 · ${sortLabel.value}`
   }
-  return `共 ${visitorsStore.total.toLocaleString()} 条访问 · ${uniqueVisitors.value.toLocaleString()} 位访客 · 按时间倒序`
+  return `共 ${visitorsStore.total.toLocaleString()} 条访问 · ${uniqueVisitors.value.toLocaleString()} 位访客 · ${sortLabel.value}`
 })
 
 async function handleOpen(idx: VisitorIndex) {
@@ -150,7 +158,7 @@ async function handleOpen(idx: VisitorIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = visitorsStore.index.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
   if (pos >= 0) {
     listRef.value?.scrollToItem(pos)
   }
@@ -170,6 +178,12 @@ watch(() => route.query.year, async (year) => {
   await nextTick()
   jumpToYear(y)
 }, { immediate: true })
+
+// 切换排序后回到列表顶部（同时让页面导语恢复）
+watch(sortOrder, async () => {
+  await nextTick()
+  listRef.value?.scrollToTop()
+})
 
 onMounted(() => {
   if (visitorsStore.index.length === 0 && !visitorsStore.loading) {

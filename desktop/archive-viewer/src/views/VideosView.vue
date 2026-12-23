@@ -41,6 +41,7 @@
       <div class="search-meta">
         <span class="meta">{{ searchMeta }}</span>
         <button v-if="query" class="clear-btn" type="button" @click="query = ''">清除搜索</button>
+        <SortToggle :model-value="sortOrder" @update:model-value="setSortOrder" />
       </div>
 
       <!-- 无结果 -->
@@ -85,7 +86,9 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useVideosStore } from '@/stores/videos'
 import { useRouteQuerySearch } from '@/composables/useRouteQuerySearch'
+import { useSortOrder, sortByTime } from '@/composables/useSortOrder'
 import { sectionLabel } from '@/config/modules'
+import SortToggle from '@/components/common/SortToggle.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import VideoCard from '@/components/video/VideoCard.vue'
@@ -98,6 +101,7 @@ const videosStore = useVideosStore()
 
 // 客户端搜索：视频数据量通常适中，用普通 includes 过滤即可
 const query = useRouteQuerySearch()
+const { sortOrder, set: setSortOrder, sortLabel } = useSortOrder()
 
 // 网格分页（仿相册内部分批渲染）：每批条数 + 滚动哨兵
 const PAGE = 48
@@ -119,7 +123,7 @@ const headMeta = computed(() => {
   return `${videosStore.total} entries`
 })
 
-const results = computed<VideoIndex[]>(() => {
+const baseResults = computed<VideoIndex[]>(() => {
   const kw = query.value.trim()
   if (!kw) return videosStore.index
   const lower = kw.toLowerCase()
@@ -137,21 +141,27 @@ const results = computed<VideoIndex[]>(() => {
   })
 })
 
+const results = computed(() => sortByTime(baseResults.value, it => it.time, sortOrder.value))
+
 const searchMeta = computed(() => {
   if (query.value) {
-    return `查询「${query.value}」 · 命中 ${results.value.length} 条`
+    return `查询「${query.value}」 · 命中 ${results.value.length} 条 · ${sortLabel.value}`
   }
-  return `共 ${videosStore.total} 条 · 按时间倒序`
+  return `共 ${videosStore.total} 条 · ${sortLabel.value}`
 })
 
-/** 视频在完整索引中的位置（用于年份跳转定位） */
+/** 视频在当前排序结果中的位置（用于年份跳转定位） */
 function globalPos(item: VideoIndex): number {
-  return videosStore.index.indexOf(item)
+  return results.value.indexOf(item)
 }
 
-// 搜索变化时重置分页回第一屏
-watch(query, () => {
+// 搜索 / 排序变化时重置分页回第一屏
+watch([query, sortOrder], () => {
   visibleCount.value = PAGE
+})
+
+watch(sortOrder, () => {
+  window.scrollTo(0, 0)
 })
 
 async function handleOpen(idx: VideoIndex) {
@@ -173,7 +183,7 @@ async function handleOpen(idx: VideoIndex) {
 }
 
 function jumpToYear(year: string) {
-  const pos = videosStore.index.findIndex(item => (item.time || '').startsWith(year))
+  const pos = results.value.findIndex(item => (item.time || '').startsWith(year))
   if (pos < 0) return
   // 目标尚未渲染（分批）时，先把分页扩到包含该位置
   if (pos >= visibleCount.value) {

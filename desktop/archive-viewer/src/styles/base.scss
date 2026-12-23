@@ -180,13 +180,6 @@ a {
   // 卷目双宽（P1 调整）：132px 常规（保留卷名与子索引）/ 160px 宽屏
   grid-template-columns: 132px 1fr;
   gap: var(--sp-3);
-  transition: margin-top var(--dur-2) var(--ease-out);
-}
-
-// 顶栏自动收起时，内部滚动（虚拟列表）页面让内容帧同步上移，
-// 把顶栏高度真正还给阅读区；窗口滚动页面内容本就会滑到顶栏下方，无需位移
-.frame.header-collapsed:has(.vl-wrap) {
-  margin-top: calc(-1 * var(--masthead-h, 72px));
 }
 
 @media (min-width: 1440px) {

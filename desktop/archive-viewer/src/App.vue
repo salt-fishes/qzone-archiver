@@ -6,10 +6,10 @@
 
   <!-- 常规布局：报头 + 卷目 + 内容 -->
   <template v-else>
-    <Masthead v-model:collapsed="headerCollapsed" />
+    <Masthead />
     <div
       class="frame"
-      :class="{ 'sidebar-collapsed': sidebarCollapsed, 'header-collapsed': headerCollapsed }"
+      :class="{ 'sidebar-collapsed': sidebarCollapsed }"
     >
       <SideBar :collapsed="sidebarCollapsed" @toggle="toggleSidebar" />
       <main class="content">
@@ -37,7 +37,7 @@ const userStore = useUserStore()
 /** 全屏路由：不渲染顶栏/侧栏，页面自管布局 */
 const isFullscreen = computed(() => !!route.meta.fullscreen)
 
-/* ===== 布局可见范围（P4）：左卷目可收起并记忆，顶栏随滚动自动收起 ===== */
+/* ===== 布局可见范围（P4）：左卷目可收起并记忆 ===== */
 const SIDEBAR_KEY = 'qzone-archiver:sidebar-collapsed'
 
 function readSidebarCollapsed(): boolean {
@@ -49,7 +49,6 @@ function readSidebarCollapsed(): boolean {
 }
 
 const sidebarCollapsed = ref(readSidebarCollapsed())
-const headerCollapsed = ref(false)
 
 watch(sidebarCollapsed, (v) => {
   try {
