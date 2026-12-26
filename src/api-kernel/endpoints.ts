@@ -1,7 +1,7 @@
 /**
  * QQ 空间端点注册表单一来源
  *
- * 与旧 desktop/src/engine/api/rest-urls.js 对照：
+ * 与旧引擎 api/rest-urls.js 对照：
  *  - 保留原有 34 个地址（其中 main_page_cgi 标记 deprecated，不再用于权限探测）；
  *  - 新增 GetVoice（语音）、cgi_get_feeds_count（心跳）、feeds3_html_more（可选降级源）。
  *

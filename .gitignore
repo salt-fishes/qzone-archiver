@@ -15,18 +15,10 @@ docs/
 plans/
 
 # ============ 构建产物 ============
-# SPA 构建输出
-src/export/spa-dist/
-src/spa/dist/
-# 扩展打包发布
-releases/
-*.zip
-*.crx
-*.pem
 # 桌面版构建产物
-desktop/dist/
-desktop/release/
-desktop/src/renderer/dist/
+dist/
+release/
+src/renderer/dist/
 # 官网构建产物与本地预览截图
 website/dist/
 website/.preview/
@@ -35,36 +27,22 @@ website/.archive/
 # 官网示例档案（由 scripts/make-demo-archive.py 生成，含 28MB 图片）
 website/.demo-archive/
 # 打包图标产物（由 scripts/gen-app-icon.mjs 从 src/main/icon-source.png 方形母图生成，打包前自动重建）
-desktop/build/
+build/
 
 # ============ 依赖 ============
 node_modules/
 package-lock.json
 yarn.lock
-# 桌面端锁文件入库：CI 的 npm ci 与 setup-node 缓存依赖它（b694cdc 发布后首次跑 CI 发现）
-!desktop/package-lock.json
+# 根锁文件入库：CI 的 setup-node 缓存与依赖安装需要它
+!/package-lock.json
 # 官网锁文件同样入库：Pages 工作流按锁文件缓存与安装
 !website/package-lock.json
-
-# ============ SPA 测试数据（含真实隐私，本地保留）============
-# 开发时放入测试数据，不入库；保留目录结构通过 .gitkeep
-src/spa/public/Common/json/
-src/spa/public/Messages/data/*.js
-src/spa/public/Visitors/data/*.js
-src/spa/public/Videos/data/*.js
-src/spa/public/Albums/data/*.js
-src/spa/public/Blogs/data/*.js
-src/spa/public/Diaries/data/*.js
-src/spa/public/Favorites/data/*.js
-src/spa/public/Friends/data/*.js
-src/spa/public/Shares/data/*.js
-src/spa/public/Boards/data/*.js
 
 # ============ 临时文件 =============
 _tmp_*
 *.tmp
 # 构建临时目录（Windows 安全软件锁定 %TEMP% 时，构建把 TEMP/TMP 指到这里）
-desktop/.tmp/
+.tmp/
 *.log
 feed2测试.txt
 方案.txt
@@ -82,15 +60,12 @@ desktop.ini
 # ============ 截图/测试输出 =============
 test-screenshots/
 *.png
-!src/img/**/*.png
-!src/export/images/**/*.png
-!src/spa/src/**/*.png
-!desktop/src/main/icon.png
+!src/main/icon.png
 # v5.0 §F：方形直角母图（只读，成品 icon.png 由它重画——母图/成品分离，禁止回写）
-!desktop/src/main/icon-source.png
-!desktop/src/renderer/src/assets/*.png
+!src/main/icon-source.png
+!src/renderer/src/assets/*.png
 # 内置表情库（经典 e1~e320 为 gif，魔法表情 e327xxx 多为 png，须一并入库）
-!desktop/assets/emoticons/**/*.png
+!assets/emoticons/**/*.png
 # 官网素材：应用图标（其余官网配图已压成 jpg，不受 *.png 规则影响）
 !website/public/img/*.png
 
@@ -98,20 +73,19 @@ test-screenshots/
 .env
 .env.local
 .env.*.local
-.clean-checkout-parking/
 
 # brainstorming 可视化伴侣会话产物
 .superpowers/
 
 # archive-viewer dev 数据（D:\down 的目录联接，仅本机开发用）
-desktop/archive-viewer/public/Common
-desktop/archive-viewer/public/Friends
-desktop/archive-viewer/public/Messages
-desktop/archive-viewer/public/Visitors
-desktop/archive-viewer/public/Favorites
-desktop/archive-viewer/public/Boards
-desktop/archive-viewer/public/Shares
-desktop/archive-viewer/public/Videos
-desktop/archive-viewer/public/Blogs
-desktop/archive-viewer/public/Diaries
-desktop/archive-viewer/public/Albums
+archive-viewer/public/Common
+archive-viewer/public/Friends
+archive-viewer/public/Messages
+archive-viewer/public/Visitors
+archive-viewer/public/Favorites
+archive-viewer/public/Boards
+archive-viewer/public/Shares
+archive-viewer/public/Videos
+archive-viewer/public/Blogs
+archive-viewer/public/Diaries
+archive-viewer/public/Albums

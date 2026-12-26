@@ -6,9 +6,9 @@
  * 发版前执行一次，等价于在全新 clone 上验收。
  *
  * 移动目录（仅移出工作区，跑完原样移回）：
- *   desktop/build/                    图标/splash 等生成产物
- *   desktop/src/renderer/public/      渲染层生成资产（表情清单等）
- *   desktop/src/renderer/dist/        渲染层构建产物
+ *   build/                            图标/splash 等生成产物
+ *   src/renderer/public/              渲染层生成资产（表情清单等）
+ *   src/renderer/dist/                渲染层构建产物
  *
  * 门禁序列（与 docs/RELEASE_CHECKLIST.md 第 2 步一致）：
  *   gen-engine-config --check → typecheck → lint → test → build:renderer
@@ -22,7 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-// 停车位放系统临时目录：放 desktop/ 内会被 eslint . 扫到 minified 产物导致门禁误红
+// 停车位放系统临时目录：放仓库根内会被 eslint . 扫到 minified 产物导致门禁误红
 const PARKING = mkdtempSync(path.join(os.tmpdir(), 'clean-checkout-'));
 
 const GENERATED = ['build', path.join('src', 'renderer', 'public'), path.join('src', 'renderer', 'dist')];

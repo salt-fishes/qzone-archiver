@@ -70,7 +70,7 @@ describe('§J 接口与实现已删干净', () => {
 });
 
 describe('§J 全仓回归（防回潮）', () => {
-  it('desktop/src 内不再出现任何相关标识（除本测试与迁移说明）', () => {
+  it('src 内不再出现任何相关标识（除本测试与迁移说明）', () => {
     const files = [
       'src/engine/config-spec.json',
       'src/engine/config.js',

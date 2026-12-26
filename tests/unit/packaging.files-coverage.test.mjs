@@ -111,7 +111,7 @@ describe('打包 files 白名单覆盖性', () => {
   });
 
   it('构建产物目录已被 .gitignore 排除（豁免前提成立）', () => {
-    const ignore = fs.readFileSync(path.join(ROOT, '..', '.gitignore'), 'utf8');
+    const ignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
     for (const g of BUILD_OUTPUT_GLOBS) {
       const dir = g.split('/').filter((s) => !/[*?]/.test(s)).join('/');
       expect(ignore, `.gitignore 未排除构建产物目录 ${dir}`).toContain(dir + '/');
@@ -175,8 +175,8 @@ describe('打包 files 白名单覆盖性', () => {
     }
 
     // 产物目录必须仍被 .gitignore 排除（否则会有人把二进制图标提交进来）
-    const ignore = fs.readFileSync(path.join(ROOT, '..', '.gitignore'), 'utf8');
-    expect(ignore, '.gitignore 未排除 build/ 生成产物目录').toContain('desktop/build/');
+    const ignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+    expect(ignore, '.gitignore 未排除 build/ 生成产物目录').toMatch(/^build\/$/m);
   });
 
   it.runIf(hasGeneratedIcons)('已生成的图标尺寸/结构满足 electron-builder 与 NSIS 要求', () => {

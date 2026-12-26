@@ -34,11 +34,19 @@ const currentOf = (rel) => {
   }
 };
 const baselineOf = (rel) => {
-  try {
-    return sha(execSync(`git show ${BASE}:desktop/src/engine/${rel}`, { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString('utf8'));
-  } catch {
-    return null;
+  for (const prefix of ['desktop/src/engine', 'src/engine']) {
+    try {
+      const out = execSync(`git show ${BASE}:${prefix}/${rel}`, {
+        cwd: root,
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      return sha(out.toString('utf8'));
+    } catch {
+      // 兼容目录扁平化前后的不同基线路径
+    }
   }
+  return null;
 };
 
 // 3. 预期变化清单（P2-1 拆分 + P2-2~P2-4 逐字搬迁挂接产物）

@@ -14,7 +14,7 @@ electronLanguages:
 
 # v5.0：显式声明发布渠道（本项目发版为手动上传 Release，脚本统一 --publish never）。
 # 缺失时 electron-builder 在 updateInfo 阶段拿到 null 配置直接崩
-# （"Cannot read properties of null (reading 'channel')"，desktop/.git 不存在导致远端仓库自动探测失败）。
+# （"Cannot read properties of null (reading 'channel')"，仓库根不在 git 仓库内导致远端仓库自动探测失败）。
 publish:
   provider: github
   owner: salt-fishes

@@ -35,7 +35,7 @@ const nAssets = list.filter((l) => /assets\/emoticons/.test(l)).length;
 const nDist = list.filter((l) => /dist\/emoticons/.test(l)).length;
 results.push([`assets/emoticons(${nAssets}) 与 dist/emoticons(${nDist}) 条目一致`, nAssets === nDist && nAssets > 0]);
 
-// 4. asar 内版本号 = desktop/package.json（发版同步的单一来源）
+// 4. asar 内版本号 = 根 package.json（发版同步的单一来源）
 const pkg = JSON.parse(ex('package.json'));
 const path = require('path');
 const expectedVersion = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;

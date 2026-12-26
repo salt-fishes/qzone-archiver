@@ -20,6 +20,11 @@ export default tseslint.config(
       'docs/**',
       // 自包含子项目：有独立 vue-tsc/vite 门禁（v5.2 S1 取回的归档 SPA 前端源码）
       'archive-viewer/**',
+      // 独立官网子项目（website/，有自己的 Vite 配置、源码与本地存档），不纳入桌面端 lint
+      'website/**',
+      // 打包产物与生成目录
+      'build/**',
+      'release/**',
     ],
   },
 

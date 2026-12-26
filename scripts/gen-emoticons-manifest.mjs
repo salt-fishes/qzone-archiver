@@ -1,7 +1,7 @@
 /**
  * 生成引擎侧表情清单（v4.7.2）
  *
- * 产出：desktop/src/engine/emoticons.js —— 定义 window.__EMOTICONS_MANIFEST
+ * 产出：src/engine/emoticons.js —— 定义 window.__EMOTICONS_MANIFEST
  *   {
  *     qq:     [1, 2, ...],         经典表情 id（向后兼容旧消费方）
  *     wx:     ['2_02', ...],       微信表情名

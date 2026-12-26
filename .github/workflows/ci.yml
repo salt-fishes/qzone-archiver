@@ -18,23 +18,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Install
-        working-directory: desktop
         run: npm install --no-audit --no-fund
       - name: Config spec check
-        working-directory: desktop
         run: node scripts/gen-engine-config.mjs --check
       - name: Typecheck
-        working-directory: desktop
         run: npm run typecheck
       - name: Lint
-        working-directory: desktop
         run: npm run lint
       - name: Test
-        working-directory: desktop
         run: npm run test
       - name: Build renderer
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        working-directory: desktop
         run: npm run build:renderer

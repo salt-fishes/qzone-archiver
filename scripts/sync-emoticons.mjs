@@ -2,7 +2,7 @@
  * 同步内置表情清单到渲染层 src（v5.6 瘦身）
  *
  * 背景：QZone 昵称/内容里的表情是 `[em]e327806[/em]` 代码，应用界面需要把它渲染成图。
- * 内置表情库在 desktop/assets/emoticons，由主进程经 IPC `emoticons:get` 内联为 data URL；
+ * 内置表情库在 assets/emoticons，由主进程经 IPC `emoticons:get` 内联为 data URL；
  * 渲染层不再保存第二份表情文件（旧版会复制 543 个文件到 src/renderer/public/emoticons，
  * 再被 Vite 带进 renderer/dist 和 app.asar，与 assets/emoticons 完全重复）。
  * 本脚本只负责把「id → 真实文件名」清单同步到渲染层 src，供测试与后续工具使用。

@@ -12,7 +12,7 @@
 
 ```bash
 git clone https://github.com/salt-fishes/qzone-archiver.git
-cd qzone-archiver/desktop
+cd qzone-archiver
 npm install
 npm run start:dev
 ```
@@ -34,13 +34,15 @@ npm run dist:win         # 生成安装版 + 免安装版
 ## 目录结构
 
 ```
-desktop/src/main/       Electron 主进程：窗口 / IPC / 任务 / 下载 / 持久化
-desktop/src/preload/    window.api 与引擎桥
-desktop/src/renderer/   Vue 3 + Naive UI 渲染层
-desktop/src/engine/     QQ 空间采集引擎（api / collectors / repos / exporters / tasks）
-desktop/src/shared/     IPC 契约、模块清单、纯函数
-desktop/archive-viewer/ 离线查看器源码
-desktop/tests/unit/     单元测试
+src/main/               Electron 主进程：窗口 / IPC / 任务 / 下载 / 持久化
+src/preload/            window.api 与引擎桥
+src/renderer/           Vue 3 + Naive UI 渲染层
+src/engine/             QQ 空间采集引擎（api / collectors / repos / exporters / tasks）
+src/shared/             IPC 契约、模块清单、纯函数
+src/api-kernel/         QQ 空间 API 内核（TypeScript）
+archive-viewer/         离线查看器源码
+tests/unit/             单元测试
+scripts/                配置生成、图标/表情生成、发版自检等脚本
 ```
 
 ## 分支与提交
@@ -63,9 +65,9 @@ test: 补充分页错误传播用例
 
 - 2 空格缩进、单引号、保留分号；遵循仓库现有 ESLint 配置
 - 引擎层保持 `api / collectors / repos / exporters / packagers / tasks` 的分层，不在 collector 里直接写 UI 或主进程逻辑
-- 主进程 / preload / 渲染层之间的通道必须登记在 `desktop/src/shared/ipc-contract.mjs`
+- 主进程 / preload / 渲染层之间的通道必须登记在 `src/shared/ipc-contract.mjs`
 - 新增用户可见文案使用中文；日志保留必要的英文接口名 / 错误码
-- 不要提交生成产物：`desktop/src/renderer/dist/`、`desktop/build/`、`desktop/release/`、`desktop/src/renderer/public/emoticons/`
+- 不要提交生成产物：`src/renderer/dist/`、`build/`、`release/`
 
 ## 测试要求
 
@@ -74,7 +76,6 @@ test: 补充分页错误传播用例
 - PR 合并前至少通过：
 
 ```bash
-cd desktop
 node scripts/gen-engine-config.mjs --check
 npm run typecheck
 npm run lint
@@ -105,10 +106,10 @@ npm run test
 
 ## 发布流程（维护者）
 
-1. 同步版本号：`desktop/package.json`、`desktop/package-lock.json`、`CODE_WIKI.md`
+1. 同步版本号：`package.json`、`package-lock.json`、`CODE_WIKI.md`
 2. 跑门禁：`node scripts/check-clean-checkout.mjs`（或等价的五步手动门禁）
 3. 写 `RELEASE_v<版本>.md`
-4. `npm run dist:win`，自检 `desktop/release/` 产物与 asar 内容
+4. `npm run dist:win`，自检 `release/` 产物与 asar 内容
 5. 提交并推送 `main`，打 tag `v<版本>`
 6. `gh release create v<版本> --target main --notes-file RELEASE_v<版本>.md <setup> <portable>`
 7. 发布后核对 `/releases/latest` 与资产，并回填版本记录

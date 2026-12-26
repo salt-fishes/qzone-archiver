@@ -11,7 +11,7 @@ C:\Users\15572\AppData\Roaming\npm\node_modules\electron\electron.d.ts
 更新方式（升级全局 Electron 后）：
 
 ```powershell
-Copy-Item "$env:APPDATA\npm\node_modules\electron\electron.d.ts" desktop/types/electron.d.ts -Force
+Copy-Item "$env:APPDATA\npm\node_modules\electron\electron.d.ts" types/electron.d.ts -Force
 ```
 
 - 这是 MIT 许可的 Electron 官方类型声明，版权归 Electron 团队。
