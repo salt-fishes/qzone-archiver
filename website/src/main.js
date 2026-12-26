@@ -1,10 +1,10 @@
 import { createApp } from 'vue';
-import BookSite from './book/BookSite.vue';
-import './styles/book.css';
+import SitePage from './site/SitePage.vue';
+import './styles/site.css';
 
 /**
  * v-reveal —— 滚动入场（只动 opacity / transform）。
- * 与桌面端同规则：只对视口内元素播放入场，播过即停止观察。
+ * 只对视口内元素播放入场，播过即停止观察。
  */
 const reducedMotion =
   typeof window !== 'undefined' &&
@@ -25,7 +25,7 @@ if (typeof IntersectionObserver !== 'undefined' && !reducedMotion) {
   );
 }
 
-const app = createApp(BookSite);
+const app = createApp(SitePage);
 
 app.directive('reveal', {
   mounted(el) {

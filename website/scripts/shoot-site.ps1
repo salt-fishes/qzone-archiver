@@ -27,12 +27,11 @@ function Shot([string]$name, [string]$hash, [int]$w = 1440, [int]$h = 900) {
 }
 
 Shot "01-hero"     ""
-Shot "02-why"      "#why"
-Shot "03-features" "#features"
-Shot "04-how"      "#how"
-Shot "05-archive"  "#archive"
-Shot "06-privacy"  "#privacy"
+Shot "02-what"     "#what"
+Shot "03-how"      "#how"
+Shot "04-look"     "#look"
+Shot "05-trust"    "#trust"
+Shot "06-faq"      "#faq"
 Shot "07-download" "#download"
-Shot "08-faq"      "#faq"
-Shot "09-mobile"   "" 390 844
+Shot "08-mobile"   "" 390 844
 Write-Output "done -> $OutDir"

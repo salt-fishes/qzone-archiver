@@ -1,12 +1,17 @@
 # 官网（qzone-archiver website）
 
-空间档案的官方站点：Vue 3 + Vite 单页长滚动，纯静态产物，可直接部署到 GitHub Pages / 任意静态托管。
+空间档案的官方站点：Vue 3 + Vite 单页静态站，可直接部署到 GitHub Pages / 任意静态托管。
 
-视觉主张：**一本为普通人装订的个人史书**（`plans/v5.2-design.md` §1）。
+## 定位
 
-- **文艺的骨**：纸张 / 墨 / 朱砂三色，`2px` 圆角、静止元素无阴影、双线全页仅两处、汉字卷号 + 衬线标题。
-- **科技的肉**：等宽元数据（版本 / 尺寸 / 时间码 / 类型）、图版裁切线、32px 蓝图网格、运行日志、流向示意、规格表。
-- **真实的图**：桌面端与归档查看器的实拍截图作为「图版」，带编号与尺寸图注。
+面向普通用户：一眼看懂「是什么、怎么用、备份完什么样、怎么下载」。文案说人话，不堆技术名词。
+
+## 视觉
+
+- 纸底 + 墨字 + 朱砂唯一强调色（与桌面端「时光档案」同一套色板）。
+- 正文 16px、行高 1.75；次级文字对比度 ≥ 4.5:1（`--ink-muted` 在纸底上约 5.3:1）。
+- 圆角 8 / 12 / 16px、轻阴影，对齐桌面端令牌。
+- 动效只有滚动入场（`v-reveal`），`prefers-reduced-motion` 一律直切。
 
 ## 开发
 
@@ -24,49 +29,49 @@ npm run preview
 website/
 ├─ index.html            入口
 ├─ src/
-│  ├─ data.js            全部文案 / 图版 / 技术参数（改内容只动这里）
+│  ├─ data.js            全部文案 / 截图 / 下载信息（改内容只动这里）
 │  ├─ main.js            挂载 + v-reveal 滚动入场指令
-│  ├─ book/              版式组件
-│  │  ├─ BookSite.vue        骨架：报头 + 封面 + 五卷 + 发行 + 附录 + 版权页
-│  │  ├─ BookMasthead.vue    报头（含朱砂阅读进度线）
-│  │  ├─ CoverSection.vue    封面 + 图版 Ⅰ（桌面端实拍）
-│  │  ├─ FigurePlate.vue     图版：细墨线框 + 四角裁切线 + 元数据图注
-│  │  ├─ VolumeWhy.vue       卷一 · 缘起
-│  │  ├─ VolumeCapability.vue卷二 · 能力（目次表 / 能力 / 流向示意）
-│  │  ├─ VolumeFlow.vue      卷三 · 流程（四步 / 运行日志 / 运行条件）
-│  │  ├─ VolumePlates.vue    卷四 · 图版（页签 + 大图 + 印样条）
-│  │  ├─ VolumeStatement.vue 卷五 · 声明（条款 / 技术参数）
-│  │  ├─ VolumeRelease.vue   发行页（版本 / 下载文件 / 源码）
-│  │  ├─ VolumeQuestions.vue 附录 · 答问
-│  │  └─ BookColophon.vue    版权页
+│  ├─ site/              页面组件
+│  │  ├─ SitePage.vue        骨架：导航 + 首屏 + 五个区块 + 页脚
+│  │  ├─ SiteHeader.vue      顶部导航（宽屏行内 / 窄屏弹出菜单）
+│  │  ├─ HeroSection.vue     首屏
+│  │  ├─ WhatSection.vue     能备份什么（十类内容）
+│  │  ├─ HowSection.vue      怎么用（四步）
+│  │  ├─ LookSection.vue     备份完怎么看（五张截图）
+│  │  ├─ TrustSection.vue    放心用（三条承诺）
+│  │  ├─ FaqSection.vue      常见问题
+│  │  ├─ DownloadSection.vue 下载（直链 + 大小 + 折叠的校验值）
+│  │  └─ SiteFooter.vue      页脚
 │  ├─ styles/
-│  │  ├─ tokens.css      色板 / 字体 / 圆角 / 动效令牌（与桌面端同源）
-│  │  └─ book.css        印刷体版式：线、卷章、图版、索引、日志、流程图
-│  ├─ assets/fonts/      Fraunces + JetBrains Mono（自托管，离线可用）
+│  │  ├─ tokens.css      色板 / 圆角 / 阴影 / 字体 / 动效令牌
+│  │  └─ site.css        基础版式：版心、标题、按钮、卡片、入场
+│  ├─ assets/fonts/      JetBrains Mono（自托管，离线可用）
+│  │                     fraunces-var-latin.woff2 已不再引用，可以删除
 │  └─ utils/asset.js     静态资源地址（兼容子路径部署）
 ├─ public/img/           截图素材（全部来自示例档案，已压成 jpg）
 ├─ scripts/
-│  ├─ deploy.ps1              一键发布（构建 + 上传 + nginx 注入）
-│  ├─ deploy-remote.sh        服务器端部署脚本
-│  ├─ make-demo-archive.py    生成合成的示例档案（脱敏）
+│  ├─ deploy.ps1              一键发布（构建 + 上传 Cloudflare Pages + 线上自检）
+│  ├─ deploy-remote.sh        旧服务器端部署脚本（仅作回滚兜底）
+│  ├─ make-demo-archive.py    生成纯合成的 v2 示例档案
 │  ├─ capture-demo.mjs        截取示例档案的五个页面
 │  ├─ optimize_demo_shots.py  截图压成站点素材
-│  └─ shoot-site.ps1          官网本地预览截图
+│  ├─ shoot-site.ps1          官网本地预览截图
+│  └─ qzone-fastip-worker.js  早期优选实验代码（未部署）
 └─ .archive/v1/          旧版暖卡片设计存档（本地保留，已 gitignore）
 ```
 
 ## 素材
 
-站点里所有软件截图都来自**合成的示例档案**（`scripts/make-demo-archive.py`）：
-结构沿用真实导出，姓名、正文、头像、照片全部替换为虚构内容，因此可以公开发布。
+站点里所有软件截图都来自**纯合成的示例档案**（`scripts/make-demo-archive.py`）：
+按 v2 档案规范直接生成，姓名、正文、头像、照片全部是虚构内容，脚本不读取任何真实档案，因此可以公开发布。
 
 | 文件 | 内容 |
 | --- | --- |
-| `viewer-messages.jpg` | 档案 · 说说（图版 Ⅰ） |
-| `viewer-photos.jpg` | 档案 · 相册（图版 Ⅱ） |
-| `viewer-report.jpg` | 档案 · 年度报告（图版 Ⅲ） |
-| `viewer-dashboard.jpg` | 档案 · 看板（图版 Ⅳ） |
-| `viewer-friends.jpg` | 档案 · 好友（图版 Ⅴ） |
+| `viewer-messages.jpg` | 说说 |
+| `viewer-photos.jpg` | 相册 |
+| `viewer-report.jpg` | 年度报告 |
+| `viewer-dashboard.jpg` | 总览 |
+| `viewer-friends.jpg` | 好友 |
 | `app-icon.png` | 应用图标 |
 
 > 示例档案里的照片是脚本生成的胶片感风景，不是任何人的真实相册。
@@ -74,7 +79,7 @@ website/
 重新生成素材：
 
 ```bash
-# 1) 生成示例档案（约 28 MB，输出到 website/.demo-archive，已 gitignore）
+# 1) 生成示例档案（输出到 website/.demo-archive，已 gitignore）
 python website/scripts/make-demo-archive.py
 
 # 2) 起静态服务（新开一个终端）
@@ -87,17 +92,13 @@ node website/scripts/capture-demo.mjs
 python website/scripts/optimize_demo_shots.py
 ```
 
-需要换文案里的数字（条数 / 相册数 / 年份）时，改 `make-demo-archive.py` 里的
-`POSTS`、`ALBUMS`、`FRIENDS` 与 `user.js` 计数即可，重跑上面四步。
+## 改版约束
 
-## 设计约束（改版时请遵守）
-
-1. 圆角只有 `2px`；静止元素不加阴影。
-2. 双线（`3px double`）全页最多两处：报头下缘、卷一开篇。新增区块用 1px 墨线或线色分隔。
-3. 朱砂是唯一强调色：阅读进度线、印章、图版编号、当前页签、失效戳、引文竖线。不要再扩散到普通链接或图标。
-4. 科技感靠**结构**（等宽元数据、裁切线、蓝图网格、日志、规格表），不靠蓝色渐变或发光。
-5. 动效只有两种来由：朱砂扫版（封面一次性）与细条划卡（入场）；`prefers-reduced-motion` 一律直切。
-6. 站点只做浅色——它与归档 SPA 一致，都是「纸」。
+1. 文案说人话：不写字段名、格式版本、校验算法这类技术名词；专业信息（校验值）折叠起来。
+2. 朱砂是唯一强调色，只用在主按钮、当前导航、步骤编号、推荐标记上。
+3. 站点只做浅色——它与归档查看器一致，都是「纸」。
+4. 导航只有一棵语义树：宽屏行内、窄屏弹出（原生 popover），由脚本测量「一行放不放得下」决定，不写死断点。
+5. 动效只有滚动入场；`prefers-reduced-motion` 一律直切。
 
 ## 部署
 
