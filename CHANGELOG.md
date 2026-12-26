@@ -1,6 +1,6 @@
 # 更新日志
 
-完整发布说明与安装包见 [GitHub Releases](https://github.com/salt-fishes/qzone-archiver/releases)。本文件只保留版本索引。
+完整发布说明与安装包见 [GitHub Releases](https://github.com/salt-fishes/qzone-archiver/releases)。本文件只保留版本索引；历史版本说明请查看对应版本的 Release 页面。
 
 ## v6.0.0 · 2026-12-23
 
@@ -20,7 +20,7 @@
 - 归档查看器兼容旧档案的 MIME 风格畸形路径（`.image/jpeg` → `.jpeg`），旧档案无需重新备份即可显示本地图片
 - 桌面端 5.6.1 / 查看器 4.3.0
 
-详细说明：[RELEASE_v5.6.1.md](RELEASE_v5.6.1.md)
+详细说明：[v5.6.1 Release](https://github.com/salt-fishes/qzone-archiver/releases/tag/v5.6.1)
 
 ## v5.6.0 · 2026-12-15
 
@@ -31,7 +31,7 @@
 - 界面统一「时光档案」设计语言，优化全站布局与深浅色表现
 - 桌面端 5.6.0 / 查看器 4.3.0
 
-详细说明：[RELEASE_v5.6.0.md](RELEASE_v5.6.0.md)
+详细说明：[v5.6.0 Release](https://github.com/salt-fishes/qzone-archiver/releases/tag/v5.6.0)
 
 ## v5.5.2 · 2026-11-17
 
@@ -39,7 +39,7 @@
 - 移除侧边栏「检查更新」独立入口与「帮助与隐私」弹窗
 - 检查更新改为设置内嵌面板，保留版本查询、更新说明与安装包下载
 
-详细说明：[RELEASE_v5.5.2.md](RELEASE_v5.5.2.md)
+详细说明：[v5.5.2 Release](https://github.com/salt-fishes/qzone-archiver/releases/tag/v5.5.2)
 
 ## v5.5.1 · 2026-11-17
 
@@ -48,7 +48,7 @@
 - 设置页「关于与更新」改为检查更新页面入口
 - 重写 README；补充贡献指南、安全策略、行为准则、Issue / PR 模板与编辑器规范
 
-详细说明：[RELEASE_v5.5.1.md](RELEASE_v5.5.1.md)
+详细说明：[v5.5.1 Release](https://github.com/salt-fishes/qzone-archiver/releases/tag/v5.5.1)
 
 ## v5.5.0 · 2026-11-16
 
@@ -59,7 +59,7 @@
 - 他人空间自动跳过访客
 - 桌面端 5.5.0 / 查看器 4.3.0
 
-详细说明：[RELEASE_v5.5.0.md](RELEASE_v5.5.0.md)
+详细说明：[v5.5.0 Release](https://github.com/salt-fishes/qzone-archiver/releases/tag/v5.5.0)
 
 ## v5.4.0 · 2026-10-15
 
@@ -67,7 +67,7 @@
 - 他人模式进度对齐、接口重试日志透传、查看器默认流式与长文折叠
 - 桌面端 5.4.0 / 查看器 4.3.0
 
-详细说明：[RELEASE_v5.4.0.md](RELEASE_v5.4.0.md)
+详细说明：[v5.4.0 Release](https://github.com/salt-fishes/qzone-archiver/releases/tag/v5.4.0)
 
 ## v5.3.1 · 2026-09-25
 
@@ -80,4 +80,4 @@
 
 ## 更早版本
 
-见 [Releases 页面](https://github.com/salt-fishes/qzone-archiver/releases) 与仓库根目录的 `RELEASE_v*.md`。
+见 [Releases 页面](https://github.com/salt-fishes/qzone-archiver/releases)。

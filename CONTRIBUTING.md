@@ -106,7 +106,7 @@ npm run test
 
 ## 发布流程（维护者）
 
-1. 同步版本号：`package.json`、`package-lock.json`、`CODE_WIKI.md`
+1. 同步版本号：`package.json`、`package-lock.json`（2 处）；查看器版本另见 `archive-viewer/package.json`
 2. 跑门禁：`node scripts/check-clean-checkout.mjs`（或等价的五步手动门禁）
 3. 写 `RELEASE_v<版本>.md`
 4. `npm run dist:win`，自检 `release/` 产物与 asar 内容

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 内置使用教程（v4.6）：左侧目录 + 右侧图文正文
- * 内容自写，参考 README / CODE_WIKI / 帮助中心资料；页面内的外链仅作延伸参考
+ * 内容自写，参考 README / 帮助中心资料；页面内的外链仅作延伸参考
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
